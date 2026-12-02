@@ -328,13 +328,18 @@ class PassPoValidationLogService
             $act = strtolower(trim((string) ($row['action'] ?? '')));
             $flag = strtoupper(trim((string) ($row['value_flag'] ?? '')));
             $st = strtolower(preg_replace('/\s+/', '', (string) ($row['status'] ?? '')) ?? '');
-            if ($act === 'revert' || $act === 'unapprove' || ($flag === '' && str_contains($st, 'revert'))) {
+            if (
+                $act === 'revert'
+                || $act === 'unapprove'
+                || ($flag === '' && str_contains($st, 'revert'))
+                || str_contains($st, 'not')
+            ) {
                 return 'NotApproved';
             }
             if (
                 in_array($act, ['approve', 'pass'], true)
                 || $flag === 'X'
-                || str_starts_with($st, 'approv')
+                || $st === 'approved'
             ) {
                 return 'Approved';
             }
@@ -448,7 +453,7 @@ class PassPoValidationLogService
      *
      * @param list<string> $pos
      * @return array<string, array{sent_receive_status:string,status:string,from_username:?string,to_username:?string,remarks:?string,created_at:?string}>
-     */
+    */
     public function latestSendStatusesForPos(array $pos): array
     {
         $out = [];

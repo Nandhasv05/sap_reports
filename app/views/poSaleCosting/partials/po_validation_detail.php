@@ -41,12 +41,7 @@ $canPassPoDetail = !empty($canPassPo);
     </div>
 
     <div class="pwv-detail-body">
-        <aside class="pwv-aside" id="pscAside" aria-label="PO Items">
-            <header class="pwv-aside-head">
-                <strong>PO Items (<span id="pscAsideCount">0</span>)</strong>
-            </header>
-            <div class="pwv-aside-list" id="pscAsideList" role="listbox" aria-label="PO item list"></div>
-        </aside>
+        <?php require base_path('app/views/poSaleCosting/partials/po_items_aside.php'); ?>
 
         <div class="pwv-main pwv-main-card" id="pscMainPanel">
             <header class="pwv-item-head">
@@ -120,15 +115,16 @@ $canPassPoDetail = !empty($canPassPo);
             </div>
 
             <div class="pwv-tabs" role="tablist">
-                <button type="button" class="pwv-tab is-on" role="tab" aria-selected="true" data-tab="so">Sales Order wise Validation</button>
+                <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="so">Sales Order wise Validation</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="bom">BOM Details</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="costing">Costing Details</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="charges">Additional Charges</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="summary">Validation Summary</button>
+                <button type="button" class="pwv-tab is-on" role="tab" aria-selected="true" data-tab="exiting">Exiting Data</button>
             </div>
 
             <div class="pwv-tab-panels">
-                <div class="pwv-tab-panel is-on" data-panel="so" role="tabpanel">
+                <div class="pwv-tab-panel" data-panel="so" role="tabpanel" hidden>
                     <div class="pwv-table-wrap">
                         <table class="pwv-table is-detail">
                             <thead>
@@ -277,7 +273,7 @@ $canPassPoDetail = !empty($canPassPo);
                             <em class="pwv-result-badge is-ok" id="pscSummaryBadge">—</em>
                         </div>
                         <div class="psc-summary-metrics" id="pscSummaryMetrics"></div>
-                        <div class="psc-summary-grid">
+                        <div class="psc-summary-grid is-three">
                             <article class="pwv-card psc-summary-card">
                                 <h3>Checks</h3>
                                 <ul class="pwv-checks" id="pscSummaryChecks"></ul>
@@ -286,8 +282,27 @@ $canPassPoDetail = !empty($canPassPo);
                                 <h3>Costing Snapshot</h3>
                                 <dl class="psc-summary-dl" id="pscSummaryCosting"></dl>
                             </article>
+                            <article class="pwv-card psc-summary-card">
+                                <h3>PO Coverage</h3>
+                                <div class="pwv-coverage psc-summary-coverage">
+                                    <div class="pwv-bar-row">
+                                        <span>PO Quantity</span>
+                                        <div class="pwv-bar-track"><div class="pwv-bar is-po" id="pscSumBarPo" style="width:0%"></div></div>
+                                        <em id="pscSumBarPoLabel">0</em>
+                                    </div>
+                                    <div class="pwv-bar-row">
+                                        <span>BOM Requirement</span>
+                                        <div class="pwv-bar-track"><div class="pwv-bar is-bom" id="pscSumBarBom" style="width:0%"></div></div>
+                                        <em id="pscSumBarBomLabel">0</em>
+                                    </div>
+                                    <div class="pwv-shortage" id="pscSumShortageBox" hidden>
+                                        <strong>Shortage</strong>
+                                        <span id="pscSumShortageText">—</span>
+                                    </div>
+                                </div>
+                            </article>
                         </div>
-                        <div class="pwv-table-wrap">
+                        <div class="pwv-table-wrap psc-summary-table">
                             <table class="pwv-table is-detail">
                                 <thead>
                                     <tr>
@@ -315,6 +330,47 @@ $canPassPoDetail = !empty($canPassPo);
                                 </tfoot>
                             </table>
                         </div>
+                    </div>
+                </div>
+                <div class="pwv-tab-panel is-on" data-panel="exiting" role="tabpanel">
+                    <div class="pwv-table-wrap">
+                        <table class="pwv-table is-detail psc-exiting-table is-wide">
+                            <thead>
+                                <tr>
+                                    <th>Sale Order</th>
+                                    <th>Quotation</th>
+                                    <th>FG Material</th>
+                                    <th>FG Material Description</th>
+                                    <th class="num">FG Qty</th>
+                                    <th class="num">FG QTY (as per BOM)</th>
+                                    <th>PO MATERIAL</th>
+                                    <th>PO Material Description</th>
+                                    <th>PO Material Group</th>
+                                    <th class="num">Component Req. Qty (as per BOM)</th>
+                                    <th class="num">CONSUMPTION</th>
+                                    <th class="num">Total Req.Qty</th>
+                                    <th class="num">PO QTY</th>
+                                    <th class="num">Total SO QTY</th>
+                                    <th class="num">SO Wise QTY</th>
+                                    <th class="num">SO Wise PO Value</th>
+                                    <th>UOM</th>
+                                    <th class="num">Per Rate</th>
+                                    <th>PO Currency</th>
+                                    <th class="num">Budget Consumption</th>
+                                    <th class="num">Budget Per.Price</th>
+                                    <th>Budget Currency</th>
+                                    <th class="num">Budget Conv RT</th>
+                                    <th class="num">Budget Cost Per Garment</th>
+                                    <th class="num">CONV</th>
+                                    <th>BUOM</th>
+                                    <th class="num">COSTING RATE</th>
+                                    <th class="num">PO Rate</th>
+                                    <th class="num">BOM Conversion</th>
+                                    <th class="num">Actual cost</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pscExitingBody"></tbody>
+                        </table>
                     </div>
                 </div>
             </div>

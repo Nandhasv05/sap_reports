@@ -19,9 +19,14 @@ $canSapRevert = !empty($canSapRevert);
 $canPortalRevert = !empty($canPortalRevert);
 $canEsign = !empty($canEsign);
 $startPo = preg_replace('/\D/', '', (string) ($_GET['po'] ?? '')) ?? '';
-$startMat = 'all';
+$startMatRaw = strtolower((string) ($_GET['mat_cat'] ?? 'all'));
+$startMat = in_array($startMatRaw, ['fabric', 'trims'], true) ? $startMatRaw : 'all';
 $poCostingUrl = (string) ($poCostingUrl ?? url('po-costing'));
+$costingHomeUrl = $poCostingUrl;
+$poSaleCostingUrl = (string) ($poSaleCostingUrl ?? url('posalecosting'));
 $purchaseOrderUrl = (string) ($purchaseOrderUrl ?? url('purchase-order'));
+$listDataUrl = (string) ($listDataUrl ?? url('posalecosting/data'));
+$activePanel = 'sale';
 ?>
 <div class="rpt-app is-po-sale-costing is-psc-lookup" id="pscPage"
      data-validate-url="<?= e($validateUrl) ?>"
@@ -30,19 +35,21 @@ $purchaseOrderUrl = (string) ($purchaseOrderUrl ?? url('purchase-order'));
      data-charges-url="<?= e($chargesUrl) ?>"
      data-portal-revert-url="<?= e($portalRevertUrl) ?>"
      data-pdf-url="<?= e($pdfUrl) ?>"
+     data-list-url="<?= e($listDataUrl) ?>"
      data-can-pass-po="<?= $canPassPo ? '1' : '0' ?>"
      data-can-validate="<?= $canValidate ? '1' : '0' ?>"
      data-can-sap-revert="<?= $canSapRevert ? '1' : '0' ?>"
      data-can-portal-revert="<?= $canPortalRevert ? '1' : '0' ?>"
      data-can-esign="<?= $canEsign ? '1' : '0' ?>"
      data-start-po="<?= e($startPo) ?>"
-     data-start-mat="all"
+     data-start-mat="<?= e($startMat) ?>"
      data-po-costing-url="<?= e($poCostingUrl) ?>"
      data-purchase-order-url="<?= e($purchaseOrderUrl) ?>">
 
     <?php
-        $loaderVisible = true;
-        $loaderAutoHide = ($startPo === '');
+        // Lookup screen needs no boot loader; only show when deep-linking ?po=
+        $loaderVisible = ($startPo !== '');
+        $loaderAutoHide = false;
         $loaderMessage = $startPo !== ''
             ? ('Validating PO ' . $startPo . '…')
             : 'Preparing PO Wise Costing Validation…';
@@ -91,10 +98,15 @@ $purchaseOrderUrl = (string) ($purchaseOrderUrl ?? url('purchase-order'));
         <?php require base_path('app/views/partials/header_nav_right.php'); ?>
     </header>
 
-    <main class="psc-main" id="pscMain">
-        <?php require base_path('app/views/poSaleCosting/partials/po_search_lookup.php'); ?>
-        <?php require base_path('app/views/poSaleCosting/partials/po_validation_detail.php'); ?>
-    </main>
+    <div class="psc-body poc-body is-full-width">
+        <?php require base_path('app/views/PoCostingValidation/partials/poc_sidenav.php'); ?>
+
+        <main class="psc-main" id="pscMain">
+            <?php require base_path('app/views/poSaleCosting/partials/po_search_lookup.php'); ?>
+            <?php require base_path('app/views/poSaleCosting/partials/po_list_report.php'); ?>
+            <?php require base_path('app/views/poSaleCosting/partials/po_validation_detail.php'); ?>
+        </main>
+    </div>
 
     <div class="pcw-match-offcanvas" id="pscMatchPop" hidden aria-hidden="true">
         <div class="pcw-match-backdrop" id="pscMatchBackdrop"></div>

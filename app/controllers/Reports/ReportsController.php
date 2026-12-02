@@ -2050,20 +2050,19 @@ class ReportsController extends Controller
             } else {
                 $payload['manual_mappings'] = [];
             }
-            // APPROVEDSTATUS resolution order:
-            // 1) Z_QuotationZCostCom ApprovedStatus
-            // 2) Local approval.json / revert.json marker (survives CDS lag + no SQL)
-            // 3) Pass_po_validtion latest approve/pass/revert
+            // APPROVEDSTATUS — live CDS is source of truth.
+            // Stale Pass_po_validtion / approval.json must NEVER force Approved when CDS is NotApproved
+            // (that hid Pass PO for POs that classic portal still shows as NotApproved).
+            // Revert markers may still force NotApproved over a stale CDS Approved.
             $sapApprovedRaw = trim((string) ($payload['approved_status'] ?? $payload['header']['approved_status'] ?? ''));
             $sapApprovedKey = strtolower(preg_replace('/\s+/', '', $sapApprovedRaw) ?? '');
-            $sapApproved = (
-                $sapApprovedKey === 'approved'
-                || $sapApprovedKey === 'a'
-                || $sapApprovedKey === 'x'
-                || $sapApprovedKey === 'true'
-                || $sapApprovedKey === '1'
-                || str_starts_with($sapApprovedKey, 'approv')
-            ) ? 'Approved' : 'NotApproved';
+            if ($sapApprovedKey === '' || str_contains($sapApprovedKey, 'not')) {
+                $cdsApproved = 'NotApproved';
+            } elseif (in_array($sapApprovedKey, ['approved', 'a', 'x', 'true', '1'], true)) {
+                $cdsApproved = 'Approved';
+            } else {
+                $cdsApproved = 'NotApproved';
+            }
 
             $fileApproved = '';
             try {
@@ -2080,26 +2079,29 @@ class ReportsController extends Controller
                 $dbApproved = '';
             }
 
-            // Local revert marker wins over stale CDS APPROVED
             if ($fileApproved === 'NotApproved' || $dbApproved === 'NotApproved') {
-                $sapApproved = 'NotApproved';
-            } elseif ($sapApproved !== 'Approved') {
-                if ($fileApproved === 'Approved' || $dbApproved === 'Approved') {
-                    $sapApproved = 'Approved';
+                $finalApproved = 'NotApproved';
+            } elseif ($cdsApproved === 'NotApproved') {
+                // Live SAP says NotApproved — clear sticky local Approved so Pass PO returns
+                if ($fileApproved === 'Approved') {
+                    try {
+                        require_once base_path('app/services/PoPassApprovalService.php');
+                        (new PoPassApprovalService())->writeLocalApprovalMarker($po, false, [
+                            'source' => 'cds_notapproved_sync',
+                            'cleared_stale_approved' => true,
+                        ]);
+                    } catch (Throwable $ignored) {
+                    }
                 }
-            } elseif ($sapApproved === 'Approved' && $fileApproved === '') {
-                // Seed local marker from live CDS so next reload stays Approved
-                try {
-                    require_once base_path('app/services/PoPassApprovalService.php');
-                    (new PoPassApprovalService())->writeLocalApprovalMarker($po, true, [
-                        'source' => 'Z_QuotationZCostCom',
-                        'seeded_on_validate' => true,
-                    ]);
-                } catch (Throwable $ignored) {
-                }
+                $finalApproved = 'NotApproved';
+            } else {
+                $finalApproved = 'Approved';
             }
 
-            $payload['approved_status'] = $sapApproved;
+            $payload['approved_status'] = $finalApproved;
+            $payload['approved_status_cds'] = $cdsApproved;
+            $payload['approved_status_file'] = $fileApproved;
+            $payload['approved_status_db'] = $dbApproved;
             if (isset($payload['header']) && is_array($payload['header'])) {
                 $payload['header']['approved_status'] = $payload['approved_status'];
             }

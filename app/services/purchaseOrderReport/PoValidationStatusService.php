@@ -79,7 +79,8 @@ class PoValidationStatusService
         if ($raw === '' || $raw === 'not_started') {
             return [
                 'bucket'             => self::BUCKET_NOT_STARTED,
-                'validation_status'  => 'Mapping Required',
+                // Pending e-sign ≠ costing "Mapping Required" (that comes from /validate)
+                'validation_status'  => 'Pending',
                 'esign_status'       => 'Not Started',
                 'workflow_stage'     => 'No validation request',
                 'status_owner'       => '',
@@ -130,7 +131,7 @@ class PoValidationStatusService
 
         return [
             'bucket'             => $inReview ? self::BUCKET_IN_REVIEW : self::BUCKET_PENDING,
-            'validation_status'  => $inReview ? 'Need to Review' : 'Mapping Required',
+            'validation_status'  => $inReview ? 'Need to Review' : 'Pending',
             'esign_status'       => $esign,
             'workflow_stage'     => $stage,
             'status_owner'       => $owner,

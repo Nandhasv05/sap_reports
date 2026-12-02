@@ -5449,6 +5449,9 @@
         const t = raw.replace(/[^A-Z0-9&#]+/g, ' ').replace(/\s+/g, ' ').trim();
         if (!t) return '';
         if (/HANG\s*TAG|HANGTAG|\bLHT\b|T[\s-]?LHT/.test(t)) return 'HANGTAG';
+        // QR before CARE: "QR LABEL:SIZE WASH CARE" must stay QR (not CARE via WASH CARE)
+        if (/\bQR\s*LABEL\b|\bQRL\b|30QRL/.test(t)) return 'QR';
+        if (/BRAND\s*LBL|BRAND\s*LABEL|\bBRAND\b/.test(t)) return 'BRAND';
         if (/CARE\s*&?\s*CONTENT|WASH\s*CARE|CARE\s*LBL|CARELBL|CARE\s*LABEL|\bLCC\b|T[\s-]?LCC/.test(t)) return 'CARE';
         if (/MAIN\s*LBL|MAINLBL|MAIN\s*LABEL|\bLML\b|T[\s-]?LML/.test(t)) return 'MAIN';
         // SIZE LABEL + material patterns like 30SIZSTNSIZNTN#L-16 / SIDE SEW LABEL … L/16
@@ -5528,6 +5531,11 @@
         if (poFamily && lineFamily && poFamily === lineFamily) score += 40;
         if (poDesc && costDesc && (poDesc.includes(costDesc.slice(0, 20)) || costDesc.includes(poDesc.slice(0, 20)))) score += 30;
         if (poCostTokensOverlap(poText, lineText)) score += 50;
+        // QR LABEL affinity: PO "QR LABEL" / 30QRL ↔ zCOST "QR LABEL:…" (never Brand LBL)
+        const poHasQr = /\bQR\s*LABEL\b|\bQRL\b|30QRL/.test(poText);
+        const lineHasQr = /\bQR\s*LABEL\b|\bQRL\b/.test(lineText);
+        if (poHasQr && lineHasQr) score += 80;
+        else if (poHasQr && !lineHasQr) score -= 40;
         if (nVal(line.budget_per_gmt ?? line.rate ?? line.total_inr) > 0) score += 5;
         return score;
     }
@@ -7278,10 +7286,12 @@
                 }
             });
 
+            // Trust live validate approved_status (CDS). Do not keep sessionStorage Approved
+            // when API says NotApproved — that hid Pass PO for unreverted POs.
             applyApprovedStatus(
                 po,
                 data.approved_status || data.header?.approved_status || 'NotApproved',
-                { preferStored: true }
+                { preferStored: false }
             );
             fillKpis(data.summary || {});
             // Re-sync after KPIs so Pass PO stays hidden when Approved

@@ -80,6 +80,8 @@
     let runtimeToken = 0;
     let runtimeRunning = false;
     let validateQueue = [];
+    // Background-validate the current page only (inline status, no full-screen spinner).
+    // Cached / localStorage costing status is reused — no duplicate API calls.
     let autoValidatePage = true;
     let listFetching = false;
     let bulkListLoadedOnce = false;
@@ -667,19 +669,71 @@
         return u.pathname + u.search;
     }
 
+    const COST_STATUS_STORE = 'pcwCostListStatus:v1';
+
+    function poStatusKey(po) {
+        return String(po || '').replace(/\D/g, '').replace(/^0+/, '') || String(po || '');
+    }
+
+    function readCostStatusStore() {
+        try {
+            const raw = localStorage.getItem(COST_STATUS_STORE);
+            const obj = raw ? JSON.parse(raw) : {};
+            return (obj && typeof obj === 'object') ? obj : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function writeCostStatusForPo(po, payload) {
+        const key = poStatusKey(po);
+        if (!key || !payload) return;
+        try {
+            const all = readCostStatusStore();
+            all[key] = { ...payload, at: Date.now() };
+            localStorage.setItem(COST_STATUS_STORE, JSON.stringify(all));
+        } catch (_) { /* ignore quota */ }
+    }
+
+    function storedCostStatus(po) {
+        const key = poStatusKey(po);
+        if (!key) return null;
+        const row = readCostStatusStore()[key];
+        if (!row || !row.status) return null;
+        return row;
+    }
+
     /*
      * Fallback when costing validate has not run yet (e-sign / workflow enrichment).
+     * Do NOT map e-sign not_started → MAPPING_REQUIRED (that is a costing state from /validate).
      */
     function workflowListStatus(rec) {
         const bucket = String(rec?.status_bucket || '').toLowerCase();
         if (bucket === 'completed') return 'PASSED';
         if (bucket === 'in_review' || bucket === 'rejected') return 'NEED_TO_REVIEW';
-        if (bucket === 'not_started' || bucket === 'pending') return 'MAPPING_REQUIRED';
+        if (bucket === 'not_started' || bucket === 'pending') return 'PENDING';
 
-        const raw = String(rec?.validation_status || rec?.workflow_stage || '').toLowerCase();
-        if (raw.includes('validated') || raw.includes('completed') || raw === 'passed') return 'PASSED';
+        const raw = String(rec?.validation_status || '').toLowerCase().trim();
+        // Legacy e-sign label "Mapping Required" for not-started — treat as PENDING
+        if (raw === 'mapping required' || raw === 'pending' || raw === 'not started') {
+            return 'PENDING';
+        }
+        if (raw.includes('validated') || raw.includes('completed') || raw === 'passed' || raw === 'valid') {
+            return 'PASSED';
+        }
         if (raw.includes('review') || raw.includes('rejected')) return 'NEED_TO_REVIEW';
-        return 'MAPPING_REQUIRED';
+        return 'PENDING';
+    }
+
+    function hasFreshCostingStatus(po) {
+        const bare = poStatusKey(po);
+        if (itemCache[po] && Array.isArray(itemCache[po].records)) return true;
+        if (bare && itemCache[bare] && Array.isArray(itemCache[bare].records)) return true;
+        const stored = storedCostStatus(po);
+        if (!stored || !stored.status) return false;
+        const st = String(stored.status).toUpperCase();
+        // Reuse prior costing validate (Valid / Need to Review / Mapping Required)
+        return st === 'PASSED' || st === 'NEED_TO_REVIEW' || st === 'MAPPING_REQUIRED';
     }
 
     /**
@@ -750,6 +804,7 @@
     }
 
     function statusBadge(st) {
+        // NOTE: keep function body start on next line for patch context
         const s = String(st || 'MAPPING_REQUIRED').toUpperCase().replace(/\s+/g, '_');
         let cls = 'is-pending';
         let label = 'MAPPING REQUIRED';
@@ -957,6 +1012,8 @@
         let lastValidated = '';
         let validatedBy = '';
         const hasCache = !!(cached && Array.isArray(cached.records) && cached.records.length);
+        const itemCount = Number(rec.items_count || 0) || 0;
+        const stored = storedCostStatus(po);
         if (hasCache) {
             const rollup = costingListStatusFromRecords(cached.records);
             validationStatus = rollup.status;
@@ -966,8 +1023,28 @@
             pending = 0;
             lastValidated = cached._validated_at || '';
             validatedBy = cached._validated_by || '';
+            writeCostStatusForPo(po, {
+                status: rollup.status,
+                passed: rollup.passed,
+                review: rollup.review,
+                mapping: rollup.mapping,
+            });
+        } else if (stored && stored.status) {
+            // Reuse last costing validate result (same PO opened in detail/workbench)
+            validationStatus = String(stored.status).toUpperCase();
+            passed = Number(stored.passed || 0) || (validationStatus === 'PASSED' ? (itemCount || 1) : 0);
+            needsReview = Number(stored.review || 0) || (validationStatus === 'NEED_TO_REVIEW' ? (itemCount || 1) : 0);
+            exceptions = Number(stored.mapping || 0) || (validationStatus === 'MAPPING_REQUIRED' ? (itemCount || 1) : 0);
+            pending = 0;
         } else {
-            pending = Number(rec.items_count || 0) || 1;
+            // Workflow only — never invent Unmatched / Mapping Required from e-sign not_started
+            if (validationStatus === 'PASSED') {
+                passed = itemCount || 1;
+            } else if (validationStatus === 'NEED_TO_REVIEW') {
+                needsReview = itemCount || 1;
+            } else {
+                pending = itemCount || 1;
+            }
         }
         // Only replace list totals from validate cache — never wipe API total_value with 0
         const apiValue = Number(rec.total_value ?? rec.totvalue ?? rec.net_value ?? 0) || 0;
@@ -2340,12 +2417,11 @@
                 // When embedded on po-costing: leave the address bar alone.
             } catch (_) { /* ignore URL sync errors */ }
 
-            // Always auto-validate this page for list status/value (SAP compare is read-only).
-            // Manual "Validated" button stays gated by canValidate.
+            // Costing-validate current page in background so System Validation matches workbench
             if (autoValidatePage) {
                 const pagePos = allRows
                     .map((r) => String(r.purchase_order || ''))
-                    .filter((po) => po && !itemCache[po]);
+                    .filter((po) => po && !hasFreshCostingStatus(po));
                 if (pagePos.length) {
                     enqueueSelectedValidation(pagePos);
                 }
@@ -2360,8 +2436,7 @@
             toast(err.message || 'Unable to fetch POs', 'error');
         } finally {
             listFetching = false;
-            // Keep full-screen spinner if page validation is running
-            if (!runtimeRunning) showSpinner(false);
+            showSpinner(false);
             renderTable();
         }
     }
@@ -2441,19 +2516,37 @@
     }
 
     async function validateOne(po) {
+        const poKey = String(po || '');
+        const bare = poKey.replace(/^0+/, '') || poKey;
+        // Reuse cached validate payload — never re-fetch the same PO
+        if (itemCache[poKey] && Array.isArray(itemCache[poKey].records)) {
+            return itemCache[poKey];
+        }
+        if (bare !== poKey && itemCache[bare] && Array.isArray(itemCache[bare].records)) {
+            itemCache[poKey] = itemCache[bare];
+            return itemCache[bare];
+        }
         const mat = selectedMat();
-        const params = new URLSearchParams({ po, mat_cat: mat, _: String(Date.now()) });
+        const params = new URLSearchParams({ po: poKey, mat_cat: mat, _: String(Date.now()) });
         const res = await fetch(`${cfg.validateUrl}?${params}`, {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
             cache: 'no-store',
         });
         const json = await res.json();
-        if (!res.ok || json.success === false) throw new Error(json.message || json.error || `Validate failed for ${po}`);
+        if (!res.ok || json.success === false) throw new Error(json.message || json.error || `Validate failed for ${poKey}`);
         const data = json.data || {};
         data._validated_at = new Date().toLocaleString('en-IN');
         data._validated_by = currentUserName() || '—';
-        itemCache[po] = data;
+        itemCache[poKey] = data;
+        if (bare && bare !== poKey) itemCache[bare] = data;
+        const rollup = costingListStatusFromRecords(Array.isArray(data.records) ? data.records : []);
+        writeCostStatusForPo(poKey, {
+            status: rollup.status,
+            passed: rollup.passed,
+            review: rollup.review,
+            mapping: rollup.mapping,
+        });
         return data;
     }
 
@@ -2551,7 +2644,8 @@
     }
 
     function enqueueSelectedValidation(extraPos = []) {
-        const next = [...selectedPendingPos(), ...extraPos.map(String)].filter((po) => po && !itemCache[po]);
+        const next = [...selectedPendingPos(), ...extraPos.map(String)]
+            .filter((po) => po && !hasFreshCostingStatus(po));
         next.forEach((po) => {
             if (!validateQueue.includes(po)) validateQueue.push(po);
         });
@@ -2571,8 +2665,9 @@
         let done = 0;
         let fail = 0;
         const startedWith = validateQueue.length;
+        // Inline status only — never block the list with full-screen loader
+        showSpinner(false);
         setRuntimeStatus(true, `Validating 0/${startedWith}`);
-        showSpinner(true);
 
         const workers = Array.from({ length: Math.min(RUNTIME_CONCURRENCY, Math.max(1, validateQueue.length)) }, async () => {
             while (token === runtimeToken) {

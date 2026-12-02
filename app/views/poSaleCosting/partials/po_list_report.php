@@ -1,0 +1,112 @@
+<?php
+/*
+ * AUTHOR : NANDHAKUMAR S V
+ * DATE : 28/11/2026
+ * DESCRIPTION : PO Wise Costing — list report after Show report (Released Po style)
+ */
+?>
+<section class="pcb psc-list" id="pscList" aria-label="Purchase order report" hidden>
+    <div class="pcb-kpis" id="pscListKpis">
+        <article class="pcb-kpi is-total">
+            <span class="pcb-kpi-icon material-icons-round">description</span>
+            <div class="pcb-kpi-body">
+                <b id="pscKpiTotal">—</b>
+                <small>Total POs</small>
+            </div>
+        </article>
+        <article class="pcb-kpi is-pass">
+            <span class="pcb-kpi-icon material-icons-round">check_circle</span>
+            <div class="pcb-kpi-body">
+                <b id="pscKpiPassed">—</b>
+                <small id="pscKpiPassedPct">Valid</small>
+            </div>
+        </article>
+        <article class="pcb-kpi is-review">
+            <span class="pcb-kpi-icon material-icons-round">rate_review</span>
+            <div class="pcb-kpi-body">
+                <b id="pscKpiReview">—</b>
+                <small id="pscKpiReviewPct">Need to Review</small>
+            </div>
+        </article>
+        <article class="pcb-kpi is-pending">
+            <span class="pcb-kpi-icon material-icons-round">schedule</span>
+            <div class="pcb-kpi-body">
+                <b id="pscKpiPending">—</b>
+                <small id="pscKpiPendingPct">Mapping Required</small>
+            </div>
+        </article>
+        <article class="pcb-kpi is-value">
+            <span class="pcb-kpi-icon material-icons-round">payments</span>
+            <div class="pcb-kpi-body">
+                <b id="pscKpiValue">—</b>
+                <small>Total PO Value</small>
+            </div>
+        </article>
+    </div>
+
+    <div class="pcb-table-card">
+        <div class="rpt-table-toolbar pcb-table-toolbar">
+            <div class="rpt-tb-search">
+                <span class="material-icons-round rpt-search-ico">search</span>
+                <input type="search" id="pscListSearch" class="rpt-tb-input" placeholder="Quick search PO #, Vendor, Brand…" autocomplete="off" spellcheck="false">
+                <button type="button" id="pscListSearchClear" class="rpt-tb-clear" title="Clear search" aria-label="Clear search" style="display:none;">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="rpt-tb-actions">
+                <span class="rpt-tb-count" id="pscListCount">—</span>
+                <span class="psc-list-runtime" id="pscListRuntime" hidden>
+                    <span class="psc-list-runtime-spin" aria-hidden="true"></span>
+                    <span id="pscListRuntimeText">Validating…</span>
+                </span>
+                <button type="button" class="rpt-tb-btn" id="pscListChangeFilters" title="Change filters">
+                    <span class="material-icons-round" style="font-size:16px;">tune</span>
+                    <span>Filters</span>
+                </button>
+                <button type="button" class="rpt-tb-btn rpt-tb-btn-excel" id="pscListExcelBtn" title="Download Excel / CSV">
+                    <i class="fas fa-file-excel"></i>
+                    <span>Excel</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="pcb-table-wrap is-scroll-body" id="pscListTableWrap">
+            <div class="pcb-table-scrollx">
+                <table class="pcb-table" id="pscListTable">
+                    <thead>
+                        <tr class="pcb-header-row">
+                            <th class="num is-sortable" data-sort="sno">S.No<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="status">System Validation<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="po">PO Number<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="date">PO Date<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="material">Material Type<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="brand_name">Brand Name<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="num is-sortable" data-sort="items">No. of Items<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="vendor_name">Vendor Name<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="vendor_code">Vendor Code<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="num is-sortable" data-sort="passed">Passed<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="num is-sortable" data-sort="exceptions">Unmatched<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="num is-sortable" data-sort="pending">Pending<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="num is-sortable" data-sort="totvalue">Total PO INR Value<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="pscListBody">
+                        <tr class="pcb-empty"><td colspan="13">Loading purchase orders…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="pcb-pager" id="pscListPager" hidden>
+            <span class="rpt-page-info" id="pscListPageInfo">Page 1 of 1</span>
+            <div class="rpt-page-controls" role="navigation" aria-label="Table pagination">
+                <button type="button" class="rpt-page-btn" id="pscListPrev" title="Previous page" aria-label="Previous page">
+                    <i class="fas fa-angle-left"></i>
+                </button>
+                <button type="button" class="rpt-page-btn" id="pscListNext" title="Next page" aria-label="Next page">
+                    <i class="fas fa-angle-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</section>

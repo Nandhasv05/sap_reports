@@ -1491,6 +1491,7 @@ class PoPassApprovalService
     /**
      * Local portal approval marker for workbench reload.
      * Prefers newer of approval.json / revert.json.
+     * Ignores CDS-seeded approval.json (seeded_on_validate) — those falsely hid Pass PO.
      *
      * @return 'Approved'|'NotApproved'|''
      */
@@ -1512,6 +1513,13 @@ class PoPassApprovalService
             return 'NotApproved';
         }
         if ($approvalMtime > 0) {
+            $raw = @file_get_contents($approvalPath);
+            $meta = is_string($raw) ? json_decode($raw, true) : null;
+            if (is_array($meta) && !empty($meta['seeded_on_validate'])) {
+                // Stale CDS seed — remove so Pass PO can show for live NotApproved POs
+                @unlink($approvalPath);
+                return $revertMtime > 0 ? 'NotApproved' : '';
+            }
             return 'Approved';
         }
         return '';

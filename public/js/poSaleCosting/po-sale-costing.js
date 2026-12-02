@@ -49,6 +49,7 @@
         portalRevertUrl: page.dataset.portalRevertUrl || 'purchase-order/portal-revert',
         pdfUrl: page.dataset.pdfUrl || 'purchase-order/pdf',
         purchaseOrderUrl: page.dataset.purchaseOrderUrl || 'purchase-order',
+        listUrl: page.dataset.listUrl || 'posalecosting/data',
         canPass: page.dataset.canPassPo === '1',
         canValidate: page.dataset.canValidate === '1',
         canSapRevert: page.dataset.canSapRevert === '1',
@@ -60,11 +61,31 @@
 
     let activePo = '';
     let matCat = 'all';
+    let listBrand = '';
+    let listPoFilter = '';
+    let listRows = [];
+    let listFiltered = [];
+    let listTotals = null;
+    let listPage = 1;
+    let listPageSize = 25;
+    let listServerTotal = 0;
+    let listPageCount = 1;
+    let listFetching = false;
+    let listLoadedOnce = false;
+    let listQuickQ = '';
+    let listSortKey = 'po';
+    let listSortDir = 'desc';
+    let listItemCache = Object.create(null);
+    let listValidateQueue = [];
+    let listRuntimeRunning = false;
+    let listRuntimeToken = 0;
+    let listValidatingPos = new Set();
+    const LIST_VALIDATE_CONCURRENCY = 4;
     let validatePayload = null;
     let costLines = [];
     let asideItems = [];
     let activeItemKey = '';
-    let activeTab = 'so';
+    let activeTab = 'exiting';
     let chargesSummary = null;
     let chargesLoading = false;
     let matchRow = null;
@@ -129,17 +150,27 @@
             desc: 'SO Wise QTY = OrderQuantity × Total Req.Qty with Consumption ÷ Total SO QTY.',
         },
         so_wise_value: {
-            api: 'PO Rate × SO Wise QTY × CONSUMPTION',
-            source: 'Z_QuotationZCostCom',
-            desc: 'SO Wise Value = PO Rate × SO Wise QTY × CONSUMPTION.',
+            api: 'Per Rate (PO) × SO Wise QTY × CONV',
+            source: 'Derived',
+            desc: 'SO Wise PO Value = Per Rate (PO) × SO Wise QTY × CONV.',
         },
         waste: { api: 'WSTE', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Wastage percentage from costing line.' },
         reqqty: { api: 'ReqBOMQuantity', source: 'Z_QuotationZCostCom', desc: 'Required BOM quantity.' },
-        budgeted_cons: { api: 'GROSS', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Budgeted / costing requirement (gross).' },
+        budgeted_cons: {
+            api: 'GROSS',
+            source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
+            desc: 'Budget Consumption = zCOST GROSS',
+        },
+        budget_per_price: { api: 'PURP', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Budget Per.Price = zCOST PURP only (never RATE).' },
         budget_cost_per_gmt: {
             api: 'TOTALINR / GROSS',
             source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
-            desc: 'Budget / costing rate per piece = TOTALINR ÷ GROSS.',
+            desc: 'Budget Cost Per Garment = TOTALINR ÷ GROSS (zCOST total in INR / gross).',
+        },
+        costing_rate: {
+            api: 'PURP × CONVR',
+            source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
+            desc: 'COSTING RATE PO = Budget Per.Price × Budget Conv RT (Excel =AC*AE).',
         },
         tot_poqty: { api: 'OrderQuantity', source: 'Z_QuotationZCostCom', desc: 'PO order quantity (aside Qty).' },
         porate: {
@@ -159,14 +190,40 @@
             desc: 'Rate variance = PO rate − costing rate.',
         },
         material: { api: 'Material', source: 'Z_QuotationZCostCom', desc: 'Material number.' },
+        mat_desc: { api: 'MaterialDesc', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO material description (MAT_DESC).' },
+        matgroup: { api: 'MaterialGroup', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO material group (MATGROUP).' },
         ouom: { api: 'PurchaseOrderQuantityUnit', source: 'Z_QuotationZCostCom', desc: 'PO quantity unit.' },
+        po_currency: { api: 'DocumentCurrency', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO document currency (PO_CURRENCY).' },
+        budget_inr: { api: 'TOTALINR', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS / TEMPFIN', desc: 'Budget total in INR (BUDGET_INR / TOTALINR).' },
+        budget_currency: {
+            api: 'INR (display)',
+            source: 'Exiting Data UI',
+            desc: 'Budget Currency always shown as INR. Foreign PURP is converted with CONVR for Budget Per.Price.',
+        },
+        budget_conv_rt: {
+            api: '1 (INR display) / source CONVR',
+            source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
+            desc: 'Budget Conv RT in UI is 1 when amounts are shown in INR. Source CONVR (e.g. 90 for USD) is only used to convert PURP → INR.',
+        },
+        conv: {
+            api: 'TEMPFIN.CONV / default 1',
+            source: 'TEMPFIN / PASSPO (not in ZCOST CDS)',
+            desc: 'Unit conversion factor. ZCOST has CONVR (FX) only, not CONV. When TEMPFIN CONV is missing, UI shows 1 (same as Excel / calc default).',
+        },
+        buom: { api: 'BUOM / PurchaseOrderQuantityUnit', source: 'TEMPFIN / Z_QuotationZCostCom', desc: 'Base / order unit of measure (BUOM).' },
+        quotation: { api: 'QuotationNo', source: 'Z_QuotationZCostCom', desc: 'Customer / sales quotation number (QuotationNo) linked to the sales order.' },
+        fg_material_desc: {
+            api: 'OrderHeaderMaterial / StyleDescription',
+            source: 'Z_QuotationZCostCom',
+            desc: 'FG Material Description (order header material / style description).',
+        },
         costing_quotation_no: { api: 'CostingQuotationNo', source: 'Z_QuotationZCostCom', desc: 'zCOST quotation number.' },
         zsection: { api: 'ZSECTION', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Costing section.' },
         maktx: { api: 'MAKTX', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Costing line description.' },
         actual_cost: {
-            api: 'PORATE (INR) with UoM rules',
-            source: 'TEMPFIN / PASSPO',
-            desc: 'ACTUAL_COST = PORATE × cons (classic unit rules). Buttons with EA/GRO ÷144 when priced per gross — same as workbench.',
+            api: 'ACTUAL_COST = PO Rate × CONSUMPTION',
+            source: 'TEMPFIN / PASSPO + Z_QuotationZCostCom',
+            desc: 'ACTUAL_COST = PORATE × CONSUMPTION (classic unit rules). Buttons with EA/GRO ÷144 when priced per gross — same as workbench.',
         },
         variance_pct: {
             api: '(Actual − TOTALINR/GROSS) ÷ (TOTALINR/GROSS) × 100',
@@ -191,32 +248,57 @@
 
     function showLookup() {
         if ($('pscLookup')) $('pscLookup').hidden = false;
+        if ($('pscList')) $('pscList').hidden = true;
         if ($('pscDetail')) $('pscDetail').hidden = true;
         if ($('pscHeaderForm')) $('pscHeaderForm').hidden = true;
         if ($('pscPageTitle')) $('pscPageTitle').hidden = false;
         page.classList.add('is-psc-lookup');
-        page.classList.remove('is-psc-detail');
+        page.classList.remove('is-psc-detail', 'is-psc-list', 'is-costing-bulk');
+        syncPassButton();
+        setTimeout(() => $('pscPoInput')?.focus(), 80);
+    }
+
+    function showList() {
+        if ($('pscLookup')) $('pscLookup').hidden = true;
+        if ($('pscList')) $('pscList').hidden = false;
+        if ($('pscDetail')) $('pscDetail').hidden = true;
+        if ($('pscHeaderForm')) $('pscHeaderForm').hidden = true;
+        if ($('pscPageTitle')) $('pscPageTitle').hidden = false;
+        page.classList.add('is-psc-list', 'is-costing-bulk');
+        page.classList.remove('is-psc-lookup', 'is-psc-detail');
         syncPassButton();
     }
 
     function showDetail() {
         if ($('pscLookup')) $('pscLookup').hidden = true;
+        if ($('pscList')) $('pscList').hidden = true;
         if ($('pscDetail')) $('pscDetail').hidden = false;
         if ($('pscHeaderForm')) $('pscHeaderForm').hidden = false;
         if ($('pscPageTitle')) $('pscPageTitle').hidden = true;
         if ($('pscHdrPo') && activePo) $('pscHdrPo').value = activePo;
         page.classList.add('is-psc-detail');
-        page.classList.remove('is-psc-lookup');
+        page.classList.remove('is-psc-lookup', 'is-psc-list', 'is-costing-bulk');
         syncPassButton();
     }
 
-    function setUrlPo(po) {
+    function setUrlPo(po, opts = {}) {
         try {
             const u = new URL(window.location.href);
             if (po) u.searchParams.set('po', po);
             else u.searchParams.delete('po');
-            u.searchParams.delete('mat_cat');
-            history.pushState({ pscPo: po || '', matCat: 'all' }, '', u.toString());
+            const mat = selectedMat();
+            if (mat && mat !== 'all') u.searchParams.set('mat_cat', mat);
+            else u.searchParams.delete('mat_cat');
+            if (listBrand) u.searchParams.set('brand', listBrand);
+            else u.searchParams.delete('brand');
+            if (opts.list || (!po && listLoadedOnce)) u.searchParams.set('list', '1');
+            else u.searchParams.delete('list');
+            history.pushState({
+                pscPo: po || '',
+                matCat: mat,
+                brand: listBrand,
+                list: !!(opts.list || (!po && listLoadedOnce)),
+            }, '', u.toString());
         } catch (_) {}
     }
 
@@ -225,7 +307,7 @@
         const u = new URL(base, window.location.origin);
         u.searchParams.set('view', 'costing');
         if (po) u.searchParams.set('po', po);
-        u.searchParams.set('mat_cat', 'all');
+        u.searchParams.set('mat_cat', selectedMat());
         if (action) u.searchParams.set('open', action);
         return u.pathname + u.search;
     }
@@ -303,13 +385,23 @@
         window.open(url, '_blank', 'noopener');
     }
 
+    function normalizeMat(mat) {
+        const m = String(mat || 'all').toLowerCase();
+        return (m === 'fabric' || m === 'trims') ? m : 'all';
+    }
+
     function selectedMat() {
-        return 'all';
+        return normalizeMat(matCat || $('pscMat')?.value || 'all');
     }
 
     function setMat(mat, opts = {}) {
-        matCat = 'all';
-        if ($('pscMat')) $('pscMat').value = 'all';
+        matCat = normalizeMat(mat);
+        if ($('pscMat')) $('pscMat').value = matCat;
+        document.querySelectorAll('.psc-lk-mat').forEach((btn) => {
+            const on = btn.getAttribute('data-mat') === matCat;
+            btn.classList.toggle('on', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
         if (opts.reload && activePo) {
             void openPo(activePo);
         } else if (activePo) {
@@ -317,9 +409,710 @@
         }
     }
 
+    function bindLookupBrandDropdown() {
+        const dd = $('pscLkBrandDropdown');
+        if (!dd) return;
+        const trigger = $('pscLkBrandTrigger');
+        const menu = $('pscLkBrandMenu');
+        const hiddenInput = $('pscLkBrand');
+        const labelEl = $('pscLkBrandLabel');
+        const searchInput = $('pscLkBrandSearch');
+        const searchClear = $('pscLkBrandSearchClear');
+        const options = () => Array.from(dd.querySelectorAll('.psc-lk-dd-option'));
+
+        function selectBrand(code, name, { close = true } = {}) {
+            const val = String(code || '').trim();
+            if (hiddenInput) hiddenInput.value = val;
+            if (labelEl) labelEl.textContent = val ? (name || val) : 'All Brands';
+            options().forEach((opt) => {
+                const on = String(opt.getAttribute('data-code') || '') === val;
+                opt.classList.toggle('is-checked', on);
+                opt.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            if (close) openDropdown(false);
+        }
+
+        function filterList(q) {
+            const query = q.trim().toLowerCase();
+            if (searchClear) searchClear.hidden = !query;
+            options().forEach((item) => {
+                const code = (item.getAttribute('data-code') || '').toLowerCase();
+                const name = (item.getAttribute('data-name') || '').toLowerCase();
+                const isAll = code === '';
+                item.hidden = !(isAll || !query || code.includes(query) || name.includes(query));
+            });
+        }
+
+        function openDropdown(open) {
+            dd.classList.toggle('is-open', open);
+            trigger?.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (menu) menu.hidden = !open;
+            if (open && searchInput) {
+                searchInput.value = '';
+                filterList('');
+                setTimeout(() => searchInput.focus(), 60);
+            }
+        }
+
+        trigger?.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openDropdown(!dd.classList.contains('is-open'));
+        });
+        menu?.addEventListener('click', (e) => e.stopPropagation());
+        searchInput?.addEventListener('input', () => filterList(searchInput.value));
+        searchClear?.addEventListener('click', () => {
+            if (searchInput) searchInput.value = '';
+            filterList('');
+            searchInput?.focus();
+        });
+        options().forEach((opt) => {
+            opt.addEventListener('click', (e) => {
+                e.preventDefault();
+                const code = String(opt.getAttribute('data-code') || '');
+                const name = opt.querySelector('.psc-lk-dd-name')?.textContent || code || 'All Brands';
+                selectBrand(code, name);
+            });
+        });
+        document.addEventListener('click', (e) => {
+            if (dd.classList.contains('is-open') && !dd.contains(e.target)) {
+                openDropdown(false);
+            }
+        });
+        selectBrand('', 'All Brands', { close: false });
+        openDropdown(false);
+    }
+
+    function selectedBrand() {
+        return String($('pscLkBrand')?.value || listBrand || '').trim();
+    }
+
+    function workflowListStatus(rec) {
+        const bucket = String(rec?.status_bucket || '').toLowerCase();
+        if (bucket === 'completed') return 'PASSED';
+        if (bucket === 'in_review' || bucket === 'rejected') return 'NEED_TO_REVIEW';
+        if (bucket === 'not_started' || bucket === 'pending') return 'MAPPING_REQUIRED';
+        const raw = String(rec?.validation_status || rec?.workflow_stage || '').toLowerCase();
+        if (raw.includes('validated') || raw.includes('completed') || raw === 'passed') return 'PASSED';
+        if (raw.includes('review') || raw.includes('rejected')) return 'NEED_TO_REVIEW';
+        return 'MAPPING_REQUIRED';
+    }
+
+    function materialTypeLabel(rec) {
+        const cat = String(rec?.mat_category || '').toLowerCase();
+        if (cat === 'fabric') return 'Fabric';
+        if (cat === 'trims') return 'Trims';
+        if (cat === 'mixed') return 'Mixed';
+        const cats = Array.isArray(rec?.mat_categories)
+            ? rec.mat_categories.map((c) => String(c).toLowerCase())
+            : [];
+        if (cats.includes('fabric') && cats.includes('trims')) return 'Mixed';
+        if (cats.includes('fabric')) return 'Fabric';
+        if (cats.includes('trims')) return 'Trims';
+        const types = Array.isArray(rec?.material_types)
+            ? rec.material_types
+            : String(rec?.material_type || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const joined = types.join(' ').toUpperCase();
+        const hasFab = /FAB|FABRIC|ZFAB/.test(joined);
+        const hasTrim = /TRIM|ZTRIM|PACK/.test(joined);
+        if (hasFab && hasTrim) return 'Mixed';
+        if (hasFab) return 'Fabric';
+        if (hasTrim) return 'Trims';
+        return '—';
+    }
+
+    function listStatusBadge(st, po) {
+        const poKey = String(po || '');
+        if (poKey && listValidatingPos.has(poKey)) {
+            return `<span class="pcb-badge is-validating" title="Validating…">
+                <span class="psc-badge-spin" aria-hidden="true"></span>
+                Validating…
+            </span>`;
+        }
+        const s = String(st || 'MAPPING_REQUIRED').toUpperCase().replace(/\s+/g, '_');
+        let cls = 'is-pending';
+        let label = 'MAPPING REQUIRED';
+        if (s === 'PASSED') {
+            cls = 'is-pass';
+            label = 'Valid';
+        } else if (s === 'NEED_TO_REVIEW' || s === 'NEEDS_REVIEW') {
+            cls = 'is-review';
+            label = 'NEED TO REVIEW';
+        }
+        return `<span class="pcb-badge ${cls}">${esc(label)}</span>`;
+    }
+
+    function costingListStatusFromRecords(records) {
+        let passed = 0;
+        let mapping = 0;
+        let review = 0;
+        let detail = 0;
+        (records || []).forEach((r) => {
+            if (!r || r.is_footer || r._footer) return;
+            detail += 1;
+            const st = String(r?.status || '').toUpperCase().replace(/\s+/g, '_');
+            const hasLink = !!(r.manual_match || r.matched_line_key || r.cost_item || r.maktx || r.costing_item_no || r.zcost_item);
+            const unmatched = !hasLink && (
+                st === 'NOT_MATCHED'
+                || st === 'UNMATCHED'
+                || !!r.needs_manual_match
+                || !!r.family_mismatch
+                || /no matching|no linked|not matched|mapping required/i.test(String(r?.validation_result || ''))
+            );
+            if (unmatched || st === 'NOT_MATCHED') {
+                mapping += 1;
+                return;
+            }
+            const budget = Number(r.budget_cost_per_gmt ?? r.expected_unit_cost ?? r.budget_inr);
+            const actual = Number(r.actual_cost ?? r.po_unit_cost ?? r.porate ?? r.net_price);
+            if (Number.isFinite(budget) && budget > 0 && Number.isFinite(actual) && actual > 0) {
+                if (actual > budget + 0.005) {
+                    review += 1;
+                    return;
+                }
+                passed += 1;
+                return;
+            }
+            if (Number.isFinite(budget) && budget > 0 && (!Number.isFinite(actual) || actual <= 0)) {
+                review += 1;
+                return;
+            }
+            if (
+                st === 'NEEDS_REVIEW'
+                || st === 'NOT_VALIDATED'
+                || st === 'EXCEPTION'
+                || st === 'FAIL'
+                || st === 'AMBIGUOUS'
+                || st === 'AMBIGUOUS_MATCH'
+                || !!r.cost_mismatch
+            ) {
+                review += 1;
+                return;
+            }
+            if (st === 'PASS') {
+                passed += 1;
+                return;
+            }
+            if (hasLink) review += 1;
+            else mapping += 1;
+        });
+        if (!detail) return { status: 'MAPPING_REQUIRED', passed: 0, mapping: 0, review: 0 };
+        if (mapping > 0) return { status: 'MAPPING_REQUIRED', passed, mapping, review };
+        if (review > 0) return { status: 'NEED_TO_REVIEW', passed, mapping, review };
+        if (passed > 0) return { status: 'PASSED', passed, mapping, review };
+        return { status: 'MAPPING_REQUIRED', passed, mapping, review };
+    }
+
+    function normalizeListRow(rec) {
+        const po = String(rec.purchase_order || '');
+        const cached = listItemCache[po] || listItemCache[po.replace(/^0+/, '')] || null;
+        const items = Number(rec.items_count || 0) || 0;
+        let st = workflowListStatus(rec);
+        let passed = 0;
+        let exceptions = 0;
+        let pending = 0;
+        if (cached && Array.isArray(cached.records)) {
+            const rollup = costingListStatusFromRecords(cached.records);
+            st = rollup.status;
+            passed = rollup.passed;
+            exceptions = rollup.review;
+            pending = rollup.mapping;
+        } else if (st === 'PASSED') {
+            passed = items || 1;
+        } else if (st === 'NEED_TO_REVIEW') {
+            exceptions = items || 1;
+        } else {
+            // MAPPING_REQUIRED from list enrichment — no extra validate call
+            pending = items || 1;
+        }
+        const totvalue = Number(rec.total_value ?? rec.totvalue ?? rec.net_value ?? 0) || 0;
+        return {
+            ...rec,
+            purchase_order: po,
+            _mat_label: materialTypeLabel(rec),
+            _validation_status: st,
+            _passed: passed,
+            _exceptions: exceptions,
+            _pending: pending,
+            _validated: !!cached,
+            items_count: items,
+            total_value: totvalue,
+            totvalue,
+        };
+    }
+
+    function pctLabel(n, total) {
+        if (!total) return '0%';
+        return `${Math.round((n / total) * 100)}%`;
+    }
+
+    function fillListKpis() {
+        const total = listServerTotal || listFiltered.length;
+        let passed = 0;
+        let review = 0;
+        let missing = 0;
+        let value = Number(listTotals?.total_value ?? 0) || 0;
+        const source = listFiltered.length ? listFiltered : listRows;
+        const anyCosting = source.some((r) => !!r._validated);
+
+        if (anyCosting || listRuntimeRunning) {
+            source.forEach((r) => {
+                const st = String(r._validation_status || '');
+                if (st === 'PASSED') passed += 1;
+                else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review += 1;
+                else missing += 1;
+            });
+            if (total > source.length) missing += Math.max(0, total - source.length);
+        } else {
+            const hasWorkflowTotals = listTotals
+                && (listTotals.validation_enriched
+                    || listTotals.status_completed != null
+                    || listTotals.status_in_review != null
+                    || listTotals.status_not_started != null);
+
+            if (hasWorkflowTotals) {
+                passed = Number(listTotals.status_completed || listTotals.status_validated || 0) || 0;
+                review = (Number(listTotals.status_in_review || 0) || 0)
+                    + (Number(listTotals.status_rejected || 0) || 0);
+                missing = (Number(listTotals.status_not_started || 0) || 0)
+                    + (Number(listTotals.status_pending || 0) || 0);
+                const accounted = passed + review + missing;
+                if (accounted === 0 && total > 0) missing = total;
+                else if (accounted < total) missing += (total - accounted);
+            } else {
+                source.forEach((r) => {
+                    const st = String(r._validation_status || '');
+                    if (st === 'PASSED') passed += 1;
+                    else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review += 1;
+                    else missing += 1;
+                });
+                if (total > source.length) missing += Math.max(0, total - source.length);
+            }
+        }
+        if (!listTotals) {
+            value = 0;
+            listFiltered.forEach((r) => { value += Number(r.total_value || 0) || 0; });
+        }
+
+        if ($('pscKpiTotal')) $('pscKpiTotal').textContent = qty(total);
+        if ($('pscKpiPassed')) $('pscKpiPassed').textContent = qty(passed);
+        if ($('pscKpiReview')) $('pscKpiReview').textContent = qty(review);
+        if ($('pscKpiPending')) $('pscKpiPending').textContent = qty(missing);
+        if ($('pscKpiPassedPct')) $('pscKpiPassedPct').textContent = `Valid (${pctLabel(passed, total)})`;
+        if ($('pscKpiReviewPct')) $('pscKpiReviewPct').textContent = `Need to Review (${pctLabel(review, total)})`;
+        if ($('pscKpiPendingPct')) $('pscKpiPendingPct').textContent = `Mapping Required (${pctLabel(missing, total)})`;
+        if ($('pscKpiValue')) $('pscKpiValue').textContent = '₹ ' + money(value).replace(/^₹\s*/, '');
+    }
+
+    function applyListFilter() {
+        const q = listQuickQ.trim().toLowerCase();
+        let rows = listRows.slice();
+        if (q) {
+            rows = rows.filter((r) => {
+                const hay = [
+                    r.purchase_order, r.supplier, r.supplier_full_name, r.brand_name, r._mat_label,
+                    r._validation_status,
+                ].map((x) => String(x || '').toLowerCase()).join(' ');
+                return hay.includes(q);
+            });
+        }
+        const dir = listSortDir === 'asc' ? 1 : -1;
+        rows.sort((a, b) => {
+            const key = listSortKey;
+            let av;
+            let bv;
+            if (key === 'po') {
+                av = String(a.purchase_order || '');
+                bv = String(b.purchase_order || '');
+            } else if (key === 'date') {
+                av = String(a.date || '');
+                bv = String(b.date || '');
+            } else if (key === 'status') {
+                av = String(a._validation_status || '');
+                bv = String(b._validation_status || '');
+            } else if (key === 'material') {
+                av = String(a._mat_label || '');
+                bv = String(b._mat_label || '');
+            } else if (key === 'brand_name') {
+                av = String(a.brand_name || '');
+                bv = String(b.brand_name || '');
+            } else if (key === 'vendor_name') {
+                av = String(a.supplier_full_name || '');
+                bv = String(b.supplier_full_name || '');
+            } else if (key === 'vendor_code') {
+                av = String(a.supplier || '');
+                bv = String(b.supplier || '');
+            } else if (key === 'items') {
+                av = Number(a.items_count || 0);
+                bv = Number(b.items_count || 0);
+            } else if (key === 'passed') {
+                av = Number(a._passed || 0);
+                bv = Number(b._passed || 0);
+            } else if (key === 'exceptions') {
+                av = Number(a._exceptions || 0);
+                bv = Number(b._exceptions || 0);
+            } else if (key === 'pending') {
+                av = Number(a._pending || 0);
+                bv = Number(b._pending || 0);
+            } else if (key === 'totvalue') {
+                av = Number(a.totvalue || a.total_value || 0);
+                bv = Number(b.totvalue || b.total_value || 0);
+            } else {
+                av = 0;
+                bv = 0;
+            }
+            if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+            return String(av).localeCompare(String(bv), undefined, { numeric: true }) * dir;
+        });
+        listFiltered = rows;
+        renderListTable();
+    }
+
+    function renderListTable() {
+        const tbody = $('pscListBody');
+        if (!tbody) return;
+        const rows = listFiltered;
+        const startIdx = (listPage - 1) * listPageSize;
+        if (!rows.length) {
+            tbody.innerHTML = '<tr class="pcb-empty"><td colspan="13">No purchase orders match the filters.</td></tr>';
+        } else {
+            tbody.innerHTML = rows.map((r, i) => {
+                const sno = startIdx + i + 1;
+                const amt = Number(r.totvalue ?? r.total_value ?? 0) || 0;
+                return `<tr class="pcb-row" data-po="${esc(r.purchase_order)}">
+                    <td class="num">${sno}</td>
+                    <td>${listStatusBadge(r._validation_status, r.purchase_order)}</td>
+                    <td><a class="pcb-po-link" href="#" data-po="${esc(r.purchase_order)}">${esc(r.purchase_order)}</a></td>
+                    <td>${fmtDate(r.date)}</td>
+                    <td><span class="pcb-mat-chip">${dash(r._mat_label)}</span></td>
+                    <td>${dash(r.brand_name)}</td>
+                    <td class="num">${qty(r.items_count)}</td>
+                    <td>${dash(r.supplier_full_name)}</td>
+                    <td>${dash(r.supplier)}</td>
+                    <td class="num">${qty(r._passed)}</td>
+                    <td class="num">${qty(r._exceptions)}</td>
+                    <td class="num">${qty(r._pending)}</td>
+                    <td class="num"><span class="pcb-inr-val">₹ ${money(amt).replace(/^₹\s*/, '')}</span></td>
+                </tr>`;
+            }).join('');
+        }
+
+        const pages = Math.max(1, listPageCount || 1);
+        if ($('pscListPager')) {
+            $('pscListPager').hidden = pages <= 1;
+            if ($('pscListPageInfo')) $('pscListPageInfo').textContent = `Page ${listPage} of ${pages}`;
+            if ($('pscListPrev')) $('pscListPrev').disabled = listPage <= 1 || listFetching || listRuntimeRunning;
+            if ($('pscListNext')) $('pscListNext').disabled = listPage >= pages || listFetching || listRuntimeRunning;
+        }
+        if ($('pscListCount')) {
+            $('pscListCount').textContent = listServerTotal
+                ? `${rows.length} of ${listServerTotal}`
+                : `${rows.length}`;
+        }
+        fillListKpis();
+    }
+
+    function setListRuntimeStatus(on, text = '') {
+        const wrap = $('pscListRuntime');
+        const label = $('pscListRuntimeText');
+        if (wrap) wrap.hidden = !on;
+        if (label && text) label.textContent = text;
+    }
+
+    function stopListValidation() {
+        listRuntimeToken += 1;
+        listRuntimeRunning = false;
+        listValidateQueue = [];
+        listValidatingPos.clear();
+        setListRuntimeStatus(false);
+        if (!listFetching) setLoading(false);
+    }
+
+    function syncListRow(po) {
+        const poKey = String(po || '');
+        const idx = listRows.findIndex((r) => String(r.purchase_order || '') === poKey);
+        if (idx >= 0) listRows[idx] = normalizeListRow(listRows[idx]);
+        const fIdx = listFiltered.findIndex((r) => String(r.purchase_order || '') === poKey);
+        if (fIdx >= 0) {
+            const src = listRows.find((r) => String(r.purchase_order || '') === poKey);
+            if (src) listFiltered[fIdx] = src;
+        }
+    }
+
+    async function validateListOne(po) {
+        const poKey = String(po || '');
+        const bare = poKey.replace(/^0+/, '') || poKey;
+        if (listItemCache[poKey] && Array.isArray(listItemCache[poKey].records)) {
+            return listItemCache[poKey];
+        }
+        if (bare !== poKey && listItemCache[bare] && Array.isArray(listItemCache[bare].records)) {
+            listItemCache[poKey] = listItemCache[bare];
+            return listItemCache[bare];
+        }
+        const mat = selectedMat();
+        const params = new URLSearchParams({
+            po: poKey,
+            mat_cat: mat,
+            mode: 'validated',
+            _: String(Date.now()),
+        });
+        const res = await fetch(`${cfg.validateUrl}?${params}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json || json.success === false) {
+            throw new Error(json?.message || json?.error || `Validate failed for ${poKey}`);
+        }
+        const data = json.data || json;
+        listItemCache[poKey] = data;
+        if (bare !== poKey) listItemCache[bare] = data;
+        return data;
+    }
+
+    function enqueueListValidation(pos = []) {
+        pos.map(String).filter((po) => po && !listItemCache[po]).forEach((po) => {
+            if (!listValidateQueue.includes(po)) listValidateQueue.push(po);
+        });
+        if (listValidateQueue.length) void drainListValidateQueue();
+    }
+
+    async function drainListValidateQueue() {
+        if (listRuntimeRunning) return;
+        if (!listValidateQueue.length) {
+            setListRuntimeStatus(false);
+            return;
+        }
+
+        const token = ++listRuntimeToken;
+        listRuntimeRunning = true;
+        let done = 0;
+        let fail = 0;
+        const startedWith = listValidateQueue.length;
+        // Inline status only — never re-open full-screen loader for each PO
+        setLoading(false);
+        setListRuntimeStatus(true, `Validating 0/${startedWith}`);
+        renderListTable();
+
+        const workers = Array.from(
+            { length: Math.min(LIST_VALIDATE_CONCURRENCY, Math.max(1, listValidateQueue.length)) },
+            async () => {
+                while (token === listRuntimeToken) {
+                    const po = listValidateQueue.shift();
+                    if (!po) return;
+                    if (listItemCache[po]) {
+                        done += 1;
+                        continue;
+                    }
+                    listValidatingPos.add(po);
+                    renderListTable();
+                    try {
+                        await validateListOne(po);
+                        if (token !== listRuntimeToken) return;
+                        syncListRow(po);
+                    } catch (_) {
+                        fail += 1;
+                    } finally {
+                        listValidatingPos.delete(po);
+                    }
+                    done += 1;
+                    if (token !== listRuntimeToken) return;
+                    const remaining = listValidateQueue.length;
+                    const total = done + remaining;
+                    setListRuntimeStatus(true, `Validating ${done}/${total}`);
+                    applyListFilter();
+                }
+            }
+        );
+
+        await Promise.all(workers);
+        if (token !== listRuntimeToken) return;
+
+        listRuntimeRunning = false;
+        listValidatingPos.clear();
+        applyListFilter();
+
+        if (listValidateQueue.length) {
+            void drainListValidateQueue();
+            return;
+        }
+
+        setListRuntimeStatus(false);
+        if (done > 0) {
+            toast(
+                fail
+                    ? `Validated ${done - fail} PO(s) · ${fail} failed`
+                    : `Validated ${done} PO(s)`
+            );
+        }
+    }
+
+    async function fetchList(opts = {}) {
+        if (listFetching) return;
+        stopListValidation();
+        const mat = selectedMat();
+        const brand = selectedBrand();
+        const pageToLoad = Math.max(1, Number(opts.page != null ? opts.page : 1) || 1);
+        const po = digits(opts.po != null ? opts.po : listPoFilter).slice(0, 10);
+        listBrand = brand;
+        listPoFilter = po;
+
+        const params = new URLSearchParams({
+            list: '1',
+            mat_cat: mat,
+            page: String(pageToLoad),
+            page_size: String(listPageSize),
+            _: String(Date.now()),
+        });
+        if (brand) params.set('brand', brand);
+        if (po) params.set('po', po);
+
+        listFetching = true;
+        showList();
+        setLoading(true, po ? `Loading PO ${po}…` : 'Loading purchase orders…');
+        if ($('pscListBody')) {
+            $('pscListBody').innerHTML = '<tr class="pcb-empty"><td colspan="13">Loading purchase orders…</td></tr>';
+        }
+        try {
+            const res = await fetch(`${cfg.listUrl}?${params}`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json || json.success === false) {
+                throw new Error(json?.message || json?.error || 'Unable to load purchase orders');
+            }
+            const data = json.data || {};
+            const records = Array.isArray(data.records) ? data.records : [];
+            listPage = Number(data.page || pageToLoad) || 1;
+            listServerTotal = Number(data.total || records.length) || 0;
+            listPageCount = Number(data.page_count || Math.max(1, Math.ceil(listServerTotal / listPageSize))) || 1;
+            listTotals = data.totals && typeof data.totals === 'object' ? data.totals : null;
+            if (opts.resetCache !== false) listItemCache = Object.create(null);
+            listRows = records.map((r) => normalizeListRow(r));
+            listLoadedOnce = true;
+            listQuickQ = String($('pscListSearch')?.value || '');
+            applyListFilter();
+            setUrlPo('', { list: true });
+            // One list API only. Status/KPIs come from stored listRows — no per-PO validate storm.
+            setLoading(false);
+            listFetching = false;
+        } catch (err) {
+            listRows = [];
+            listFiltered = [];
+            listServerTotal = 0;
+            listPageCount = 1;
+            listTotals = null;
+            renderListTable();
+            toast(err.message || 'Unable to load purchase orders');
+        } finally {
+            listFetching = false;
+            setLoading(false);
+        }
+    }
+
+    function exportListCsv() {
+        const rows = listFiltered;
+        if (!rows.length) {
+            toast('No rows to export');
+            return;
+        }
+        const headers = [
+            'S.No', 'System Validation', 'PO Number', 'PO Date', 'Material Type', 'Brand Name',
+            'No. of Items', 'Vendor Name', 'Vendor Code', 'Passed', 'Unmatched', 'Pending', 'Total PO INR Value',
+        ];
+        const lines = [headers.join(',')];
+        const startIdx = (listPage - 1) * listPageSize;
+        rows.forEach((r, i) => {
+            const cells = [
+                startIdx + i + 1,
+                r._validation_status,
+                r.purchase_order,
+                r.date,
+                r._mat_label,
+                r.brand_name,
+                r.items_count,
+                r.supplier_full_name,
+                r.supplier,
+                r._passed,
+                r._exceptions,
+                r._pending,
+                r.totvalue ?? r.total_value,
+            ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`);
+            lines.push(cells.join(','));
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `po-wise-costing-${Date.now()}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    }
+
     function nVal(v) {
         const n = Number(v);
         return Number.isFinite(n) ? n : null;
+    }
+
+    /** Numeric value greater than 0 (treats 0 / blank as missing). */
+    function positiveNum(v) {
+        const n = nVal(v);
+        return n !== null && n > 0 ? n : null;
+    }
+
+    /** Real UoM only — rejects currencies and numeric WID_SIZ values like 2.8. */
+    function sanitizeUom(v) {
+        const u = String(v || '').trim().toUpperCase();
+        if (!u) return '';
+        if (['INR', 'USD', 'EUR', 'GBP', 'AUD', 'EURO', 'IND'].includes(u)) return '';
+        if (Number.isFinite(Number(String(u).replace(/,/g, '')))) return '';
+        return u;
+    }
+
+    function normalizeCurr(v) {
+        let c = String(v || '').trim().toUpperCase();
+        if (c === 'EURO') c = 'EUR';
+        if (c === 'IND' || c === '') c = 'INR';
+        return c;
+    }
+
+    /** Source zCOST FX rate (USD→INR may be 90). */
+    function sourceConvr(r) {
+        return positiveNum(r?.convr) ?? positiveNum(r?.budget_conv_rt) ?? null;
+    }
+
+    /** Budget Per.Price in INR: PURP when already INR, else PURP × CONVR. */
+    function budgetPerPriceInr(r) {
+        const purp = positiveNum(r?.purp) ?? positiveNum(r?.budget_per_price);
+        if (purp == null) return null;
+        const curr = normalizeCurr(r?.curunit || r?.budget_currency || r?.quoted_currency || 'INR');
+        if (curr === 'INR') return Number(purp.toFixed(4));
+        const fx = sourceConvr(r) ?? 1;
+        return Number((purp * fx).toFixed(4));
+    }
+
+    /**
+     * UI Budget Conv RT: always 1 when Budget Currency is shown as INR
+     * (FX already applied into Budget Per.Price). Source CONVR kept for formula detail.
+     */
+    function budgetConvRtDisplay(r) {
+        const curr = normalizeCurr(r?.curunit || r?.budget_currency || r?.quoted_currency || 'INR');
+        const fx = sourceConvr(r);
+        if (curr === 'INR') return fx != null ? fx : 1;
+        // Foreign CURUNIT → amounts converted to INR, so displayed Conv RT is 1
+        return 1;
+    }
+
+    /**
+     * CONV (unit factor): real TEMPFIN value when present; else 1 like Excel
+     * (ZCOST CDS does not carry CONV — only CONVR FX).
+     */
+    function unitConvDisplay(r) {
+        const raw = nVal(r?.conv);
+        if (!r?.conv_defaulted && raw !== null && raw > 0) return raw;
+        return 1;
     }
 
     function fmtStep(v, dig = 2) {
@@ -329,40 +1122,38 @@
         return n.toLocaleString('en-IN', { minimumFractionDigits: dig, maximumFractionDigits: dig });
     }
 
+    /**
+     * Real zCOST link only (same bar as workbench Mapping Required).
+     * Do NOT treat bare maktx / PO description as mapped — that wrongly flips
+     * Mapping Required → Need to Review when Costing Data is still empty.
+     */
     function hasCostingLink(r) {
         if (!r) return false;
-        if (r.manual_match) return true;
+        if (r.manual_match && (
+            String(r.matched_line_key || '').trim()
+            || String(r.cost_item || r.zcost_item || r.costing_item_no || '').trim()
+            || String(r.maktx || '').trim()
+        )) {
+            return true;
+        }
         if (String(r.matched_line_key || '').trim()) return true;
         if (String(r.cost_item || r.zcost_item || r.costing_item_no || '').trim()) return true;
-        // zCOST description only (not PO material_desc)
-        if (String(r.maktx || '').trim()) return true;
-        if (String(r.cost_description || '').trim()
-            && String(r.cost_description).trim() !== String(r.mat_desc || r.material_desc || '').trim()) {
-            return true;
-        }
-        if (String(r.costing_quotation_no || r.matched_quotation || '').trim()
-            && (nVal(r.budget_cost_per_gmt) > 0 || nVal(r.budget_cost_per_piece) > 0 || nVal(r.total_inr) > 0)) {
-            return true;
-        }
-        return false;
+        const quote = String(r.costing_quotation_no || r.matched_quotation || '').trim();
+        const hasBudget = nVal(r.budget_cost_per_gmt) > 0
+            || nVal(r.budget_cost_per_piece) > 0
+            || nVal(r.total_inr) > 0
+            || nVal(r.expected_unit_cost) > 0
+            || nVal(r.budget_inr) > 0;
+        // Quotation without budget / zCOST item = still unmapped (workbench empty costing cols)
+        return !!(quote && hasBudget);
     }
 
     function needsMapping(r) {
         if (!r) return false;
-        // Already mapped / VALID in workbench → never "Mapping Required"
+        // Real zCOST link → not Mapping Required
         if (hasCostingLink(r)) return false;
-        const st = String(r.status || '').toUpperCase().replace(/\s+/g, '_');
-        if (st === 'PASS' || st === 'VALID' || st === 'APPROVED') return false;
-        const result = String(r.validation_result || '');
-        if (/^pass\b/i.test(result) || /\bvalid\b/i.test(result)) return false;
-
-        if (r.needs_manual_match || r.family_mismatch || r._zcost_pending) return true;
-        if (st === 'NOT_MATCHED' || st === 'MAPPING_REQUIRED') return true;
-        // Do NOT treat rate/qty "does not match" as mapping required
-        if (/mapping required|no matching|no linked|not matched|cannot load|no zcost/i.test(result)) {
-            return true;
-        }
-        return true; // no costing link yet
+        // No link → Mapping Required (even if API left a stale PASS / Need to Review flag)
+        return true;
     }
 
     function itemNeedsMap(item) {
@@ -389,6 +1180,33 @@
             || matDesc.includes('BTN') || matDesc.includes('BUTTON') || matDesc.includes('PLASTIC')
             || matDesc.includes('WASHER') || matDesc.includes('SNAP') || matDesc.includes('SHANK')
             || matDesc.includes('BADGE');
+    }
+
+    /** PO consumption for ACTUAL_COST = PORATE × CONSUMPTION (never zCOST GROSS dump). */
+    function rowConsumption(r) {
+        if (!r) return 1;
+        const gross = nVal(r.gross);
+        const looksLikeGross = (v) => (
+            v !== null && v > 1.05
+            && gross !== null && gross > 1.05
+            && Math.abs(v - gross) < 0.0001
+        );
+
+        let cons = nVal(r.consumption);
+        if (cons !== null && cons > 0 && !looksLikeGross(cons)) return cons;
+
+        // Derive: ReqBOMQuantity ÷ FG_HEAD_QTY (same as BOM tab CONSUMPTION)
+        const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom)
+            ?? nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity);
+        const req = nVal(r.reqqty) ?? nVal(r.req_bom_quantity);
+        if (fgBom && fgBom > 0 && req !== null && req > 0) {
+            return Number((req / fgBom).toFixed(6));
+        }
+
+        const bc = nVal(r.budgeted_cons);
+        if (bc !== null && bc > 0 && !looksLikeGross(bc)) return bc;
+
+        return 1;
     }
 
     /** Recompute ACTUAL_COST + PASS/NEEDS_REVIEW like workbench after validate/map. */
@@ -418,7 +1236,7 @@
         }
     }
 
-    /** Same ACTUAL_COST rules as purchase-order costing workbench (buttons GRO/EA ÷144). */
+    /** ACTUAL_COST = PO Rate × CONSUMPTION (+ UoM rules). Same as workbench. */
     function actualCostInr(r) {
         if (!r) return null;
         const porate = nVal(r.porate ?? r.net_price);
@@ -430,10 +1248,7 @@
         const rate = (fx !== null && fx > 0) ? fx : 1;
         let unitConv = nVal(r.conv);
         if (unitConv === null || unitConv <= 0) unitConv = 1;
-        let cons = nVal(r.consumption);
-        if (cons === null || cons <= 0) cons = 1;
-        const gross = nVal(r.gross) ?? nVal(r.budgeted_cons);
-        if (gross !== null && gross > 1.05 && Math.abs(cons - gross) < 0.0001) cons = 1;
+        const cons = rowConsumption(r);
 
         const mg = String(r.matgroup || r.material_group || '').toUpperCase();
         const ouom = String(r.ouom || '').toUpperCase();
@@ -443,9 +1258,9 @@
 
         let out = null;
         if (mg === 'THREADS1' && buom === 'CPS') {
-            out = Math.round(((porate / 1000) * unitConv) * 10000) / 10000;
+            out = Math.round(((porate / 1000) * unitConv * cons) * 10000) / 10000;
         } else if (mg === 'THREADS1' && buom === 'BOX') {
-            out = Math.round(((porate / 10000) * unitConv) * 10000) / 10000;
+            out = Math.round(((porate / 10000) * unitConv * cons) * 10000) / 10000;
         } else {
             const applyFx = r.porate_needs_fx === true && r.porate_already_inr !== true;
             const base = applyFx ? (porate * rate) : porate;
@@ -480,7 +1295,8 @@
         if (!r || String(r.row_kind || '').toLowerCase() === 'footer') {
             return { key: 'ok', cls: 'is-ok', icon: 'check_circle', label: 'Valid' };
         }
-        if (needsMapping(r)) {
+        // Empty costing (no zCOST item / budget) → Mapping Required (not Need to Review)
+        if (needsMapping(r) || !hasCostingLink(r)) {
             return { key: 'mapping', cls: 'is-mapping', icon: 'error', label: 'Mapping Required' };
         }
         const budget = budgetForCompare(r);
@@ -498,14 +1314,11 @@
         if (st === 'NEEDS_REVIEW' || st === 'AMBIGUOUS' || st === 'EXCEPTION' || st === 'FAIL') {
             return { key: 'warn', cls: 'is-warn', icon: 'warning', label: 'Need to Review' };
         }
-        if (hasCostingLink(r)) {
-            // Mapped but missing actual/budget numbers — still Valid if API says PASS
-            if (/^pass\b/i.test(String(r.validation_result || ''))) {
-                return { key: 'ok', cls: 'is-ok', icon: 'check_circle', label: 'Valid' };
-            }
-            return { key: 'warn', cls: 'is-warn', icon: 'warning', label: 'Need to Review' };
+        // Mapped but missing actual/budget numbers — still Valid if API says PASS
+        if (/^pass\b/i.test(String(r.validation_result || ''))) {
+            return { key: 'ok', cls: 'is-ok', icon: 'check_circle', label: 'Valid' };
         }
-        return { key: 'mapping', cls: 'is-mapping', icon: 'error', label: 'Mapping Required' };
+        return { key: 'warn', cls: 'is-warn', icon: 'warning', label: 'Need to Review' };
     }
 
     function itemStatus(rows) {
@@ -540,7 +1353,10 @@
         r.cost_description = r.maktx;
         r.cost_section = String(line.section || line.zsection || '');
         r.zsection = String(line.zsection || line.section || '');
-        r.gross = nVal(line.gross) ?? r.gross;
+        r.gross = positiveNum(line.gross) ?? r.gross;
+        r.net = positiveNum(line.net) ?? r.net;
+        r.purp = positiveNum(line.purp) ?? r.purp;
+        r.budget_per_price = positiveNum(line.purp) ?? r.budget_per_price;
         const totalInr = nVal(line.total_inr);
         if (totalInr !== null) {
             r.total_inr = totalInr;
@@ -548,20 +1364,26 @@
             r.budget_inr = totalInr;
             r.budget_cost_per_piece = Math.round(totalInr * 10000) / 10000;
         }
-        if (nVal(line.gross) !== null && nVal(line.gross) > 0) {
-            r.budgeted_cons = nVal(line.gross);
+        // Exiting Data Budget Consumption prefers GROSS
+        if (positiveNum(line.gross) != null) {
+            r.budgeted_cons = positiveNum(line.gross);
         }
-        if (line.currency) r.budget_currency = String(line.currency);
-        if (nVal(line.convr) !== null && nVal(line.convr) > 0) r.budget_conv_rt = nVal(line.convr);
+        if (line.currency || line.curunit) {
+            r.budget_currency = String(line.currency || line.curunit);
+            r.curunit = String(line.curunit || line.currency);
+        }
+        if (nVal(line.convr) !== null && nVal(line.convr) > 0) {
+            r.convr = nVal(line.convr);
+            r.budget_conv_rt = nVal(line.convr);
+        }
         if (finalBudget !== null && finalBudget > 0) {
             r.budget_cost_per_gmt = finalBudget;
             r.expected_unit_cost = finalBudget;
         }
-        if (line.unit || line.buom || line.uom) {
-            r.buom = String(line.unit || line.buom || line.uom || r.buom || '');
-        }
-        if (!r.ouom && (r.buom || line.unit)) {
-            r.ouom = String(r.buom || line.unit || '');
+        const lineUom = sanitizeUom(line.buom || line.unit || line.uom);
+        if (lineUom) r.buom = lineUom;
+        if (!sanitizeUom(r.ouom) && lineUom) {
+            r.ouom = lineUom;
         }
         r.manual_match = true;
         r.needs_manual_match = false;
@@ -658,8 +1480,11 @@
                     material: r.material || '',
                     name: r.material_desc || r.mat_desc || r.description || r.maktx || r.material || `Item ${key}`,
                     uom: r.ouom || r.unit || r.buom || 'EA',
+                    currency: String(r.po_currency || r.currency || 'INR').trim() || 'INR',
                     po_qty: 0,
                     po_rate: Number(r.porate || r.net_price || 0) || 0,
+                    // Net Price on aside = line NetPriceAmount (TOTVALUE), not unit PORATE
+                    net_price: Number(r.totvalue || r.net_value || r.so_wise_po_val || 0) || 0,
                     bom_qty: 0,
                     costing_rate: 0,
                     costing_rate_n: 0,
@@ -671,6 +1496,13 @@
             if (it.rows.length === 1) {
                 it.po_qty = Number(r.tot_poqty || r.po_qty || r.order_qty || 0) || 0;
                 it.po_rate = Number(r.porate || r.net_price || 0) || it.po_rate;
+                const lineNet = Number(r.totvalue || r.net_value || r.so_wise_po_val || 0) || 0;
+                it.net_price = lineNet > 0
+                    ? lineNet
+                    : (it.po_qty > 0 && it.po_rate > 0 ? Number((it.po_qty * it.po_rate).toFixed(2)) : 0);
+                it.uom = r.ouom || r.unit || r.buom || it.uom;
+                it.currency = String(r.po_currency || r.currency || it.currency || 'INR').trim() || 'INR';
+                it.material = r.material || it.material;
             }
             it.bom_qty += Number(r.reqqty || r.req_bom_quantity || 0) || 0;
             const cr = Number(r.budget_cost_per_gmt || r.expected_unit_cost || r.rate || 0);
@@ -688,6 +1520,94 @@
         });
     }
 
+    async function fetchValidatePayload(poNum) {
+        const params = new URLSearchParams({
+            po: poNum,
+            mat_cat: selectedMat(),
+            mode: 'validated',
+            _: String(Date.now()),
+        });
+        const res = await fetch(`${cfg.validateUrl}?${params}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json || json.success === false) {
+            throw new Error(json?.message || json?.error || 'Validation failed');
+        }
+        return json;
+    }
+
+    function applyValidatePayload(json) {
+        validatePayload = json.data || json;
+        // Live CDS / validate approved_status only — never keep a sticky Approved from workbench session
+        const liveApproved = String(
+            validatePayload.approved_status
+            || validatePayload.header?.approved_status
+            || 'NotApproved'
+        );
+        validatePayload.approved_status = liveApproved;
+        if (validatePayload.header && typeof validatePayload.header === 'object') {
+            validatePayload.header.approved_status = liveApproved;
+        }
+        try {
+            const d = digits(activePo || validatePayload.header?.purchase_order || '');
+            if (d) {
+                const key = `pcwApproved:${d}`;
+                const st = liveApproved.toLowerCase().replace(/\s+/g, '');
+                if (st.includes('not') || st === '' || st === 'notapproved') {
+                    sessionStorage.setItem(key, 'NotApproved');
+                }
+            }
+        } catch (_) { /* ignore */ }
+        // Prefer full expand lines for Map Costing (validated-only cost_lines is often empty)
+        const allLines = Array.isArray(validatePayload.all_cost_lines)
+            ? validatePayload.all_cost_lines
+            : [];
+        const modeLines = Array.isArray(validatePayload.cost_lines)
+            ? validatePayload.cost_lines
+            : [];
+        costLines = allLines.length ? allLines : modeLines;
+        const records = Array.isArray(validatePayload.records) ? validatePayload.records : [];
+        applySavedManualMappings(
+            Array.isArray(validatePayload.manual_mappings) ? validatePayload.manual_mappings : [],
+            records
+        );
+        // Align Mapping Required with workbench when Costing Data is empty
+        records.forEach((r) => {
+            if (hasCostingLink(r)) {
+                r.needs_manual_match = false;
+                r.family_mismatch = false;
+                r._zcost_pending = false;
+            } else {
+                r.needs_manual_match = true;
+                r._zcost_pending = true;
+                if (!r.status || /pass|valid|needs_review|ambiguous/i.test(String(r.status))) {
+                    r.status = 'NOT_MATCHED';
+                }
+                if (!r.validation_result || /^pass\b|need to review/i.test(String(r.validation_result))) {
+                    r.validation_result = 'Mapping Required — no linked zCOST line / quotation';
+                }
+            }
+            syncRowActualAndStatus(r);
+        });
+        validatePayload.records = records;
+        chargesSummary = validatePayload.summary
+            ? { ...validatePayload.summary, _fromSap: false }
+            : null;
+        asideItems = buildAsideItems(records);
+        return records;
+    }
+
+    function emptyPoHint(poNum) {
+        const d = digits(poNum);
+        if (d.length > 0 && d.length < 10) {
+            return `PO ${d} looks incomplete (${d.length}/10 digits). Enter the full 10-digit PO from Costing Workbench (same PURCH ORD NO shown there).`;
+        }
+        return `No PO items found for ${d || '—'}. Check the full PO number and try again.`;
+    }
+
     async function openPo(po) {
         const clean = digits(po);
         if (!clean) {
@@ -698,6 +1618,7 @@
             }
             return;
         }
+        // Keep significant digits; SAP POs are typically 10 digits (left-zero padded in OData)
         activePo = clean.replace(/^0+/, '') || clean;
         if ($('pscHdrPo')) $('pscHdrPo').value = activePo;
         if ($('pscPoInput')) $('pscPoInput').value = activePo;
@@ -706,42 +1627,30 @@
 
         try {
             setLoading(true, `Validating PO ${activePo}…`);
-            const params = new URLSearchParams({
-                po: activePo,
-                mat_cat: selectedMat(),
-                mode: 'validated',
-                _: String(Date.now()),
-            });
-            const res = await fetch(`${cfg.validateUrl}?${params}`, {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
-                cache: 'no-store',
-            });
-            const json = await res.json().catch(() => null);
-            if (!res.ok || !json || json.success === false) {
-                throw new Error(json?.message || json?.error || 'Validation failed');
-            }
-            validatePayload = json.data || json;
-            costLines = Array.isArray(validatePayload.cost_lines) ? validatePayload.cost_lines : [];
-            const records = Array.isArray(validatePayload.records) ? validatePayload.records : [];
-            applySavedManualMappings(
-                Array.isArray(validatePayload.manual_mappings) ? validatePayload.manual_mappings : [],
-                records
-            );
-            // Clear stale mapping flags + align ACTUAL (buttons GRO÷144) with workbench Valid
-            records.forEach((r) => {
-                if (hasCostingLink(r)) {
-                    r.needs_manual_match = false;
-                    r.family_mismatch = false;
-                    r._zcost_pending = false;
+            let json = await fetchValidatePayload(activePo);
+            applyValidatePayload(json);
+
+            // Incomplete short PO → retry left-padded 10-digit (same as SAP EBELN)
+            if (!asideItems.length && activePo.length < 10) {
+                const padded = activePo.padStart(10, '0');
+                if (padded !== activePo) {
+                    setLoading(true, `Validating PO ${padded}…`);
+                    try {
+                        const paddedJson = await fetchValidatePayload(padded);
+                        const paddedRecords = applyValidatePayload(paddedJson);
+                        if (paddedRecords.length) {
+                            activePo = padded.replace(/^0+/, '') || padded;
+                            if ($('pscHdrPo')) $('pscHdrPo').value = activePo;
+                            if ($('pscPoInput')) $('pscPoInput').value = activePo;
+                            setUrlPo(activePo);
+                            json = paddedJson;
+                        }
+                    } catch (_) {
+                        // keep first empty result / original error path
+                    }
                 }
-                syncRowActualAndStatus(r);
-            });
-            validatePayload.records = records;
-            chargesSummary = validatePayload.summary
-                ? { ...validatePayload.summary, _fromSap: false }
-                : null;
-            asideItems = buildAsideItems(records);
+            }
+
             renderDetailShell();
             syncPassButton();
             if (asideItems.length) {
@@ -756,7 +1665,10 @@
                     || json?.message
                     || ''
                 ).trim();
-                toast(apiErr || `No PO items found for ${activePo}. Check the full PO number and try again.`);
+                const hint = emptyPoHint(activePo);
+                toast(apiErr && !/no items|not found|empty/i.test(apiErr) ? apiErr : hint, 6000);
+                const meta = $('pscItemMeta');
+                if (meta) meta.textContent = hint;
             }
         } catch (err) {
             toast(err.message || 'Unable to open PO');
@@ -782,14 +1694,22 @@
         const statusEl = $('pscPassStatus');
         const sapBtn = $('pscSapRevertBtn');
         const portalBtn = $('pscPortalRevertBtn');
+        // Prefer live CDS field when present (permanent: never invent Approved from UI Valid checks)
         const approvedRaw = String(
             validatePayload?.approved_status
             || validatePayload?.header?.approved_status
             || validatePayload?.header?.ApprovedStatus
-            || ''
+            || 'NotApproved'
         );
-        const approved = approvedRaw.toLowerCase();
-        const isApproved = approved.includes('approv') && !approved.includes('not');
+        const approvedKey = approvedRaw.toLowerCase().replace(/\s+/g, '');
+        // "notapproved" contains "approv" — reject "not" first
+        const isApproved = approvedKey !== ''
+            && !approvedKey.includes('not')
+            && (approvedKey === 'approved'
+                || approvedKey === 'a'
+                || approvedKey === 'x'
+                || approvedKey === 'true'
+                || approvedKey === '1');
         const canPassApi = validatePayload?.summary?.can_pass_po;
         const hasMapping = asideItems.some((it) => it.status.key === 'mapping');
         const allPass = overallAllPass();
@@ -800,8 +1720,11 @@
         let statusText = 'STATUS : —';
         let statusCls = '';
         if (inDetail) {
-            if (isApproved) {
-                statusText = `STATUS : ${approvedRaw || 'Approved'}`;
+            if (!asideItems.length) {
+                statusText = 'STATUS : No Data';
+                statusCls = 'is-partial';
+            } else if (isApproved) {
+                statusText = 'STATUS : Approved';
                 statusCls = 'is-passed';
             } else if (hasMapping) {
                 statusText = 'STATUS : Mapping Required';
@@ -810,7 +1733,7 @@
                 statusText = 'STATUS : Need Review';
                 statusCls = 'is-partial';
             } else {
-                statusText = `STATUS : ${approvedRaw || 'NotApproved'}`;
+                statusText = 'STATUS : NotApproved';
                 statusCls = 'is-pending';
             }
         }
@@ -819,9 +1742,9 @@
             statusEl.className = `pcw-cb-status${statusCls ? ` ${statusCls}` : ''}`;
         }
 
-        // Pass PO — hide once Approved (same as workbench)
+        // Pass PO — hide once Approved or when no items loaded
         if (btn) {
-            const showPass = inDetail && cfg.canPass && !isApproved;
+            const showPass = inDetail && cfg.canPass && !isApproved && asideItems.length > 0;
             btn.hidden = !showPass;
             btn.disabled = !canPassNow;
             btn.textContent = 'PASS PO';
@@ -829,11 +1752,13 @@
                 ? 'No permission to Pass PO'
                 : isApproved
                     ? 'PO already approved'
-                    : (hasMapping
-                        ? 'Map all required items before Pass PO'
-                        : (!allPass
-                            ? 'All items must be Valid before Pass PO'
-                            : (canPassApi === false ? 'Validation exceptions remain' : 'Pass PO')));
+                    : (!asideItems.length
+                        ? 'No PO items loaded'
+                        : (hasMapping
+                            ? 'Map all required items before Pass PO'
+                            : (!allPass
+                                ? 'All items must be Valid before Pass PO'
+                                : (canPassApi === false ? 'Validation exceptions remain' : 'Pass PO'))));
         }
 
         // SAP Revert — only when Approved
@@ -885,17 +1810,54 @@
         if ($('pscAsideCount')) $('pscAsideCount').textContent = String(asideItems.length);
         const list = $('pscAsideList');
         if (list) {
-            list.innerHTML = asideItems.map((it, idx) => `
-                <button type="button" class="pwv-aside-item${it.key === activeItemKey ? ' is-on' : ''}"
-                        role="option" data-key="${esc(it.key)}" aria-selected="${it.key === activeItemKey ? 'true' : 'false'}">
-                    <span class="pwv-aside-num">${idx + 1}</span>
-                    <span>
-                        <div class="pwv-aside-name">${esc(it.name)}</div>
-                        <div class="pwv-aside-sub" title="Qty = OrderQuantity · Rate = NetPriceAmount ÷ OrderQuantity">Qty: ${qty(it.po_qty)} | Rate: ${money(it.po_rate)}</div>
-                    </span>
-                    <span class="material-icons-round pwv-aside-ico ${it.status.cls}" aria-hidden="true">${it.status.icon}</span>
-                </button>
-            `).join('') || '<div class="pwv-aside-sub" style="padding:16px">No PO items returned.</div>';
+            if (!asideItems.length) {
+                const emptyMsg = activePo
+                    ? `No PO items returned for ${activePo}.`
+                    : 'Search a purchase order to load PO items here.';
+                list.innerHTML = `<div class="pwv-aside-empty">${esc(emptyMsg)}</div>`;
+            } else {
+                list.innerHTML = asideItems.map((it) => {
+                    const k = esc(it.key);
+                    const asideBtn = (key, html, extraClass = '') => (
+                        `<button type="button" class="pcw-formula-cell pwv-aside-val${extraClass ? ` ${extraClass}` : ''}"`
+                        + ` data-explain="${esc(key)}" data-item-key="${k}">${html}</button>`
+                    );
+                    return `
+                    <div class="pwv-aside-item${it.key === activeItemKey ? ' is-on' : ''}"
+                            role="option" tabindex="0" data-key="${k}"
+                            aria-selected="${it.key === activeItemKey ? 'true' : 'false'}"
+                            title="${esc(it.name || it.material || '')}">
+                        <header class="pwv-aside-card-head">
+                            ${asideBtn('poitem', `<span class="pwv-aside-num">${esc(it.po_item || '—')}</span>`)}
+                            <span class="material-icons-round pwv-aside-ico ${it.status.cls}" aria-hidden="true">${it.status.icon}</span>
+                        </header>
+                        <div class="pwv-aside-mat">
+                            <span class="pwv-aside-k">PO Material</span>
+                            ${asideBtn('material', `<strong>${esc(it.material || '—')}</strong>`)}
+                            ${asideBtn('mat_desc', `<small>${esc(it.name || '')}</small>`)}
+                        </div>
+                        <dl class="pwv-aside-meta">
+                            <div>
+                                <dt>PO Qty</dt>
+                                <dd>${asideBtn('tot_poqty', qty(it.po_qty))}</dd>
+                            </div>
+                            <div>
+                                <dt>UOM</dt>
+                                <dd>${asideBtn('ouom', esc(it.uom || '—'))}</dd>
+                            </div>
+                            <div>
+                                <dt>Net Price</dt>
+                                <dd>${asideBtn('totvalue', money(it.net_price))}</dd>
+                            </div>
+                            <div>
+                                <dt>Curr</dt>
+                                <dd>${asideBtn('po_currency', esc(it.currency || 'INR'))}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                `;
+                }).join('');
+            }
         }
 
         fillChargesPanel(chargesSummary || summary);
@@ -1048,10 +2010,9 @@
 
     function renderEmptyItem() {
         if ($('pscItemTitle')) $('pscItemTitle').textContent = 'PO Item Validation';
+        const hint = activePo ? emptyPoHint(activePo) : 'Material Code: — | UOM: —';
         if ($('pscItemMeta')) {
-            $('pscItemMeta').textContent = activePo
-                ? `No items returned for PO ${activePo}. Enter the full purchase order number.`
-                : 'Material Code: — | UOM: —';
+            $('pscItemMeta').textContent = hint;
         }
         if ($('pscItemStatus')) {
             $('pscItemStatus').textContent = 'No Data';
@@ -1060,11 +2021,12 @@
         ['pscMetPoQty', 'pscMetBom', 'pscMetVar', 'pscMetPoRate', 'pscMetCostRate'].forEach((id) => {
             if ($(id)) $(id).textContent = '—';
         });
-        ['pscSoBody', 'pscBomBody', 'pscCostBody'].forEach((id) => {
+        ['pscSoBody', 'pscBomBody', 'pscCostBody', 'pscExitingBody'].forEach((id) => {
             if ($(id)) {
+                const cols = id === 'pscExitingBody' ? 30 : 12;
                 $(id).innerHTML = activePo
-                    ? `<tr class="pwv-empty-row"><td colspan="12">No PO items found for ${esc(activePo)}. Verify the full PO number in SAP / workbench.</td></tr>`
-                    : '<tr class="pwv-empty-row"><td colspan="12">No item data.</td></tr>';
+                    ? `<tr class="pwv-empty-row"><td colspan="${cols}">${esc(hint)}</td></tr>`
+                    : `<tr class="pwv-empty-row"><td colspan="${cols}">No item data.</td></tr>`;
             }
         });
         ['pscSoFoot', 'pscBomFoot', 'pscCostFoot', 'pscSummaryFoot', 'pscChargesFoot'].forEach((id) => {
@@ -1119,6 +2081,12 @@
         if (key === 'status') return rowStatusDisplay(r).label;
         if (key === 'salordno') return String(r.salordno || r.sales_order || '—');
         if (key === 'style') return String(r.style || r.fg_material || r.Style || '—');
+        if (key === 'fg_material_desc') {
+            return String(
+                r.fg_material_desc || r.style_description || r.OrderHeaderMaterial
+                || r.style || r.fg_material || '—'
+            );
+        }
         if (key === 'so_qty' || key === 'fg_order_qty') {
             return String(nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? '—');
         }
@@ -1149,8 +2117,19 @@
         if (key === 'so_wise_qty') return String(nVal(r._so_wise_qty) ?? nVal(r.so_wise_poqty) ?? '—');
         if (key === 'so_wise_value') return String(nVal(r._so_wise_value) ?? nVal(r.so_wise_po_val) ?? '—');
         if (key === 'waste') return String(nVal(r.waste) ?? nVal(r.wastage) ?? '—');
-        if (key === 'budgeted_cons') return String(nVal(r.budgeted_cons) ?? nVal(r.reqqty) ?? '—');
+        if (key === 'budgeted_cons') {
+            const cons = positiveNum(r.gross) ?? positiveNum(r.net) ?? positiveNum(r.budgeted_cons);
+            return cons != null ? String(cons) : '—';
+        }
+        if (key === 'budget_per_price') {
+            const purpInr = budgetPerPriceInr(r);
+            return purpInr != null ? fmtStep(purpInr, 4) : '—';
+        }
         if (key === 'budget_cost_per_gmt') return String(nVal(r.budget_cost_per_gmt) ?? nVal(r.expected_unit_cost) ?? nVal(r.rate) ?? '—');
+        if (key === 'costing_rate') {
+            const rate = budgetPerPriceInr(r);
+            return rate != null ? fmtStep(rate, 4) : '—';
+        }
         if (key === 'porate') return String(nVal(r.porate) ?? nVal(r.net_price) ?? '—');
         if (key === 'qty_variance') {
             const bomReq = nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
@@ -1164,7 +2143,23 @@
             return String(Number((poRate - costRate).toFixed(4)));
         }
         if (key === 'material') return String(r.material || '—');
+        if (key === 'mat_desc') return String(r.mat_desc || r.material_desc || r.description || '—');
+        if (key === 'matgroup') return String(r.matgroup || r.material_group || '—');
         if (key === 'ouom') return String(r.ouom || r.buom || '—');
+        if (key === 'po_currency') return String(r.po_currency || r.currency || 'INR');
+        if (key === 'budget_inr') return String(nVal(r.budget_inr) ?? nVal(r.cost_total_inr) ?? nVal(r.total_inr) ?? '—');
+        if (key === 'budget_currency') return 'INR';
+        if (key === 'budget_conv_rt') return String(budgetConvRtDisplay(r));
+        if (key === 'conv') return fmtStep(unitConvDisplay(r), 4);
+        if (key === 'buom') return sanitizeUom(r.buom || r.quoted_uom || r.ouom) || '—';
+        if (key === 'quotation') {
+            return String(
+                r.quotation
+                || (Array.isArray(r.quotations) ? r.quotations[0] : '')
+                || r.customer_quotation
+                || '—'
+            );
+        }
         if (key === 'costing_quotation_no') return String(r.costing_quotation_no || r.quotation || r.vbeln || '—');
         if (key === 'zsection') return String(r.zsection || r.cost_section || '—');
         if (key === 'maktx') return String(r.maktx || r.cost_description || r.material_desc || '—');
@@ -1224,10 +2219,16 @@
                 });
             }
             if (key === 'so_wise_value') {
-                steps.push({ label: 'PO Rate', value: String(poRate) });
+                const conv = (!r.conv_defaulted && nVal(r.conv) !== null && nVal(r.conv) > 0)
+                    ? nVal(r.conv)
+                    : 1;
+                const soWiseVal = Number((poRate * soWiseQty * conv).toFixed(2));
+                steps.push({ label: 'Per Rate (PO)', value: String(poRate) });
+                steps.push({ label: 'SO Wise QTY', value: String(soWiseQty) });
+                steps.push({ label: 'CONV', value: String(conv) });
                 steps.push({
-                    label: 'SO Wise Value',
-                    value: `${poRate} × ${soWiseQty} × ${cons} = ${Number((poRate * soWiseQty * cons).toFixed(2))}`,
+                    label: 'SO Wise PO Value',
+                    value: `${poRate} × ${soWiseQty} × ${conv} = ${soWiseVal}`,
                 });
             }
         }
@@ -1243,9 +2244,67 @@
             steps.push({ label: 'PO rate (NetPriceAmount/OrderQuantity)', value: poRate === null ? '—' : String(poRate) });
             steps.push({ label: 'Costing rate (TOTALINR/GROSS)', value: costRate === null ? '—' : String(costRate) });
         }
+        if (key === 'costing_rate' || key === 'budget_per_price' || key === 'budget_conv_rt' || key === 'budget_currency') {
+            const purp = positiveNum(r.purp) ?? positiveNum(r.budget_per_price);
+            const fx = sourceConvr(r) ?? 1;
+            const srcCurr = normalizeCurr(r.curunit || r.budget_currency || r.quoted_currency || 'INR');
+            const rate = budgetPerPriceInr(r);
+            const uiConv = budgetConvRtDisplay(r);
+            steps.push({ label: 'PURP (source)', value: purp == null ? '—' : String(purp) });
+            steps.push({ label: 'Source CURUNIT', value: srcCurr });
+            steps.push({ label: 'Source CONVR (API)', value: String(fx) });
+            steps.push({ label: 'Budget Currency (UI)', value: 'INR' });
+            steps.push({
+                label: 'Budget Conv RT (UI)',
+                value: srcCurr === 'INR'
+                    ? String(uiConv)
+                    : `1 (source CONVR ${fx} already applied into Per.Price)`,
+            });
+            steps.push({
+                label: srcCurr === 'INR' ? 'Budget Per.Price (INR)' : 'Budget Per.Price (PURP × CONVR → INR)',
+                value: rate == null ? '—' : (srcCurr === 'INR' ? String(rate) : `${purp} × ${fx} = ${rate}`),
+            });
+            if (key === 'costing_rate') {
+                steps.push({
+                    label: 'COSTING RATE PO',
+                    value: rate == null ? '—' : `${rate} INR`,
+                });
+            }
+        }
+        if (key === 'actual_cost') {
+            const poRate = nVal(r.porate) ?? nVal(r.net_price) ?? 0;
+            const cons = rowConsumption(r);
+            const actual = actualCostInr(r);
+            steps.push({ label: 'PO Rate (PORATE)', value: String(poRate) });
+            steps.push({ label: 'CONSUMPTION', value: String(cons) });
+            steps.push({
+                label: 'Formula',
+                value: `PO Rate ${poRate} × CONSUMPTION ${cons} = ${actual ?? Number((poRate * cons).toFixed(4))}`,
+            });
+        }
+        if (key === 'conv') {
+            const fx = nVal(r.budget_conv_rt) ?? nVal(r.convr);
+            const shown = unitConvDisplay(r);
+            steps.push({
+                label: 'ZCOST API field',
+                value: 'CONVR (FX) — maps to Budget Conv RT, not CONV',
+            });
+            steps.push({ label: 'CONVR / Budget Conv RT', value: fx === null ? '—' : String(fx) });
+            steps.push({
+                label: 'TEMPFIN CONV',
+                value: (r.conv_defaulted || nVal(r.conv) === null)
+                    ? 'Not in ZCOST — default 1 (same as Excel)'
+                    : String(nVal(r.conv)),
+            });
+            steps.push({ label: 'UI CONV', value: fmtStep(shown, 4) });
+        }
         if (key === 'status') {
             steps.push({ label: 'Row status', value: rowStatusDisplay(r).label });
         }
+
+        const resultVal = key === 'actual_cost'
+            ? String(actualCostInr(r) ?? original)
+            : original;
 
         return {
             title: meta.api,
@@ -1254,7 +2313,7 @@
             example: `Source: ${meta.source}`,
             steps,
             resultLabel: meta.api,
-            resultExpr: `= ${original}`,
+            resultExpr: `= ${resultVal}`,
         };
     }
 
@@ -1600,18 +2659,19 @@
             let totCons = 0;
             let totActual = 0;
             costBody.innerHTML = rows.map((r, i) => {
-                const cons = Number(r.budgeted_cons || 0) || 0;
-                const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.porate) ?? 0;
-                totCons += cons;
+                const budgetCons = Number(r.budgeted_cons || 0) || 0;
+                // ACTUAL_COST = PO Rate × CONSUMPTION (derived when PO cons missing)
+                const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? 0;
+                totCons += budgetCons;
                 totActual += Number(actual) || 0;
                 return `<tr data-row-idx="${i}">
                 <td>${i + 1}</td>
                 <td>${cellBtn('costing_quotation_no', i, dash(r.costing_quotation_no || r.quotation || r.vbeln))}</td>
                 <td>${cellBtn('zsection', i, dash(r.zsection || r.cost_section))}</td>
                 <td>${cellBtn('maktx', i, dash(r.maktx || r.cost_description || r.material_desc))}</td>
-                <td>${cellBtn('budgeted_cons', i, num(cons, 4))}</td>
+                <td>${cellBtn('budgeted_cons', i, num(budgetCons, 4))}</td>
                 <td>${cellBtn('budget_cost_per_gmt', i, num(r.budget_cost_per_gmt || r.expected_unit_cost || r.rate, 2))}</td>
-                <td>${cellBtn('actual_cost', i, num(actual, 2))}</td>
+                <td>${cellBtn('actual_cost', i, num(actual, 4))}</td>
                 <td>${cellBtn('variance_pct', i, num(r.variance_pct, 2), Number(r.variance_pct) < 0 ? 'pwv-met-warn' : '')}</td>
             </tr>`;
             }).join('') || '<tr class="pwv-empty-row"><td colspan="8">No costing details.</td></tr>';
@@ -1623,38 +2683,158 @@
         } else if (costFoot) {
             costFoot.hidden = true;
         }
+
+        renderExitingDataTab(item, rows);
     }
 
-    function renderCoverage(item) {
+    function renderExitingDataTab(item, rows) {
+        const body = $('pscExitingBody');
+        if (!body) return;
+        const list = Array.isArray(rows) ? rows : [];
+        const totalSoQty = list.reduce((sum, r) => (
+            sum + (Number(r.reqqty || r.req_bom_quantity || 0) || 0)
+        ), 0);
+        const orderQty = Number(
+            item?.po_qty
+            || list[0]?.tot_poqty
+            || list[0]?.order_qty
+            || list[0]?.po_qty
+            || 0
+        ) || 0;
+        const itemPoRate = Number(
+            item?.po_rate
+            || list[0]?.porate
+            || list[0]?.net_price
+            || 0
+        ) || 0;
+
+        body.innerHTML = list.map((r, i) => {
+            const fgMat = String(r.style || r.fg_material || r.Style || '').trim();
+            const fgMatDesc = String(
+                r.fg_material_desc || r.style_description || r.OrderHeaderMaterial || ''
+            ).trim() || fgMat;
+            const fgQty = nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
+            const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom) ?? fgQty;
+            const poMat = String(r.material || item?.material || '').trim();
+            const poDesc = String(r.mat_desc || r.material_desc || r.description || item?.name || '').trim();
+            const poGroup = String(r.matgroup || r.material_group || '').trim();
+            const reqBom = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
+            const cons = (fgBom > 0)
+                ? Number((reqBom / fgBom).toFixed(6))
+                : (Number(r.consumption || r.budgeted_cons || 0) || 0);
+            const totalReq = Number((fgBom * cons).toFixed(4));
+            const poQty = Number(r.tot_poqty || r.po_qty || r.order_qty || orderQty || 0) || 0;
+            const soWiseQty = totalSoQty > 0
+                ? Number(((orderQty * totalReq) / totalSoQty).toFixed(4))
+                : (Number(r.so_wise_poqty || 0) || 0);
+            const uom = String(r.ouom || r.unit || item?.uom || '').trim();
+            const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? itemPoRate;
+            const poCurr = String(r.po_currency || r.currency || 'INR').trim() || 'INR';
+            // Excel: Budget Consumption = GROSS; Per.Price / Currency / Conv RT shown in INR terms
+            // Foreign PURP×CONVR → INR Per.Price; UI Conv RT then = 1 (not raw FX 90)
+            const budgetCons = positiveNum(r.gross) ?? positiveNum(r.net) ?? positiveNum(r.budgeted_cons);
+            const budgetPerPrice = budgetPerPriceInr(r);
+            const budgetCurr = 'INR';
+            const budgetConvRt = budgetConvRtDisplay(r);
+            const budgetGmt = nVal(r.budget_cost_per_gmt) ?? nVal(r.budget_cost_per_piece)
+                ?? nVal(r.expected_unit_cost) ?? nVal(r.rate);
+            // CONV: TEMPFIN when present; else 1 (Excel default — ZCOST has no CONV field)
+            const unitConv = unitConvDisplay(r);
+            // SO Wise PO Value = Per Rate (PO) × SO Wise QTY × CONV
+            const soWiseVal = Number((Number(perRate || 0) * soWiseQty * unitConv).toFixed(2));
+            const costingRate = budgetPerPrice;
+            r._total_so_qty = totalSoQty;
+            r._so_wise_qty = soWiseQty;
+            r._so_wise_value = soWiseVal;
+            r._costing_rate = costingRate;
+            const buom = sanitizeUom(r.buom || r.quoted_uom || uom) || sanitizeUom(uom) || '';
+            const poRate = perRate;
+            const bomConversion = cons;
+            const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.po_unit_cost);
+            const saleOrder = String(
+                r.salordno || r.sales_order || (Array.isArray(r.sales_orders) ? r.sales_orders[0] : '') || ''
+            ).trim();
+            // Quotation column = QuotationNo (per SO), NOT CostingQuotationNo
+            const quotation = String(
+                r.quotation
+                || (Array.isArray(r.quotations) ? r.quotations[0] : '')
+                || r.customer_quotation
+                || ''
+            ).trim();
+
+            return `<tr data-row-idx="${i}">
+                <td>${cellBtn('salordno', i, dash(saleOrder))}</td>
+                <td>${cellBtn('quotation', i, dash(quotation))}</td>
+                <td>${cellBtn('style', i, dash(fgMat))}</td>
+                <td>${cellBtn('fg_material_desc', i, dash(fgMatDesc))}</td>
+                <td class="num">${cellBtn('so_qty', i, qty(fgQty))}</td>
+                <td class="num">${cellBtn('fg_qty_bom', i, qty(fgBom))}</td>
+                <td>${cellBtn('material', i, dash(poMat))}</td>
+                <td>${cellBtn('mat_desc', i, dash(poDesc))}</td>
+                <td>${cellBtn('matgroup', i, dash(poGroup))}</td>
+                <td class="num">${cellBtn('required_qty_bom', i, qty(reqBom))}</td>
+                <td class="num">${cellBtn('consumption', i, num(cons, 4))}</td>
+                <td class="num">${cellBtn('total_req_with_cons', i, qty(totalReq))}</td>
+                <td class="num">${cellBtn('tot_poqty', i, qty(poQty))}</td>
+                <td class="num">${cellBtn('total_so_qty', i, qty(totalSoQty))}</td>
+                <td class="num">${cellBtn('so_wise_qty', i, qty(soWiseQty))}</td>
+                <td class="num">${cellBtn('so_wise_value', i, money(soWiseVal))}</td>
+                <td>${cellBtn('ouom', i, dash(uom))}</td>
+                <td class="num">${cellBtn('porate', i, num(perRate, 4))}</td>
+                <td>${cellBtn('po_currency', i, dash(poCurr))}</td>
+                <td class="num">${cellBtn('budgeted_cons', i, budgetCons != null ? num(budgetCons, 4) : '—')}</td>
+                <td class="num">${cellBtn('budget_per_price', i, budgetPerPrice != null ? fmtStep(budgetPerPrice, 4) : '—')}</td>
+                <td>${cellBtn('budget_currency', i, dash(budgetCurr))}</td>
+                <td class="num">${cellBtn('budget_conv_rt', i, budgetConvRt != null ? fmtStep(budgetConvRt, 4) : '—')}</td>
+                <td class="num">${cellBtn('budget_cost_per_gmt', i, budgetGmt != null ? num(budgetGmt, 4) : '—')}</td>
+                <td class="num">${cellBtn('conv', i, fmtStep(unitConv, 4))}</td>
+                <td>${cellBtn('buom', i, dash(buom))}</td>
+                <td class="num">${cellBtn('costing_rate', i, costingRate != null ? fmtStep(costingRate, 4) : '—')}</td>
+                <td class="num">${cellBtn('porate', i, num(poRate, 4))}</td>
+                <td class="num">${cellBtn('consumption', i, num(bomConversion, 4))}</td>
+                <td class="num">${cellBtn('actual_cost', i, actual != null ? num(actual, 4) : '—')}</td>
+            </tr>`;
+        }).join('') || '<tr class="pwv-empty-row"><td colspan="30">No exiting data for this PO item.</td></tr>';
+    }
+
+    function fillCoveragePair(barPoId, barBomId, labelPoId, labelBomId, boxId, textId, item) {
         const poQty = item ? item.po_qty : 0;
         const bomQty = item ? item.bom_qty : 0;
         const max = Math.max(poQty, bomQty, 1);
-        if ($('pscBarPo')) $('pscBarPo').style.width = `${Math.min(100, (poQty / max) * 100)}%`;
-        if ($('pscBarBom')) $('pscBarBom').style.width = `${Math.min(100, (bomQty / max) * 100)}%`;
-        if ($('pscBarPoLabel')) $('pscBarPoLabel').textContent = qty(poQty);
-        if ($('pscBarBomLabel')) $('pscBarBomLabel').textContent = qty(bomQty);
-        const box = $('pscShortageBox');
-        if (box) {
-            if (!item || !Number.isFinite(item.qty_var) || item.qty_var === 0) {
-                box.hidden = true;
-            } else if (item.qty_var < 0) {
-                box.hidden = false;
-                box.classList.remove('is-surplus');
-                box.classList.add('is-shortage');
-                if (box.querySelector('strong')) box.querySelector('strong').textContent = 'Shortage';
-                if ($('pscShortageText')) {
-                    $('pscShortageText').textContent = `${qty(Math.abs(item.qty_var))} ${item.uom} (${Math.abs(item.qty_var_pct)}%)`;
-                }
-            } else {
-                box.hidden = false;
-                box.classList.remove('is-shortage');
-                box.classList.add('is-surplus');
-                if (box.querySelector('strong')) box.querySelector('strong').textContent = 'Surplus';
-                if ($('pscShortageText')) {
-                    $('pscShortageText').textContent = `${qty(item.qty_var)} ${item.uom} (${item.qty_var_pct}%)`;
-                }
+        if ($(barPoId)) $(barPoId).style.width = `${Math.min(100, (poQty / max) * 100)}%`;
+        if ($(barBomId)) $(barBomId).style.width = `${Math.min(100, (bomQty / max) * 100)}%`;
+        if ($(labelPoId)) $(labelPoId).textContent = qty(poQty);
+        if ($(labelBomId)) $(labelBomId).textContent = qty(bomQty);
+        const box = $(boxId);
+        if (!box) return;
+        if (!item || !Number.isFinite(item.qty_var) || item.qty_var === 0) {
+            box.hidden = true;
+            return;
+        }
+        if (item.qty_var < 0) {
+            box.hidden = false;
+            box.classList.remove('is-surplus');
+            box.classList.add('is-shortage');
+            if (box.querySelector('strong')) box.querySelector('strong').textContent = 'Shortage';
+            if ($(textId)) {
+                $(textId).textContent = `${qty(Math.abs(item.qty_var))} ${item.uom} (${Math.abs(item.qty_var_pct)}%)`;
+            }
+        } else {
+            box.hidden = false;
+            box.classList.remove('is-shortage');
+            box.classList.add('is-surplus');
+            if (box.querySelector('strong')) box.querySelector('strong').textContent = 'Surplus';
+            if ($(textId)) {
+                $(textId).textContent = `${qty(item.qty_var)} ${item.uom} (${item.qty_var_pct}%)`;
             }
         }
+    }
+
+    function renderCoverage(item) {
+        // Bottom widgets (other tabs)
+        fillCoveragePair('pscBarPo', 'pscBarBom', 'pscBarPoLabel', 'pscBarBomLabel', 'pscShortageBox', 'pscShortageText', item);
+        // Summary-local coverage (Validation Summary tab)
+        fillCoveragePair('pscSumBarPo', 'pscSumBarBom', 'pscSumBarPoLabel', 'pscSumBarBomLabel', 'pscSumShortageBox', 'pscSumShortageText', item);
         renderValidationSummary(item);
     }
 
@@ -1727,6 +2907,7 @@
 
         const qtyLabel = item.qty_var < 0 ? 'Shortage' : (item.qty_var > 0 ? 'Surplus' : 'Balanced');
         const qtyTone = item.qty_var < 0 ? 'is-warn' : (item.qty_var > 0 ? 'is-ok' : 'is-ok');
+        // Status lives on the hero badge — no separate Overall metric tile
         if ($('pscSummaryMetrics')) {
             $('pscSummaryMetrics').innerHTML = `
                 <article class="psc-sum-metric"><span>PO Qty</span><strong>${qty(item.po_qty)} ${esc(item.uom)}</strong></article>
@@ -1734,7 +2915,6 @@
                 <article class="psc-sum-metric ${qtyTone}"><span>Qty Variance</span><strong>${qty(item.qty_var)} (${qtyLabel})</strong></article>
                 <article class="psc-sum-metric"><span>PO Rate</span><strong>${money(item.po_rate)}</strong></article>
                 <article class="psc-sum-metric"><span>Avg Costing Rate</span><strong>${money(item.avg_costing_rate)}</strong></article>
-                <article class="psc-sum-metric ${st.cls}"><span>Overall</span><strong>${esc(st.label)}</strong></article>
             `;
         }
 
@@ -1816,6 +2996,10 @@
             panel.hidden = !on;
             panel.classList.toggle('is-on', on);
         });
+        // Summary / Exiting Data — hide bottom Coverage + Checks block
+        const lower = document.querySelector('#pscDetail .pwv-lower-grid');
+        if (lower) lower.hidden = activeTab === 'summary' || activeTab === 'exiting';
+        page.classList.toggle('is-psc-summary-tab', activeTab === 'summary' || activeTab === 'exiting');
         if (activeTab === 'charges' && activePo) {
             void loadChargesFromSap(activePo);
         }
@@ -1875,12 +3059,28 @@
         asideItems = [];
         activeItemKey = '';
         closeMatchPicker();
+        if (listLoadedOnce) {
+            setUrlPo('', { list: true });
+            showList();
+            renderListTable();
+            return;
+        }
         setUrlPo('');
         showLookup();
         if ($('pscPoInput')) {
             $('pscPoInput').focus();
             $('pscPoInput').select();
         }
+    }
+
+    function backToFilters() {
+        activePo = '';
+        closeMatchPicker();
+        stopListValidation();
+        setUrlPo('');
+        page.classList.remove('is-psc-list', 'is-costing-bulk');
+        showLookup();
+        if ($('pscPoInput')) $('pscPoInput').focus();
     }
 
     function lineKey(line, i) {
@@ -1937,27 +3137,48 @@
         const wantQuote = quotationForRow(r);
         const matCode = String(r.material || '').trim().toLowerCase();
         const mat = selectedMat();
-        let list = (costLines || []).filter((line) => {
-            const lq = String(line.quotation_no || line.costing_quotation_no || line.parent_quotation_no || '').replace(/\D/g, '');
-            if (wantQuote && lq && lq !== wantQuote) return false;
+        const pool = costLines || [];
+
+        const passesMat = (line) => {
             if (mat === 'fabric' && String(line.section || '') !== 'Fabric') return false;
             if (mat === 'trims' && String(line.section || '') === 'Fabric') return false;
+            return true;
+        };
+        const passesSection = (line) => {
             const sec = String(line.section || line.zsection || '').toLowerCase();
-            if (wantSections.length && sec && !wantSections.includes(sec)) {
-                const item = String(line.item || line.material || '').toLowerCase();
-                if (!(matCode && item && (item === matCode || item.includes(matCode)))) return false;
+            if (!wantSections.length || !sec) return true;
+            if (wantSections.includes(sec)) return true;
+            const item = String(line.item || line.material || '').toLowerCase();
+            return !!(matCode && item && (item === matCode || item.includes(matCode) || matCode.includes(item)));
+        };
+        const quoteOf = (line) => String(
+            line.quotation_no || line.costing_quotation_no || line.parent_quotation_no || ''
+        ).replace(/\D/g, '');
+
+        // 1) Prefer same quotation + section (Trim/Special for buttons)
+        let list = pool.filter((line) => {
+            if (!passesMat(line) || !passesSection(line)) return false;
+            if (wantQuote) {
+                const lq = quoteOf(line);
+                if (lq && lq !== wantQuote) return false;
             }
             return true;
         });
-        if (!list.length && costLines.length) {
-            list = costLines.filter((line) => {
-                if (wantQuote) {
-                    const lq = String(line.quotation_no || line.costing_quotation_no || '').replace(/\D/g, '');
-                    if (lq && lq !== wantQuote) return false;
-                }
-                if (mat === 'trims' && String(line.section || '') === 'Fabric') return false;
-                return true;
+        // 2) Same quotation, any section (except fabric when trims)
+        if (!list.length && pool.length && wantQuote) {
+            list = pool.filter((line) => {
+                if (!passesMat(line)) return false;
+                const lq = quoteOf(line);
+                return !lq || lq === wantQuote;
             });
+        }
+        // 3) Section-matched lines from any quotation (API often has Trim under a different VBELN)
+        if (!list.length && pool.length) {
+            list = pool.filter((line) => passesMat(line) && passesSection(line));
+        }
+        // 4) Last resort — all non-fabric lines so Map Costing is never blank when API has data
+        if (!list.length && pool.length) {
+            list = pool.filter((line) => passesMat(line));
         }
         return list;
     }
@@ -1989,7 +3210,7 @@
         }
         matchRow = row;
         matchPickKey = String(row.matched_line_key || '');
-        const alreadyMapped = !!(row.manual_match || row.matched_line_key || row.cost_item || row.maktx);
+        const alreadyMapped = hasCostingLink(row);
         const sections = sectionsForPoRow(row);
         const sectionHint = sections.length === 1 ? sections[0] : sections.join(' / ');
         if ($('pscMatchTitle')) {
@@ -2066,12 +3287,15 @@
             });
         }
         if (!lines.length) {
+            const allCount = Array.isArray(validatePayload?.all_cost_lines)
+                ? validatePayload.all_cost_lines.length
+                : costLines.length;
             list.innerHTML = `<div class="pcw-match-empty">
                 <span class="material-icons-round" style="font-size:32px;color:#f59e0b;display:block;margin-bottom:6px;">search_off</span>
                 <p style="margin:0;font-weight:700;color:#334155;">
-                    ${costLines.length
-                        ? 'No matching zCOST lines for this filter.'
-                        : 'No zCOST candidates found for this PO. Recalculate to reload costing lines.'}
+                    ${allCount
+                        ? 'No matching zCOST lines for this filter. Clear search or reopen Map Costing.'
+                        : 'No zCOST candidates found for this PO (to_Trim / to_Special empty). Re-search the PO to reload costing lines.'}
                 </p>
             </div>`;
             list._pscLines = [];
@@ -2096,10 +3320,11 @@
             const section = String(line.section || line.zsection || '—');
             const quote = String(line.quotation_no || line.costing_quotation_no || '—');
             const item = String(line.item || line.material || '—');
-            const descTxt = String(line.maktx || line.description || '—');
+            // Costing Description = MAKTX only (do not fall back to ITEM codes)
+            const descTxt = String(line.maktx || line.description || '').trim() || '—';
             const totInr = nVal(line.total_inr);
             const gross = nVal(line.gross);
-            const uom = String(line.unit || line.buom || line.uom || '—');
+            const uom = String(line.unit || line.buom || line.uom || line.wid_siz || '—');
             const curr = String(line.currency || 'INR').toUpperCase() === 'IND' ? 'INR' : String(line.currency || 'INR');
             const remark = matchRemarkForLine(matchRow, line);
             return `<label class="pcw-match-option${checked ? ' is-active' : ''}" data-key="${esc(key)}">
@@ -2278,11 +3503,85 @@
     }
 
     function bind() {
+        bindLookupBrandDropdown();
+
+        document.querySelectorAll('.psc-lk-mat').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                setMat(btn.getAttribute('data-mat') || 'all');
+            });
+        });
+
+        $('pscPoInput')?.addEventListener('input', () => {
+            const el = $('pscPoInput');
+            if (!el) return;
+            el.value = digits(el.value).slice(0, 10);
+            const err = $('pscLookupError');
+            if (err) err.hidden = true;
+        });
+
         $('pscLookupForm')?.addEventListener('submit', (e) => {
             e.preventDefault();
             const err = $('pscLookupError');
-            if (err) err.hidden = true;
-            void openPo($('pscPoInput')?.value || '');
+            if (err) {
+                err.hidden = true;
+                err.textContent = '';
+            }
+            setMat($('pscMat')?.value || matCat || 'all');
+            listBrand = selectedBrand();
+            $('pscLkBrandDropdown')?.classList.remove('is-open');
+            const brandMenu = $('pscLkBrandMenu');
+            if (brandMenu) brandMenu.hidden = true;
+            $('pscLkBrandTrigger')?.setAttribute('aria-expanded', 'false');
+
+            const po = digits($('pscPoInput')?.value || '').slice(0, 10);
+            // PO entered → open validation detail (not NotApproved list, which often returns empty)
+            if (po) {
+                void openPo(po);
+                return;
+            }
+            void fetchList({ page: 1, po: '' });
+        });
+
+        $('pscListChangeFilters')?.addEventListener('click', () => backToFilters());
+        $('pscListExcelBtn')?.addEventListener('click', () => exportListCsv());
+        $('pscListPrev')?.addEventListener('click', () => {
+            if (listPage <= 1 || listFetching) return;
+            void fetchList({ page: listPage - 1, po: listPoFilter });
+        });
+        $('pscListNext')?.addEventListener('click', () => {
+            if (listPage >= listPageCount || listFetching) return;
+            void fetchList({ page: listPage + 1, po: listPoFilter });
+        });
+        $('pscListSearch')?.addEventListener('input', () => {
+            listQuickQ = String($('pscListSearch').value || '');
+            const clear = $('pscListSearchClear');
+            if (clear) clear.style.display = listQuickQ ? '' : 'none';
+            applyListFilter();
+        });
+        $('pscListSearchClear')?.addEventListener('click', () => {
+            if ($('pscListSearch')) $('pscListSearch').value = '';
+            listQuickQ = '';
+            const clear = $('pscListSearchClear');
+            if (clear) clear.style.display = 'none';
+            applyListFilter();
+        });
+        $('pscListBody')?.addEventListener('click', (e) => {
+            const link = e.target.closest('[data-po]');
+            if (!link) return;
+            e.preventDefault();
+            const po = link.getAttribute('data-po') || '';
+            if (po) void openPo(po);
+        });
+        $('pscListTable')?.querySelectorAll('th[data-sort]').forEach((th) => {
+            th.addEventListener('click', () => {
+                const key = th.getAttribute('data-sort') || 'po';
+                if (listSortKey === key) listSortDir = listSortDir === 'asc' ? 'desc' : 'asc';
+                else {
+                    listSortKey = key;
+                    listSortDir = key === 'po' || key === 'date' ? 'desc' : 'asc';
+                }
+                applyListFilter();
+            });
         });
 
         $('pscHeaderForm')?.addEventListener('submit', (e) => {
@@ -2302,10 +3601,49 @@
         $('pscSentBtn')?.addEventListener('click', () => openWorkbenchAction('sent'));
 
         $('pscAsideList')?.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-key]');
-            if (!btn) return;
+            const formulaBtn = e.target.closest('button.pcw-formula-cell[data-explain]');
+            if (formulaBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const explainKey = formulaBtn.getAttribute('data-explain');
+                const itemKey = formulaBtn.getAttribute('data-item-key') || '';
+                const item = asideItems.find((x) => x.key === itemKey)
+                    || asideItems.find((x) => x.key === activeItemKey);
+                const base = item?.rows?.[0];
+                if (!explainKey || !item || !base) return;
+                // Prefer values shown on the aside card for the formula modal
+                const row = {
+                    ...base,
+                    poitem: item.po_item || base.poitem,
+                    po_item: item.po_item || base.po_item,
+                    material: item.material || base.material,
+                    mat_desc: item.name || base.mat_desc || base.material_desc,
+                    material_desc: item.name || base.material_desc,
+                    tot_poqty: item.po_qty,
+                    po_qty: item.po_qty,
+                    order_qty: item.po_qty,
+                    ouom: item.uom || base.ouom,
+                    porate: item.po_rate,
+                    totvalue: item.net_price,
+                    net_value: item.net_price,
+                    net_price: item.po_rate,
+                    po_currency: item.currency || base.po_currency,
+                    currency: item.currency || base.currency,
+                };
+                if (item.key !== activeItemKey) {
+                    selectItem(item.key, { openMap: false });
+                }
+                if (formulaBtn.classList.contains('is-active') && !$('pscFormulaPop')?.hidden) {
+                    closeFormulaPop();
+                    return;
+                }
+                openFormulaPop(explainKey, row, formulaBtn);
+                return;
+            }
+            const card = e.target.closest('.pwv-aside-item[data-key]');
+            if (!card) return;
             e.preventDefault();
-            const key = btn.getAttribute('data-key');
+            const key = card.getAttribute('data-key');
             const item = asideItems.find((x) => x.key === key);
             // Open mapping modal only for Mapping Required items
             selectItem(key, { openMap: !!(item && itemNeedsMap(item)) });
@@ -2346,7 +3684,7 @@
                 setTab(btn.getAttribute('data-tab'));
             });
         });
-        ['pscSoBody', 'pscBomBody', 'pscCostBody'].forEach((id) => {
+        ['pscSoBody', 'pscBomBody', 'pscCostBody', 'pscExitingBody'].forEach((id) => {
             $(id)?.addEventListener('click', (e) => {
                 const btn = e.target.closest('button.pcw-formula-cell');
                 if (!btn) return;
@@ -2403,19 +3741,47 @@
             try {
                 const u = new URL(window.location.href);
                 const po = u.searchParams.get('po') || '';
-                setMat('all');
+                setMat(u.searchParams.get('mat_cat') || 'all');
+                listBrand = String(u.searchParams.get('brand') || '').trim();
                 if (po) void openPo(po);
-                else backToSearch();
+                else if (u.searchParams.get('list') === '1' || listLoadedOnce) {
+                    if (listLoadedOnce) {
+                        showList();
+                        renderListTable();
+                    } else {
+                        void fetchList({ page: 1, po: '' });
+                    }
+                } else {
+                    listLoadedOnce = false;
+                    showLookup();
+                }
             } catch (_) {}
         });
     }
 
     function boot() {
         bind();
-        setTab('so');
-        setMat('all');
-        if (cfg.startPo) {
-            void openPo(cfg.startPo);
+        setTab('exiting');
+        let startMat = normalizeMat(cfg.startMat || 'all');
+        let startList = false;
+        let startPo = cfg.startPo || '';
+        try {
+            const u = new URL(window.location.href);
+            if (u.searchParams.has('mat_cat')) {
+                startMat = normalizeMat(u.searchParams.get('mat_cat'));
+            }
+            listBrand = String(u.searchParams.get('brand') || '').trim();
+            startList = u.searchParams.get('list') === '1';
+            // Prefer live ?po= so deep links always open detail even if data-attr missed
+            const urlPo = digits(u.searchParams.get('po') || '');
+            if (urlPo) startPo = urlPo;
+        } catch (_) {}
+        setMat(startMat);
+        if (startPo && $('pscPoInput')) $('pscPoInput').value = startPo;
+        if (startPo) {
+            void openPo(startPo);
+        } else if (startList) {
+            void fetchList({ page: 1, po: '' });
         } else {
             showLookup();
             setLoading(false);

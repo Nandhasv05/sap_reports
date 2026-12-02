@@ -53,6 +53,7 @@ class PoSaleCostingController extends ReportsController
             'pdfUrl'            => url('purchase-order/pdf'),
             'poCostingUrl'      => url('po-costing'),
             'purchaseOrderUrl'  => url('purchase-order'),
+            'listDataUrl'       => url('posalecosting/data'),
             'canPassPo'         => $canPassPo,
             'canValidate'       => $canValidate,
             'canSapRevert'      => $canSapRevert,

@@ -280,9 +280,12 @@ class PoCostValidationService
                     'quotations'   => $quotations,
                     'sheets'       => $quotations,
                     'cost_lines'   => count($displayLines),
+                    'all_cost_lines' => count($allCostLines),
                     'error'        => null,
                 ],
+                // Mode-filtered lines for compare; full expand for Map Costing picker
                 'cost_lines'     => $displayLines,
+                'all_cost_lines' => $allCostLines,
                 'flow'           => [
                     'source'            => 'Z_QUOTATIONZCOSTCOM_CDS',
                     'mode'              => $mode,
@@ -296,6 +299,7 @@ class PoCostValidationService
                     'step2_links'       => $quoteMap,
                     'step3_docs'        => array_values(array_unique(array_merge($activeQuotes, $salesOrders))),
                     'step3_lines'       => count($displayLines),
+                    'step3_all_lines'   => count($allCostLines),
                     'step3_error'       => $modeError,
                 ],
                 'error'          => $modeError,
@@ -327,13 +331,16 @@ class PoCostValidationService
                 'quotations'   => [],
                 'sheets'       => [],
                 'cost_lines'   => 0,
+                'all_cost_lines' => 0,
                 'error'        => $apiError,
             ],
             'cost_lines'               => [],
+            'all_cost_lines'           => [],
             'flow'                     => [
                 'source'     => 'Z_QUOTATIONZCOSTCOM_CDS',
                 'step1_po'   => $this->displayNumber($purchaseOrder),
                 'step3_lines'=> 0,
+                'step3_all_lines' => 0,
                 'step3_error'=> $apiError,
             ],
             'error'                    => $apiError,
@@ -1228,6 +1235,18 @@ class PoCostValidationService
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
+                $fgMaterialDesc = trim((string) (
+                    $row['OrderHeaderMaterial']
+                    ?? $row['ORDERHEADERMATERIAL']
+                    ?? $row['FgMaterialDesc']
+                    ?? $row['FGMaterialDescription']
+                    ?? $row['StyleDescription']
+                    ?? $row['style_description']
+                    ?? ''
+                ));
+                if ($fgMaterialDesc === '' && $style !== '') {
+                    $fgMaterialDesc = $style;
+                }
 
                 $itemsMap[$rowKey] = [
                     'item'               => $itemNo,
@@ -1267,6 +1286,8 @@ class PoCostValidationService
                     'fg_head_qty'        => $fgHeadQty,
                     'reqqty'             => $reqQty,
                     'style'              => $style,
+                    'fg_material_desc'   => $fgMaterialDesc,
+                    'style_description'  => $fgMaterialDesc,
                 ];
             } else {
                 $soQty = $this->sapNumber($row['SaleOrderQuantity'] ?? $row['SO_QTY'] ?? 0);
@@ -1275,6 +1296,15 @@ class PoCostValidationService
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
+                $fgMaterialDesc = trim((string) (
+                    $row['OrderHeaderMaterial']
+                    ?? $row['ORDERHEADERMATERIAL']
+                    ?? $row['FgMaterialDesc']
+                    ?? $row['FGMaterialDescription']
+                    ?? $row['StyleDescription']
+                    ?? $row['style_description']
+                    ?? ''
+                ));
                 if (($itemsMap[$rowKey]['so_qty'] ?? 0) <= 0 && $soQty > 0) {
                     $itemsMap[$rowKey]['so_qty'] = $soQty;
                     $itemsMap[$rowKey]['prwise_so_qty'] = $soQty;
@@ -1287,6 +1317,10 @@ class PoCostValidationService
                 }
                 if (($itemsMap[$rowKey]['style'] ?? '') === '' && $style !== '') {
                     $itemsMap[$rowKey]['style'] = $style;
+                }
+                if (($itemsMap[$rowKey]['fg_material_desc'] ?? '') === '' && $fgMaterialDesc !== '') {
+                    $itemsMap[$rowKey]['fg_material_desc'] = $fgMaterialDesc;
+                    $itemsMap[$rowKey]['style_description'] = $fgMaterialDesc;
                 }
                 if ($soRef !== '' && !in_array($soRef, $itemsMap[$rowKey]['sales_orders'], true)) {
                     $itemsMap[$rowKey]['sales_orders'][] = $soRef;
@@ -1322,14 +1356,28 @@ class PoCostValidationService
                     if (!is_array($line)) {
                         continue;
                     }
-                    $vbeln = $this->displayNumber((string) ($line['VBELN'] ?? ''));
-                    $posnr = $this->displayNumber((string) ($line['POSNR'] ?? ''));
-                    $zline = $this->displayNumber((string) ($line['ZLINE'] ?? ''));
-                    $itemCode = trim((string) ($line['ITEM'] ?? ''));
-                    $maktx = trim((string) ($line['MAKTX'] ?? ''));
+                    $vbeln = $this->displayNumber((string) ($line['VBELN'] ?? $line['Vbeln'] ?? ''));
+                    $posnr = $this->displayNumber((string) ($line['POSNR'] ?? $line['Posnr'] ?? ''));
+                    $zline = $this->displayNumber((string) ($line['ZLINE'] ?? $line['Zline'] ?? ''));
+                    $itemCode = trim((string) ($line['ITEM'] ?? $line['Item'] ?? ''));
+                    // CDS/OData may send MAKTX / Maktx; Special charge rows sometimes leave it blank
+                    $maktx = trim((string) (
+                        $line['MAKTX']
+                        ?? $line['Maktx']
+                        ?? $line['maktx']
+                        ?? $line['ARKTX']
+                        ?? $line['Arktx']
+                        ?? $line['ZDESC']
+                        ?? $line['Zdesc']
+                        ?? $line['DESCRIPTION']
+                        ?? $line['Description']
+                        ?? ''
+                    ));
                     if ($itemCode === '' && $maktx === '') {
                         continue;
                     }
+                    // Costing Description column = MAKTX only (never invent from ITEM)
+                    $costDesc = $maktx;
 
                     $parentQuote = $quoteNo !== '' ? $quoteNo : $costingQuoteNo;
                     $lineQuote = $vbeln !== '' ? $vbeln : $parentQuote;
@@ -1340,11 +1388,13 @@ class PoCostValidationService
                     $seenCostKeys[$dedup] = true;
                     $lineCount++;
 
-                    $rate = $this->sapNumber($line['RATE'] ?? 0);
-                    $purp = $this->sapNumber($line['PURP'] ?? 0);
-                    $convr = $this->sapNumber($line['CONVR'] ?? 1);
-                    $gross = $this->sapNumber($line['GROSS'] ?? 0);
-                    $totalInr = $this->sapNumber($line['TOTALINR'] ?? 0);
+                    // OData may emit UPPER or PascalCase (same as SapCostService Net/Purp/Gross).
+                    $rate = $this->sapNumber($line['RATE'] ?? $line['Rate'] ?? 0);
+                    $purp = $this->sapNumber($line['PURP'] ?? $line['Purp'] ?? 0);
+                    $convr = $this->sapNumber($line['CONVR'] ?? $line['Convr'] ?? 1);
+                    $gross = $this->sapNumber($line['GROSS'] ?? $line['Gross'] ?? 0);
+                    $netQty = $this->sapNumber($line['NET'] ?? $line['Net'] ?? 0);
+                    $totalInr = $this->sapNumber($line['TOTALINR'] ?? $line['Totalinr'] ?? $line['TotalInr'] ?? 0);
                     // Budget per GMT = Total in INR ÷ Gross (classic zCOST sheet)
                     $budgetPerGmt = null;
                     if ($totalInr !== null && $totalInr > 0 && $gross !== null && $gross > 0) {
@@ -1354,7 +1404,7 @@ class PoCostValidationService
                     } elseif ($purp !== null && $purp > 0) {
                         $budgetPerGmt = $purp;
                     }
-                    $curunit = trim((string) ($line['CURUNIT'] ?? ''));
+                    $curunit = trim((string) ($line['CURUNIT'] ?? $line['Curunit'] ?? ''));
                     $curUpper = strtoupper($curunit);
                     if ($curUpper === 'EURO') {
                         $curunit = 'EUR';
@@ -1365,7 +1415,7 @@ class PoCostValidationService
                     // ITEM is the only value shown in "zCOST Item". Do not invent POSNR-ZLINE when ITEM is blank.
                     $costLines[] = [
                         'section'             => $section,
-                        'zsection'            => trim((string) ($line['ZSECTION'] ?? '')),
+                        'zsection'            => trim((string) ($line['ZSECTION'] ?? $line['Zsection'] ?? '')),
                         'sales_order'         => $vbeln !== '' ? $vbeln : $soRef,
                         'quotation_no'        => $lineQuote,
                         'parent_quotation_no' => $parentQuote,
@@ -1376,27 +1426,27 @@ class PoCostValidationService
                         'so_item'             => $posnr,
                         'line_no'             => $zline,
                         'item'                => $itemCode,
-                        'description'         => $maktx,
-                        'maktx'               => $maktx,
-                        'material'            => $itemCode !== '' ? $itemCode : $maktx,
-                        'wid_siz'             => trim((string) ($line['WID_SIZ'] ?? '')),
-                        'net'                 => $this->sapNumber($line['NET'] ?? 0),
-                        'waste'               => $this->sapNumber($line['WSTE'] ?? 0),
-                        'gross'               => $gross,
-                        'order_qty'           => $gross,
+                        'description'         => $costDesc,
+                        'maktx'               => $costDesc,
+                        'material'            => $itemCode !== '' ? $itemCode : ($costDesc !== '' ? $costDesc : ''),
+                        'wid_siz'             => trim((string) ($line['WID_SIZ'] ?? $line['WidSiz'] ?? $line['Wid_Siz'] ?? '')),
+                        'net'                 => $netQty > 0 ? $netQty : null,
+                        'waste'               => $this->sapNumber($line['WSTE'] ?? $line['Wste'] ?? 0),
+                        'gross'               => $gross > 0 ? $gross : null,
+                        'order_qty'           => $gross > 0 ? $gross : null,
                         'currency'            => $curunit,
-                        'purp'                => $purp,
+                        'purp'                => $purp > 0 ? $purp : null,
                         'convr'               => $convr > 0 ? $convr : 1.0,
-                        'freight'             => $this->sapNumber($line['FRIGHT'] ?? 0),
-                        'duty'                => $this->sapNumber($line['DUTY'] ?? 0),
-                        'fin_cost'            => $this->sapNumber($line['FINCOST'] ?? 0),
+                        'freight'             => $this->sapNumber($line['FRIGHT'] ?? $line['Fright'] ?? 0),
+                        'duty'                => $this->sapNumber($line['DUTY'] ?? $line['Duty'] ?? 0),
+                        'fin_cost'            => $this->sapNumber($line['FINCOST'] ?? $line['Fincost'] ?? 0),
                         'rate'                => $budgetPerGmt ?? $rate,
                         'sheet_rate'          => $rate,
                         'net_price'           => $budgetPerGmt ?? $rate,
                         'budget_per_gmt'      => $budgetPerGmt,
                         'total_inr'           => $totalInr,
-                        'total_fr'            => $this->sapNumber($line['TOTALFR'] ?? 0),
-                        'total_per'           => $this->sapNumber($line['TOTALPER'] ?? 0),
+                        'total_fr'            => $this->sapNumber($line['TOTALFR'] ?? $line['Totalfr'] ?? 0),
+                        'total_per'           => $this->sapNumber($line['TOTALPER'] ?? $line['Totalper'] ?? 0),
                         'sell_price'          => null,
                         'making'              => null,
                         'overhead'            => null,
@@ -1406,7 +1456,14 @@ class PoCostValidationService
                         'material_type'       => $section,
                         'mat_type_desc'       => $section . ' costing',
                         'material_group'      => $section,
-                        'unit'                => trim((string) ($line['MEINS'] ?? $line['UOM'] ?? $line['UNIT'] ?? '')),
+                        // Never fall back to WID_SIZ — that is width/size (e.g. 2.8), not BUOM.
+                        'unit'                => trim((string) (
+                            $line['MEINS'] ?? $line['Meins']
+                            ?? $line['UOM'] ?? $line['Uom']
+                            ?? $line['UNIT'] ?? $line['Unit']
+                            ?? $line['BUOM'] ?? $line['Buom']
+                            ?? ''
+                        )),
                     ];
                 }
                 if ($quoteNo !== '' && isset($quoteMeta[$quoteNo]) && $lineCount > 0) {
@@ -1472,14 +1529,11 @@ class PoCostValidationService
     private function normalizeApprovedStatus(mixed $raw): string
     {
         $v = strtolower(preg_replace('/\s+/', '', (string) $raw) ?? '');
-        if (
-            $v === 'a'
-            || $v === 'x'
-            || $v === 'true'
-            || $v === '1'
-            || $v === 'approved'
-            || str_starts_with($v, 'approv')
-        ) {
+        // Explicit reject first — "notapproved" contains substring "approv"
+        if ($v === '' || str_contains($v, 'not')) {
+            return 'NotApproved';
+        }
+        if (in_array($v, ['a', 'x', 'true', '1', 'approved'], true)) {
             return 'Approved';
         }
         return 'NotApproved';
@@ -1792,6 +1846,15 @@ class PoCostValidationService
         $reqQty = (float) ($item['reqqty'] ?? $item['ReqBOMQuantity'] ?? 0);
         $fgHeadQty = (float) ($item['fg_head_qty'] ?? $item['FG_HEAD_QTY'] ?? $item['FgHeadQty'] ?? 0);
         $style = (string) ($item['style'] ?? '');
+        $fgMaterialDesc = trim((string) (
+            $item['fg_material_desc']
+            ?? $item['style_description']
+            ?? $item['OrderHeaderMaterial']
+            ?? ''
+        ));
+        if ($fgMaterialDesc === '' && $style !== '') {
+            $fgMaterialDesc = $style;
+        }
 
         $gross = isset($match['gross']) && $match['gross'] !== null ? (float) $match['gross'] : null;
         $net = isset($match['net']) && $match['net'] !== null ? (float) $match['net'] : null;
@@ -1844,12 +1907,10 @@ class PoCostValidationService
         $budgetCurrency = (string) ($match['currency'] ?? ($item['currency'] ?? 'INR'));
         $poCurrency = (string) ($item['currency'] ?? 'INR');
         $ouom = strtoupper(trim((string) ($item['ouom'] ?? $item['unit'] ?? '')));
-        $matchUom = trim((string) ($match['unit'] ?? $match['uom'] ?? ''));
-        if (in_array(strtoupper($matchUom), ['INR', 'USD', 'EUR', 'GBP', 'AUD', ''], true)) {
-            $matchUom = '';
-        }
-        $buomRaw = strtoupper(trim((string) ($item['buom'] ?? '')));
-        $buom = $matchUom !== '' ? strtoupper($matchUom) : ($buomRaw !== '' ? $buomRaw : ($ouom !== '' ? $ouom : 'EA'));
+        $matchUom = $this->sanitizeUom((string) ($match['unit'] ?? $match['uom'] ?? $match['buom'] ?? ''));
+        $buomRaw = $this->sanitizeUom((string) ($item['buom'] ?? ''));
+        // Prefer TEMPFIN/PO BUOM or OUOM; zCOST often has no real UOM (do not use WID_SIZ numbers).
+        $buom = $buomRaw !== '' ? $buomRaw : ($ouom !== '' ? $ouom : ($matchUom !== '' ? $matchUom : 'EA'));
         $consForActual = ($consumption !== null && $consumption > 0) ? $consumption : 1.0;
         // If PO cons was missing and somehow equals zCOST GROSS, do not inflate ACTUAL
         if ($gross !== null && $gross > 1.05 && abs($consForActual - $gross) < 0.0001
@@ -1859,20 +1920,23 @@ class PoCostValidationService
         $matDescUpper = strtoupper(trim((string) ($description ?? '')));
         $matGroupUpper = strtoupper(trim($materialGroup));
         $poCurrUpper = strtoupper(trim($poCurrency) ?: 'INR');
-        // Classic: BUDGET_CONV_RT = FX (Curr Rate); CONV = unit factor (never copy FX into CONV)
+        // Classic: BUDGET_CONV_RT = FX (Curr Rate / CONVR); CONV = TEMPFIN unit factor (not in ZCOST CDS).
+        // ZCOST has CONVR only — never invent a CONV column from the OData payload.
         $budgetConvRt = (float) ($item['budget_conv_rt'] ?? $item['BUDGET_CONV_RT'] ?? 0);
         if ($budgetConvRt <= 0) {
             $budgetConvRt = $convr > 0 ? $convr : 1.0;
         }
-        $unitConv = (float) ($item['conv'] ?? $item['CONV'] ?? 1.0);
-        if ($unitConv <= 0) {
-            $unitConv = 1.0;
-        }
+        $rawUnitConv = $item['conv'] ?? $item['CONV'] ?? null;
+        $hasRealConv = $rawUnitConv !== null && $rawUnitConv !== ''
+            && is_numeric($rawUnitConv) && (float) $rawUnitConv > 0;
+        $unitConv = $hasRealConv ? (float) $rawUnitConv : 1.0;
         // Guard: CONV must not mirror FX rate (double-converts / inflates INR actual)
         if ($poCurrUpper !== 'INR' && abs($unitConv - $budgetConvRt) < 0.0001) {
             $unitConv = 1.0;
+            $hasRealConv = false;
         } elseif ($poCurrUpper === 'INR' && $unitConv > 20) {
             $unitConv = 1.0;
+            $hasRealConv = false;
         }
         // Portal PORATE is already INR. Never auto × Curr Rate just because PO_CURRENCY is USD.
         $needsFx = !empty($item['porate_needs_fx']) && empty($item['porate_already_inr']);
@@ -1933,6 +1997,8 @@ class PoCostValidationService
             'sales_order'         => $sos[0] ?? '',
             'sales_orders'        => $sos,
             'style'               => $style,
+            'fg_material_desc'    => $fgMaterialDesc,
+            'style_description'   => $fgMaterialDesc,
             'material'            => $material,
             'material_desc'       => $description,
             'mat_desc'            => $description,
@@ -1968,12 +2034,24 @@ class PoCostValidationService
             'net_value'           => $totValue,
             'po_currency'         => $poCurrency,
             'currency'            => $poCurrency,
+            // Keep TEMPFIN/PO budgeted_cons for validation math; Exiting Data uses gross/net/purp below.
             'budgeted_cons'       => $budgetedCons,
+            // Excel Budget Consumption = GROSS (fallback NET); Budget Per.Price = PURP
+            'net'                 => $net,
+            'gross'               => $gross,
+            'purp'                => (isset($match['purp']) && $match['purp'] !== null && (float) $match['purp'] > 0)
+                ? (float) $match['purp']
+                : null,
+            'budget_per_price'    => (isset($match['purp']) && $match['purp'] !== null && (float) $match['purp'] > 0)
+                ? (float) $match['purp']
+                : null,
             'budget_inr'          => $budgetInr,
             'cost_total_inr'      => $budgetInr,
             'budget_currency'     => $budgetCurrency,
             'budget_conv_rt'      => $budgetConvRt,
-            'conv'                => $unitConv,
+            // null when ZCOST-only (no TEMPFIN CONV) — UI must not pretend API returned 1
+            'conv'                => $hasRealConv ? $unitConv : null,
+            'conv_defaulted'      => !$hasRealConv,
             'convr'               => $budgetConvRt,
             'budget_cost_per_gmt' => $budgetCostPerGmt,
             'expected_unit_cost'  => $budgetCostPerGmt,
@@ -2008,9 +2086,7 @@ class PoCostValidationService
             'posnr'               => (string) ($match['so_item'] ?? ''),
             'zline'               => (string) ($match['line_no'] ?? ''),
             'wid_siz'             => (string) ($match['wid_siz'] ?? ''),
-            'net'                 => $match['net'] ?? null,
             'waste'               => $match['waste'] ?? null,
-            'gross'               => $match['gross'] ?? null,
             'curunit'             => $budgetCurrency,
             'rate'                => $match['rate'] ?? null,
             'total_inr'           => $match['total_inr'] ?? null,
@@ -2119,6 +2195,9 @@ class PoCostValidationService
         $rec['cost_total_inr'] = null;
         $rec['total_inr'] = null;
         $rec['gross'] = null;
+        $rec['net'] = null;
+        $rec['purp'] = null;
+        $rec['budget_per_price'] = null;
         $rec['budgeted_cons'] = null;
         $rec['variance_pct'] = null;
         $rec['cost_mismatch'] = false;
@@ -2143,6 +2222,25 @@ class PoCostValidationService
             'Special' => 'to_Special',
         ];
         return $map[$section] ?? ($section !== '' ? $section : '');
+    }
+
+    /**
+     * Return a real UoM code, or '' when the value is blank / currency / numeric (e.g. WID_SIZ 2.8).
+     */
+    private function sanitizeUom(string $raw): string
+    {
+        $u = strtoupper(trim($raw));
+        if ($u === '') {
+            return '';
+        }
+        if (in_array($u, ['INR', 'USD', 'EUR', 'GBP', 'AUD', 'EURO', 'IND'], true)) {
+            return '';
+        }
+        // Reject pure numbers / decimals (width-size leaking into BUOM)
+        if (is_numeric(str_replace(',', '', $u))) {
+            return '';
+        }
+        return $u;
     }
 
     /**
@@ -2235,6 +2333,21 @@ class PoCostValidationService
             }
             if ($poKind !== '' && $lineKind !== '' && $poKind === $lineKind) {
                 $score += 50;
+            }
+
+            // QR LABEL affinity: PO "QR LABEL" / 30QRL ↔ zCOST "QR LABEL:…" (never Brand LBL)
+            $poHasQr = (bool) preg_match(
+                '/\bQR\s*LABEL\b|\bQRL\b|30QRL/',
+                strtoupper($description . ' ' . $material)
+            );
+            $lineHasQr = (bool) preg_match(
+                '/\bQR\s*LABEL\b|\bQRL\b/',
+                strtoupper($lineDesc . ' ' . $lineItem)
+            );
+            if ($poHasQr && $lineHasQr) {
+                $score += 80;
+            } elseif ($poHasQr && !$lineHasQr) {
+                $score -= 40;
             }
 
             // Trim / Model Code Matching (e.g. T-LML2554, T-LSL3450, T-LHT3596, T-BST3537, T-LCC3558)
@@ -2453,6 +2566,13 @@ class PoCostValidationService
         }
         if (preg_match('/HANG\s*TAG|HANGTAG|\bLHT\b|T[\s\-]?LHT/', $t)) {
             return 'HANGTAG';
+        }
+        // QR before CARE: "QR LABEL:SIZE WASH CARE" must stay QR (not CARE via WASH CARE)
+        if (preg_match('/\bQR\s*LABEL\b|\bQRL\b|30QRL/', $t)) {
+            return 'QR';
+        }
+        if (preg_match('/BRAND\s*LBL|BRAND\s*LABEL|\bBRAND\b/', $t)) {
+            return 'BRAND';
         }
         if (preg_match('/CARE\s*&?\s*CONTENT|WASH\s*CARE|CARE\s*LBL|CARELBL|CARE\s*LABEL|\bLCC\b|T[\s\-]?LCC/', $t)) {
             return 'CARE';
