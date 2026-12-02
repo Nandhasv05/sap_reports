@@ -5468,21 +5468,24 @@
         return '';
     }
 
-    /** Style / article codes shared by PO MAT_DESC and zCOST (e.g. VVVVSWH096). */
+    /** Style / article codes shared by PO MAT_DESC and zCOST (e.g. VVVVSWH096). Must include a digit. */
     function extractStyleCodes(text) {
         const raw = String(text || '').toUpperCase();
         const out = new Set();
-        // Alphanumeric style tokens: letters + digits, length 6–20 (VVVVSWH096)
-        (raw.match(/[A-Z]{2,}\d{2,}[A-Z0-9]*|[A-Z]{3,}[A-Z0-9]{3,}/g) || []).forEach((c) => {
+        const stopPrefix = /^(SIZE|LABEL|TRIM|PACK|THREAD|BUTTON|PLASTIC|POLY|SHELL)/;
+        // Alphanumeric style tokens: letters + digits (VVVVSWH096) — never pure words like SHELL
+        (raw.match(/[A-Z]{2,}\d{2,}[A-Z0-9]*|[A-Z]{3,}\d+[A-Z0-9]*/g) || []).forEach((c) => {
             const u = c.replace(/[^A-Z0-9]/g, '');
-            if (u.length >= 6 && u.length <= 24 && !/^(SIZE|LABEL|TRIM|PACK|THREAD|BUTTON)/.test(u)) {
+            if (u.length >= 6 && u.length <= 24 && /\d/.test(u) && !stopPrefix.test(u)) {
                 out.add(u);
             }
         });
         // Also capture CODE before first hyphen/slash: VVVVSWH096-S/2 → VVVVSWH096
-        (raw.match(/[A-Z]{3,}[A-Z0-9]{2,}(?=[-_\/\s,])/g) || []).forEach((c) => {
+        (raw.match(/[A-Z]{3,}[A-Z0-9]*\d[A-Z0-9]*(?=[-_\/\s,]|$)/g) || []).forEach((c) => {
             const u = c.replace(/[^A-Z0-9]/g, '');
-            if (u.length >= 6 && u.length <= 24) out.add(u);
+            if (u.length >= 6 && u.length <= 24 && /\d/.test(u) && !stopPrefix.test(u)) {
+                out.add(u);
+            }
         });
         return [...out];
     }
@@ -5508,6 +5511,10 @@
 
     /** Rank a zCOST candidate for a PO row (higher = better). */
     function scoreCostLineForPo(r, line) {
+        const sheet = String(line?.section || '').toUpperCase();
+        // PO costing validation: Fabric / Trim only — never invoice Packing or Special
+        if (sheet === 'PACKING' || sheet === 'SPECIAL') return -1;
+
         const poText = poMatchText(r);
         const lineText = costMatchText(line);
         const poFamily = trimFamily(poText);
@@ -5529,6 +5536,22 @@
             score += poKind === lineKind ? 80 : 55;
         }
         if (poFamily && lineFamily && poFamily === lineFamily) score += 40;
+        // Button ligne / hole: PO "4H … 28L" ↔ zCOST "…4H…/28L" (prefer 28L over 24L)
+        if (poFamily === 'BUTTON' && lineFamily === 'BUTTON') {
+            const lineBlob = `${costDesc} ${item} ${String(line.wid_siz || '')}`.toUpperCase();
+            const poSz = poText.match(/\b(\d{1,3})\s*L\b/g);
+            if (poSz && poSz.length) {
+                const sizes = [...new Set(poSz.map((s) => s.replace(/\D/g, '')))];
+                const sizeHit = sizes.some((sz) => (
+                    new RegExp(`\\b${sz}\\s*L\\b`).test(lineBlob)
+                    || String(line.wid_siz || '').trim() === sz
+                ));
+                if (sizeHit) score += 70;
+                else if (/\b\d{1,3}\s*L\b/.test(lineBlob)) return -1;
+            }
+            const poH = poText.match(/\b(\d)\s*H\b/);
+            if (poH && new RegExp(`\\b${poH[1]}\\s*H\\b`).test(lineBlob)) score += 25;
+        }
         if (poDesc && costDesc && (poDesc.includes(costDesc.slice(0, 20)) || costDesc.includes(poDesc.slice(0, 20)))) score += 30;
         if (poCostTokensOverlap(poText, lineText)) score += 50;
         // QR LABEL affinity: PO "QR LABEL" / 30QRL ↔ zCOST "QR LABEL:…" only
@@ -5831,20 +5854,14 @@
         }
     }
 
-    /** PO MATGROUP → allowed zCOST sections (PACKING1 → Packing only). */
+    /** PO MATGROUP → allowed zCOST sheets (Fabric / Trim only — never invoice Packing or Special). */
     function sectionsForPoRow(r) {
         const g = String(r?.matgroup || r?.material_group || '').toUpperCase();
         const d = String(r?.mat_desc || r?.material_desc || r?.description || '').toUpperCase();
         const blob = `${g} ${d}`;
-        if (/PACK/.test(g) || /\bPACKING\b/.test(blob)) return ['Packing'];
-        if (/FABRIC|FAB/.test(g)) return ['Fabric'];
-        if (/LABEL|HANGTAG|CARE|STICKER|TAG/.test(blob) || trimFamily(blob) === 'LABEL') {
-            return ['Trim', 'Packing', 'Special'];
-        }
-        if (/BUTTON|ELASTIC|THREAD|ZIPPER|CORD|ACCESSOR|TRIM/.test(blob)) {
-            return ['Trim', 'Special'];
-        }
-        return ['Trim', 'Packing', 'Special'];
+        if (/FABRIC|FAB/.test(g) || /\bFABRIC\b/.test(blob)) return ['Fabric'];
+        // PACKING1 / hangtag / labels / buttons / etc. → Trim sheet only
+        return ['Trim'];
     }
 
     function lineSectionName(line) {
@@ -5903,12 +5920,18 @@
                     second = sc;
                 }
             });
-            // Require strong unique match: style code and/or SIZE kind
+            // Require strong unique match: style code, SIZE kind, or BUTTON size (28L)
             const styles = best ? styleCodesOverlap(poMatchText(r), costMatchText(best)) : [];
+            const poFam = best ? trimFamily(poMatchText(r)) : '';
+            const lineFam = best ? trimFamily(costMatchText(best)) : '';
+            const buttonSized = poFam === 'BUTTON' && lineFam === 'BUTTON'
+                && /\b\d{1,3}\s*L\b/.test(poMatchText(r))
+                && bestScore >= 150;
             const kindOk = best && (
                 labelKind(poMatchText(r)) === 'SIZE'
                 || labelKind(costMatchText(best)) === 'SIZE'
                 || styles.length > 0
+                || buttonSized
             );
             const unique = bestScore >= 150 || (bestScore >= 100 && bestScore - second >= 25);
             if (best && kindOk && unique && bestScore >= 100) {
@@ -5963,7 +5986,6 @@
         const poText = poMatchText(r);
         const poFamily = trimFamily(poText);
         const wantSections = sectionsForPoRow(r).map((s) => s.toLowerCase());
-        const packingOnly = wantSections.length === 1 && wantSections[0] === 'packing';
         const wantQuote = quotationForRow(r);
         const allowedQuotes = new Set(
             [wantQuote, ...(validatedQuotes || []).map((q) => String(q || '').replace(/\D/g, ''))]
@@ -5984,11 +6006,12 @@
             if (mat === 'trims' && String(line.section || '') === 'Fabric' && line.mat_category === 'fabric') {
                 return false;
             }
-            const sec = lineSectionName(line).toLowerCase();
-            if (packingOnly) {
-                return sec === 'packing';
+            const sheet = String(line.section || '').toLowerCase();
+            // Never map to invoice Packing / Special sheets
+            if (sheet === 'packing' || sheet === 'special') {
+                return false;
             }
-            if (wantSections.length && sec && !wantSections.includes(sec)) {
+            if (wantSections.length && sheet && !wantSections.includes(sheet)) {
                 const item = String(line.item || line.material || '').toLowerCase();
                 if (!(matCode && item && (item === matCode || item.includes(matCode)))) {
                     return false;
@@ -6227,7 +6250,8 @@
         );
         r.maktx = String(line.maktx || line.description || '');
         r.cost_description = r.maktx;
-        r.cost_section = String(line.section || line.zsection || '');
+        // Prefer ZSECTION so Packing/Tags/Others under Trims show correctly
+        r.cost_section = String(line.zsection || line.section || '');
         r.zsection = String(line.zsection || line.section || '');
         // Keep zCOST GROSS / TOTALINR for BUDGET (= Total INR ÷ Gross) — do NOT
         // overwrite PO CONSUMPTION (that inflated ACTUAL_COST).
@@ -8131,7 +8155,7 @@
             quotation_no: String(line?.quotation_no || line?.costing_quotation_no || r.costing_quotation_no || ''),
             zcost_item: String(r.zcost_item || r.cost_item || line?.item || ''),
             maktx: String(r.maktx || line?.maktx || line?.description || ''),
-            zsection: String(r.zsection || line?.section || line?.zsection || ''),
+            zsection: String(line?.zsection || line?.section || r.zsection || ''),
             total_inr: nVal(line?.total_inr ?? r.total_inr),
             gross: nVal(line?.gross ?? r.gross),
             currency: String(line?.currency || r.budget_currency || 'INR'),

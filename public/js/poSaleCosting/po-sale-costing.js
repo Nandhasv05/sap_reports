@@ -900,11 +900,26 @@
         updateHdrBrandTriggerUI(parseBrandCodes(hiddenInput?.value || listBrand));
     }
 
-    const COST_STATUS_STORE = 'pcwCostListStatus:v1';
+    const COST_STATUS_STORE = 'pcwCostListStatus:v2';
 
     function poStatusKey(po) {
         return String(po || '').replace(/\D/g, '').replace(/^0+/, '') || String(po || '');
     }
+
+    function samePoKey(a, b) {
+        const ka = poStatusKey(a);
+        const kb = poStatusKey(b);
+        return !!ka && !!kb && ka === kb;
+    }
+
+    /** Clear costing list status on every page load/refresh so bulk never keeps stale Valid. */
+    function clearCostStatusStore() {
+        try {
+            localStorage.removeItem(COST_STATUS_STORE);
+            localStorage.removeItem('pcwCostListStatus:v1');
+        } catch (_) { /* ignore */ }
+    }
+    clearCostStatusStore();
 
     function readCostStatusStore() {
         try {
@@ -1326,11 +1341,12 @@
 
     function syncListRow(po) {
         const poKey = String(po || '');
-        const idx = listRows.findIndex((r) => String(r.purchase_order || '') === poKey);
+        if (!poKey) return;
+        const idx = listRows.findIndex((r) => samePoKey(r.purchase_order, poKey));
         if (idx >= 0) listRows[idx] = normalizeListRow(listRows[idx]);
-        const fIdx = listFiltered.findIndex((r) => String(r.purchase_order || '') === poKey);
+        const fIdx = listFiltered.findIndex((r) => samePoKey(r.purchase_order, poKey));
         if (fIdx >= 0) {
-            const src = listRows.find((r) => String(r.purchase_order || '') === poKey);
+            const src = listRows.find((r) => samePoKey(r.purchase_order, poKey));
             if (src) listFiltered[fIdx] = src;
         }
     }
@@ -1346,7 +1362,32 @@
         fixQrLabelBudgetFields(records);
         records.forEach((r) => {
             if (!r || String(r.row_kind || '').toLowerCase() === 'footer') return;
-            if (hasCostingLink(r)) {
+            if (needsMapping(r) || poDescMissesCostMatrix(r)) {
+                r.needs_manual_match = true;
+                r._zcost_pending = true;
+                if (poDescMissesCostMatrix(r)) {
+                    // Clear weak / wrong matrix link (e.g. HANGTAGS for JOKER TAG)
+                    r.cost_item = '';
+                    r.zcost_item = '';
+                    r.costing_item_no = '';
+                    r.matched_line_key = '';
+                    r.maktx = '';
+                    r.cost_description = '';
+                    r.budget_cost_per_gmt = null;
+                    r.budget_cost_per_piece = null;
+                    r.expected_unit_cost = null;
+                    r.total_inr = null;
+                    r.budget_inr = null;
+                    r.cost_total_inr = null;
+                    r.status = 'NOT_MATCHED';
+                    r.validation_result = 'Mapping Required — PO material desc has no hit in zCOST matrix';
+                } else if (!r.status || /pass|valid|needs_review|ambiguous/i.test(String(r.status))) {
+                    r.status = 'NOT_MATCHED';
+                }
+                if (!r.validation_result || /^pass\b|need to review/i.test(String(r.validation_result || ''))) {
+                    r.validation_result = 'Mapping Required — no linked zCOST line / quotation';
+                }
+            } else if (hasCostingLink(r)) {
                 r.needs_manual_match = false;
                 r.family_mismatch = false;
                 r._zcost_pending = false;
@@ -1356,7 +1397,7 @@
                 if (!r.status || /pass|valid|needs_review|ambiguous/i.test(String(r.status))) {
                     r.status = 'NOT_MATCHED';
                 }
-                if (!r.validation_result || /^pass\b|need to review/i.test(String(r.validation_result))) {
+                if (!r.validation_result || /^pass\b|need to review/i.test(String(r.validation_result || ''))) {
                     r.validation_result = 'Mapping Required — no linked zCOST line / quotation';
                 }
             }
@@ -1384,6 +1425,10 @@
         });
         syncListRow(poKey);
         if (bare !== poKey) syncListRow(bare);
+        // Refresh bulk table badges when detail/list validate finishes
+        if (listLoadedOnce && typeof applyListFilter === 'function') {
+            applyListFilter();
+        }
         return prepared;
     }
 
@@ -1547,7 +1592,8 @@
             setUrlPo('', { list: true });
             setLoading(false);
             listFetching = false;
-            // Background validate for rows still pending (uses localStorage + cache when already known)
+            // Always re-validate visible rows this session (do not trust stale localStorage Valid
+            // when detail already shows Mapping Required for the same PO).
             const needValidate = listRows
                 .map((r) => String(r.purchase_order || ''))
                 .filter((po) => {
@@ -1555,8 +1601,7 @@
                     if (listItemCache[po] || listItemCache[po.replace(/^0+/, '')] || listItemCache[poStatusKey(po)]) {
                         return false;
                     }
-                    const stored = storedCostStatus(po);
-                    return !(stored && stored.status && stored.status !== 'PENDING');
+                    return true;
                 });
             if (needValidate.length) enqueueListValidation(needValidate);
         } catch (err) {
@@ -1782,6 +1827,10 @@
         const cost = String(costMaktx || '').toUpperCase();
         const mat = String(r?.material || '').toUpperCase();
         const blob = `${po} ${mat}`;
+        // Fake matrix = PO desc copied into Costing Matrix — no real map key
+        const poNorm = po.replace(/[^A-Z0-9]+/g, ' ').trim();
+        const costNorm = cost.replace(/[^A-Z0-9]+/g, ' ').trim();
+        if (!costNorm || (poNorm && costNorm === poNorm)) return '';
         if (/\bQR\s*LABEL\b|\bQRL\b|30QRL/.test(blob) && /\bQR\s*LABEL\b|\bQRL\b/.test(cost)) {
             return 'QR LABEL';
         }
@@ -1800,11 +1849,23 @@
         if (/\bMAIN\b|\bLML\b/.test(blob) && /\bMAIN\b/.test(cost)) {
             return 'MAIN LABEL';
         }
+        // Button: prefer BUTTON + ligne (28L), never weak tokens like SHELL / SIDE / LOGO
+        if ((/\bBTN\b|\bBUTTON\b/.test(blob) || isButtonFamily(r)) && /\bBTN\b|\bBUTTON\b/.test(cost)) {
+            const sz = blob.match(/\b(\d{1,3})\s*L\b/);
+            if (sz && (cost.includes(`${sz[1]}L`) || new RegExp(`\\b${sz[1]}\\b`).test(cost))) {
+                return `BUTTON ${sz[1]}L`;
+            }
+            return 'BUTTON';
+        }
         // Shared token between PO desc and costing MAKTX (e.g. style / model codes)
+        const weakTok = new Set([
+            'THE', 'AND', 'FOR', 'WITH', 'WHITE', 'BLACK', 'LABEL', 'LABELS',
+            'SHELL', 'SIDE', 'LOGO', 'POLY', 'PLASTIC', 'NVY', 'NAVY', 'WHT',
+            'RED', 'BLU', 'GRN', 'YEL', 'GRY', 'GRS', 'ASSORTED', 'COLOUR', 'COLOR',
+        ]);
         const poToks = po.split(/[^A-Z0-9]+/).filter((t) => t.length >= 3);
         const costToks = new Set(cost.split(/[^A-Z0-9]+/).filter((t) => t.length >= 3));
-        const hit = poToks.find((t) => costToks.has(t)
-            && !['THE', 'AND', 'FOR', 'WITH', 'WHITE', 'BLACK', 'LABEL', 'LABELS'].includes(t));
+        const hit = poToks.find((t) => costToks.has(t) && !weakTok.has(t));
         if (hit) return hit;
         if (cost) {
             const head = cost.split(/[:/|,]/)[0].trim();
@@ -1874,10 +1935,62 @@
         return !!(quote && hasBudget);
     }
 
+    /** Distinctive PO tokens that should appear on a real zCOST matrix hit. */
+    function distinctivePoTokens(text) {
+        const stop = new Set([
+            'THE', 'AND', 'FOR', 'WITH', 'FROM', 'UWT', 'INR', 'USD', 'EUR', 'GBP',
+            'EA', 'PCS', 'PC', 'PKT', 'SET', 'PAIR', 'WS', 'WASTE', 'GROSS', 'NET',
+            'TRIM', 'TRIMS', 'PACK', 'PACKING', 'LABEL', 'LABELS', 'TAG', 'TAGS',
+            'MATERIAL', 'DESC', 'DESCRIPTION', 'ITEM', 'SIZE', 'COLOUR', 'COLOR',
+            'BLACK', 'WHITE', 'ASSORTED', 'NA', 'NIL', 'NULL',
+            'SHELL', 'SIDE', 'LOGO', 'NVY', 'NAVY', 'WHT', 'RED', 'BLU', 'GRN',
+        ]);
+        return String(text || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().split(/\s+/)
+            .filter((t) => t && !stop.has(t) && (t.length >= 5 || /\d/.test(t)));
+    }
+
+    /** True when Costing Matrix is just the PO MaterialDesc copied (no real zCOST MAKTX). */
+    function costingMatrixIsPoDescCopy(r) {
+        if (!r) return false;
+        const po = String(r.mat_desc || r.material_desc || r.description || '')
+            .toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+        const cost = String(r.maktx || r.cost_description || '')
+            .toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+        if (!po || !cost) return false;
+        return po === cost;
+    }
+
+    /** True when PO mat desc has no hit against mapped zCOST maktx (e.g. JOKER vs HANGTAGS). */
+    function poDescMissesCostMatrix(r) {
+        if (!r || r.manual_match) return false;
+        // Backend used to fall back maktx → PO desc; treat that as unmapped
+        if (costingMatrixIsPoDescCopy(r)) return true;
+        const poText = `${r.mat_desc || ''} ${r.material_desc || ''} ${r.description || ''} ${r.material || ''}`;
+        const costText = `${r.maktx || ''} ${r.cost_description || ''} ${r.zcost_item || ''} ${r.cost_item || ''}`;
+        const toks = distinctivePoTokens(poText);
+        if (!toks.length) return false;
+        if (!String(costText).trim()) return true;
+        const costU = String(costText).toUpperCase();
+        return !toks.some((t) => costU.includes(t));
+    }
+
     function needsMapping(r) {
         if (!r) return false;
+        // PO mat desc has no zCOST matrix hit → Mapping Required
+        if (poDescMissesCostMatrix(r)) return true;
+        // Zero budget with only a weak quotation link → still Mapping Required
+        const hasBudget = nVal(r.budget_cost_per_gmt) > 0
+            || nVal(r.budget_cost_per_piece) > 0
+            || nVal(r.total_inr) > 0
+            || nVal(r.expected_unit_cost) > 0
+            || nVal(r.budget_inr) > 0;
+        if (!hasBudget && !r.manual_match && !String(r.matched_line_key || '').trim()) {
+            const onlyQuote = String(r.costing_quotation_no || r.matched_quotation || '').trim()
+                && !String(r.cost_item || r.zcost_item || r.costing_item_no || '').trim();
+            if (onlyQuote || !hasCostingLink(r)) return true;
+        }
         // Real zCOST link → not Mapping Required
-        if (hasCostingLink(r)) return false;
+        if (hasCostingLink(r) && !poDescMissesCostMatrix(r)) return false;
         // No link → Mapping Required (even if API left a stale PASS / Need to Review flag)
         return true;
     }
@@ -2070,7 +2183,8 @@
         r.costing_quotation_no = String(line.costing_quotation_no || line.quotation_no || line.parent_quotation_no || '');
         r.maktx = String(line.maktx || line.description || '');
         r.cost_description = r.maktx;
-        r.cost_section = String(line.section || line.zsection || '');
+        // Prefer ZSECTION so Packing/Tags/Others under Trims show correctly (not sheet "Trim")
+        r.cost_section = String(line.zsection || line.section || '');
         r.zsection = String(line.zsection || line.section || '');
         r.gross = positiveNum(line.gross) ?? r.gross;
         r.net = positiveNum(line.net) ?? r.net;
@@ -3388,7 +3502,9 @@
                 const poDesc = String(
                     r.mat_desc || r.material_desc || r.description || item?.name || ''
                 ).trim();
-                const costMaktx = String(r.maktx || r.cost_description || '').trim();
+                let costMaktx = String(r.maktx || r.cost_description || '').trim();
+                // Hide fake matrix when Costing Matrix was filled with PO MaterialDesc
+                if (costingMatrixIsPoDescCopy(r)) costMaktx = '';
                 const mapKey = costingMapKey(poDesc, costMaktx, r);
                 // Budget Rate in this tab = PURP (same as Budget Per.Price), not TOTALINR÷GROSS
                 const budgetRate = budgetPerPriceDisplay(r)
@@ -4171,11 +4287,10 @@
         const g = String(r?.matgroup || r?.material_group || '').toUpperCase();
         const d = String(r?.mat_desc || r?.material_desc || r?.description || '').toUpperCase();
         const blob = `${g} ${d}`;
-        if (/PACK/.test(g) || /\bPACKING\b/.test(blob)) return ['Packing'];
-        if (/FABRIC|FAB/.test(g)) return ['Fabric'];
-        if (/LABEL|HANGTAG|CARE|STICKER|TAG/.test(blob)) return ['Trim', 'Packing', 'Special'];
-        if (/BUTTON|ELASTIC|THREAD|ZIPPER|CORD|ACCESSOR|TRIM/.test(blob)) return ['Trim', 'Special'];
-        return ['Trim', 'Packing', 'Special'];
+        // Fabric → Fabric sheet only; everything else trims-related → Trim sheet only.
+        // Never invoice Packing (to_Packing) or Special/Others (to_Special).
+        if (/FABRIC|FAB/.test(g) || /\bFABRIC\b/.test(blob)) return ['Fabric'];
+        return ['Trim'];
     }
 
     function quotationForRow(r) {
@@ -4203,16 +4318,24 @@
         const pool = costLines || [];
 
         const passesMat = (line) => {
-            if (mat === 'fabric' && String(line.section || '') !== 'Fabric') return false;
-            if (mat === 'trims' && String(line.section || '') === 'Fabric') return false;
+            const sheet = String(line.section || '');
+            // Never use invoice Packing / Special sheets
+            if (sheet === 'Packing' || sheet === 'Special') return false;
+            if (mat === 'fabric' && sheet !== 'Fabric') return false;
+            if (mat === 'trims' && sheet !== 'Trim') return false;
             return true;
         };
         const passesSection = (line) => {
-            const sec = String(line.section || line.zsection || '').toLowerCase();
-            if (!wantSections.length || !sec) return true;
-            if (wantSections.includes(sec)) return true;
-            const item = String(line.item || line.material || '').toLowerCase();
-            return !!(matCode && item && (item === matCode || item.includes(matCode) || matCode.includes(item)));
+            const sheet = String(line.section || '').toLowerCase();
+            // Exclude invoice Packing + Special/Others sheets entirely
+            if (sheet === 'packing' || sheet === 'special') return false;
+            if (!wantSections.length) return sheet === 'fabric' || sheet === 'trim';
+            if (wantSections.includes(sheet)) return true;
+            if (!sheet) {
+                const item = String(line.item || line.material || '').toLowerCase();
+                return !!(matCode && item && (item === matCode || item.includes(matCode) || matCode.includes(item)));
+            }
+            return false;
         };
         const quoteOf = (line) => String(
             line.quotation_no || line.costing_quotation_no || line.parent_quotation_no || ''
@@ -4358,7 +4481,7 @@
                 <p style="margin:0;font-weight:700;color:#334155;">
                     ${allCount
                         ? 'No matching zCOST lines for this filter. Clear search or reopen Map Costing.'
-                        : 'No zCOST candidates found for this PO (to_Trim / to_Special empty). Re-search the PO to reload costing lines.'}
+                        : 'No zCOST candidates found for this PO (Fabric / Trim sheets only). Re-search the PO to reload costing lines.'}
                 </p>
             </div>`;
             list._pscLines = [];
@@ -4418,7 +4541,7 @@
             quotation_no: String(line?.quotation_no || line?.costing_quotation_no || r.costing_quotation_no || ''),
             zcost_item: String(line?.item || r.zcost_item || r.cost_item || ''),
             maktx: String(line?.maktx || line?.description || r.maktx || ''),
-            zsection: String(line?.section || line?.zsection || r.zsection || ''),
+            zsection: String(line?.zsection || line?.section || r.zsection || ''),
             total_inr: nVal(line?.total_inr ?? r.total_inr),
             gross: nVal(line?.gross ?? r.gross),
             currency: String(line?.currency || r.budget_currency || 'INR'),

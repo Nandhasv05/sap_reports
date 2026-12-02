@@ -2087,8 +2087,9 @@ class PoCostValidationService
             'cost_nav'            => $this->costNavName($costSection),
             'cost_item'           => $costItem,
             'zcost_item'          => $costItem,
-            'cost_description'    => $costDesc !== '' ? $costDesc : $description,
-            'maktx'               => $costDesc !== '' ? $costDesc : $description,
+            // Never copy PO MaterialDesc into Costing Matrix — empty means unmapped
+            'cost_description'    => $costDesc,
+            'maktx'               => $costDesc,
             'quotation'           => $itemQuotations[0] ?? '',
             'quotations'          => $itemQuotations,
             'costing_quotation_no'=> (string) (
@@ -2312,12 +2313,9 @@ class PoCostValidationService
 
         foreach ($costLines as $line) {
             $section = (string) ($line['section'] ?? '');
-            if ($wantSections !== [] && !in_array($section, $wantSections, true)) {
-                // Soft penalty — still allow if material code is an exact hit
-                $sectionOk = false;
-            } else {
-                $sectionOk = true;
-            }
+            $zsection = (string) ($line['zsection'] ?? '');
+            // Packing under Trims: sheet section=Trim + ZSECTION=Packing
+            $sectionOk = $this->lineMatchesWantedSections($section, $zsection, $wantSections);
 
             $score = 0;
             $flags = [
@@ -2379,9 +2377,13 @@ class PoCostValidationService
             if ($poHasQr && $lineHasQr) {
                 $score += 80;
             }
-            // Label PO with a known kind must not latch onto Packing/Special filler (e.g. FLAT PACKED)
+            // Never use invoice Packing / Special sheets for PO costing validation
+            if (in_array($section, ['Packing', 'Special'], true)) {
+                continue;
+            }
+            // Label PO with a known kind must not latch onto packing-filler under Trim (e.g. FLAT PACKED)
             if ($poFamily === 'LABEL' && $poKind !== '' && $lineKind === ''
-                && in_array($section, ['Packing', 'Special', 'Fabric'], true)) {
+                && strcasecmp($zsection, 'Packing') === 0) {
                 continue;
             }
 
@@ -2428,6 +2430,44 @@ class PoCostValidationService
                 $score += 120;
                 $flags['description'] = true;
                 $flags['material_code'] = true;
+            } elseif ($poStyles !== [] && $lineStyles !== []) {
+                // Different article codes (e.g. VVVMNF00U vs VVVVHNV010) — not the same matrix row
+                continue;
+            }
+
+            // Distinctive PO tokens (JOKER, style heads) must appear on the zCOST line when present
+            if ($this->poDescHasNoMatrixHit($description . ' ' . $material, $lineDesc . ' ' . $lineItem)) {
+                continue;
+            }
+
+            // Button ligne / hole count: PO "4H … 28L" ↔ zCOST "POLY BUTTON:4H …/28L" (WID_SIZ 28)
+            if ($poFamily === 'BUTTON' && $lineFamily === 'BUTTON') {
+                $poUpper = strtoupper($description . ' ' . $material);
+                $lineBlob = strtoupper($lineDesc . ' ' . $lineItem . ' ' . (string) ($line['wid_siz'] ?? ''));
+                if (preg_match_all('/\b(\d{1,3})\s*L\b/', $poUpper, $poSz)) {
+                    $sizeHit = false;
+                    foreach (array_unique($poSz[1]) as $sz) {
+                        $sz = (string) $sz;
+                        if (preg_match('/\b' . preg_quote($sz, '/') . '\s*L\b/', $lineBlob)
+                            || trim((string) ($line['wid_siz'] ?? '')) === $sz
+                        ) {
+                            $score += 70;
+                            $flags['description'] = true;
+                            $sizeHit = true;
+                            break;
+                        }
+                    }
+                    // PO names an L-size but this line is a different L-size (28L vs 24L)
+                    if (!$sizeHit && preg_match('/\b\d{1,3}\s*L\b/', $lineBlob)) {
+                        continue;
+                    }
+                }
+                if (preg_match('/\b(\d)\s*H\b/', $poUpper, $poH)
+                    && preg_match('/\b' . preg_quote($poH[1], '/') . '\s*H\b/', $lineBlob)
+                ) {
+                    $score += 25;
+                    $flags['description'] = true;
+                }
             }
 
             // Material Description ↔ ZCOST Maktx (exact / contains / token overlap)
@@ -2458,11 +2498,17 @@ class PoCostValidationService
                 $score += 20;
             }
 
-            // Material Group ↔ ZCOST Section (configurable mapping)
-            if ($sectionOk && $wantSections !== [] && in_array($section, $wantSections, true)) {
+            // Material Group ↔ ZCOST Section / ZSECTION (Packing under Trims uses zsection)
+            if ($sectionOk && $wantSections !== [] && (
+                in_array($section, $wantSections, true)
+                || in_array($zsection, $wantSections, true)
+            )) {
                 $score += 25;
                 $flags['material_group'] = true;
             } elseif ($groupNorm !== '' && $this->normText($section) !== '' && str_contains($groupNorm, $this->normText($section))) {
+                $score += 15;
+                $flags['material_group'] = true;
+            } elseif ($groupNorm !== '' && $this->normText($zsection) !== '' && str_contains($groupNorm, $this->normText($zsection))) {
                 $score += 15;
                 $flags['material_group'] = true;
             }
@@ -2474,6 +2520,12 @@ class PoCostValidationService
 
             // Exact material code can override section filter
             if (!$sectionOk && !$flags['material_code']) {
+                continue;
+            }
+
+            // Quotation / section alone is not a matrix hit — need code or description evidence
+            // (e.g. PO "VVVMNF00U-JOKER TAG" with no JOKER/VVVMNF00U line → Mapping Required)
+            if (!$flags['material_code'] && !$flags['description']) {
                 continue;
             }
 
@@ -2505,11 +2557,12 @@ class PoCostValidationService
     {
         $map = $this->cfg['po_cost_section_map'] ?? [
             'FABRIC'   => ['Fabric'],
-            'TRIM'     => ['Trim', 'Packing', 'Special'],
-            'TRIMS'    => ['Trim', 'Packing', 'Special'],
-            'ACCESSOR' => ['Trim', 'Packing', 'Special'],
-            'PACK'     => ['Packing'],
-            'SPECIAL'  => ['Special'],
+            'TRIM'     => ['Trim'],
+            'TRIMS'    => ['Trim'],
+            'ACCESSOR' => ['Trim'],
+            'PACK'     => ['Trim'],
+            'LABEL'    => ['Trim'],
+            'LABELS'   => ['Trim'],
         ];
 
         $groupNorm = $this->normText($materialGroup);
@@ -2523,9 +2576,77 @@ class PoCostValidationService
 
         return match ($matCat) {
             'fabric' => ['Fabric'],
-            'trims'  => ['Trim', 'Packing', 'Special'],
-            default  => ['Fabric', 'Trim', 'Packing', 'Special'],
+            'trims'  => ['Trim'],
+            default  => ['Fabric', 'Trim'],
         };
+    }
+
+    /**
+     * True when a costing line belongs to a wanted PO sheet.
+     * Fabric → Fabric only; Trims → Trim sheet only (any ZSECTION under Trim is OK).
+     * Invoice Packing (to_Packing) and Special/Others (to_Special) are never valid targets.
+     */
+    private function lineMatchesWantedSections(string $section, string $zsection, array $wantSections): bool
+    {
+        // Never map to invoice Packing / Special sheets
+        if (in_array($section, ['Packing', 'Special'], true)) {
+            return false;
+        }
+        if ($wantSections === []) {
+            return in_array($section, ['Fabric', 'Trim'], true);
+        }
+        if (in_array($section, $wantSections, true)) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * True when PO description has distinctive tokens (JOKER, VVVMNF00U, …)
+     * that do not appear on the candidate zCOST matrix line.
+     */
+    private function poDescHasNoMatrixHit(string $poText, string $costText): bool
+    {
+        $po = strtoupper(preg_replace('/[^A-Z0-9]+/', ' ', $poText) ?? '');
+        $cost = strtoupper(preg_replace('/[^A-Z0-9]+/', ' ', $costText) ?? '');
+        $po = trim(preg_replace('/\s+/', ' ', $po) ?? $po);
+        $cost = trim(preg_replace('/\s+/', ' ', $cost) ?? $cost);
+        if ($po === '' || $cost === '') {
+            return false;
+        }
+
+        $stop = [
+            'THE', 'AND', 'FOR', 'WITH', 'FROM', 'UWT', 'INR', 'USD', 'EUR', 'GBP',
+            'EA', 'PCS', 'PC', 'PKT', 'SET', 'PAIR', 'WS', 'WASTE', 'GROSS', 'NET',
+            'TRIM', 'TRIMS', 'PACK', 'PACKING', 'LABEL', 'LABELS', 'TAG', 'TAGS',
+            'MATERIAL', 'DESC', 'DESCRIPTION', 'ITEM', 'SIZE', 'COLOUR', 'COLOR',
+            'BLACK', 'WHITE', 'ASSORTED', 'N A', 'NA', 'NIL', 'NULL',
+            // Decorative / colour words on button PO desc must not block matrix match
+            'SHELL', 'SIDE', 'LOGO', 'NVY', 'NAVY', 'WHT', 'RED', 'BLU', 'GRN',
+        ];
+
+        $tokens = [];
+        foreach (preg_split('/\s+/', $po) ?: [] as $tok) {
+            $tok = trim((string) $tok);
+            if ($tok === '' || in_array($tok, $stop, true)) {
+                continue;
+            }
+            // Distinctive: long tokens / article codes / brand words like JOKER
+            if (strlen($tok) >= 5 || preg_match('/\d/', $tok)) {
+                $tokens[] = $tok;
+            }
+        }
+        $tokens = array_values(array_unique($tokens));
+        if ($tokens === []) {
+            return false;
+        }
+
+        foreach ($tokens as $tok) {
+            if (str_contains($cost, $tok)) {
+                return false; // at least one distinctive PO token hits the matrix line
+            }
+        }
+        return true; // none of the distinctive PO tokens appear on zCOST line
     }
 
     private function normText(string $s): string
@@ -2599,6 +2720,9 @@ class PoCostValidationService
         if ($t === '') {
             return '';
         }
+        if (preg_match('/\bJOKER\b/', $t)) {
+            return 'JOKER';
+        }
         if (preg_match('/HANG\s*TAG|HANGTAG|\bLHT\b|T[\s\-]?LHT/', $t)) {
             return 'HANGTAG';
         }
@@ -2635,6 +2759,7 @@ class PoCostValidationService
 
     /**
      * Style / article codes shared by PO MAT_DESC and zCOST (e.g. VVVVSWH096).
+     * Must include a digit — pure words like SHELL / PLASTIC must not block BUTTON matches.
      *
      * @return list<string>
      */
@@ -2642,18 +2767,25 @@ class PoCostValidationService
     {
         $raw = strtoupper($text);
         $out = [];
-        if (preg_match_all('/[A-Z]{2,}\d{2,}[A-Z0-9]*|[A-Z]{3,}[A-Z0-9]{3,}/', $raw, $m)) {
+        $stopPrefix = '/^(SIZE|LABEL|TRIM|PACK|THREAD|BUTTON|PLASTIC|POLY|SHELL)/';
+        if (preg_match_all('/[A-Z]{2,}\d{2,}[A-Z0-9]*|[A-Z]{3,}\d+[A-Z0-9]*/', $raw, $m)) {
             foreach ($m[0] as $c) {
                 $u = preg_replace('/[^A-Z0-9]/', '', $c) ?? '';
-                if (strlen($u) >= 6 && strlen($u) <= 24 && !preg_match('/^(SIZE|LABEL|TRIM|PACK|THREAD|BUTTON)/', $u)) {
+                if (strlen($u) >= 6 && strlen($u) <= 24
+                    && preg_match('/\d/', $u)
+                    && !preg_match($stopPrefix, $u)
+                ) {
                     $out[] = $u;
                 }
             }
         }
-        if (preg_match_all('/[A-Z]{3,}[A-Z0-9]{2,}(?=[-_\/\s,])/', $raw, $m2)) {
+        if (preg_match_all('/[A-Z]{3,}[A-Z0-9]*\d[A-Z0-9]*(?=[-_\/\s,]|$)/', $raw, $m2)) {
             foreach ($m2[0] as $c) {
                 $u = preg_replace('/[^A-Z0-9]/', '', $c) ?? '';
-                if (strlen($u) >= 6 && strlen($u) <= 24) {
+                if (strlen($u) >= 6 && strlen($u) <= 24
+                    && preg_match('/\d/', $u)
+                    && !preg_match($stopPrefix, $u)
+                ) {
                     $out[] = $u;
                 }
             }

@@ -66,18 +66,18 @@ return [
     // Reserved — IGST/SGST/CGST are not invented when ZI_PO_CONDITION_HUB returns 0
     'po_pdf_igst_rate'          => 0,
     /*
-     * PO Material Group text → ZCOST section names (case-insensitive contains match).
-     * Adjust when SAP naming differs from Fabric / Trim / Packing / Special.
+     * PO Material Group → ZCOST sheet for validation/mapping.
+     * Fabric → Fabric only; Trims/Packing1/Labels → Trim sheet only.
+     * Never map to invoice Packing (to_Packing) or Special/Others (to_Special).
      */
     'po_cost_section_map'    => [
         'FABRIC'   => ['Fabric'],
-        'TRIM'     => ['Trim', 'Packing', 'Special'],
-        'TRIMS'    => ['Trim', 'Packing', 'Special'],
-        'ACCESSOR' => ['Trim', 'Packing', 'Special'],
-        'PACK'     => ['Packing'],
-        'LABEL'    => ['Trim', 'Packing'],
-        'LABELS'   => ['Trim', 'Packing'],
-        'SPECIAL'  => ['Special'],
+        'TRIM'     => ['Trim'],
+        'TRIMS'    => ['Trim'],
+        'ACCESSOR' => ['Trim'],
+        'PACK'     => ['Trim'],
+        'LABEL'    => ['Trim'],
+        'LABELS'   => ['Trim'],
     ],
     'username'         => 'APIUSER',
     'password'         => 'Api@321',

@@ -4,21 +4,27 @@
  * DESCRIPTION : PO Sale Costing — PO search lookup + validation detail UI
 */
 .rpt-app.is-po-sale-costing {
+    --rpt: #7c3aed;
+    --rpt-soft: #f3e8ff;
     --poc-ink: #0f172a;
     --poc-muted: #64748b;
-    --poc-line: #d8e0ea;
-    --poc-rail: #f7f9fc;
-    --poc-accent: #0f766e;
+    --poc-line: #e9d5ff;
+    --poc-rail: #faf5ff;
+    --poc-accent: #7c3aed;
+    --poc-accent-deep: #6b21a8;
+    --poc-accent-mid: #8b5cf6;
+    --poc-accent-soft: #f3e8ff;
+    --poc-accent-border: #e9d5ff;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     background:
-        radial-gradient(1200px 500px at 10% -10%, rgba(99, 102, 241, 0.12), transparent 55%),
-        radial-gradient(900px 420px at 90% 0%, rgba(16, 185, 129, 0.10), transparent 50%),
-        linear-gradient(180deg, #eef4ff 0%, #f7f8fc 40%, #f8fafc 100%);
+        radial-gradient(1200px 500px at 10% -10%, rgba(124, 58, 237, 0.14), transparent 55%),
+        radial-gradient(900px 420px at 90% 0%, rgba(167, 139, 250, 0.12), transparent 50%),
+        linear-gradient(180deg, #f3e8fb 0%, #faf5ff 42%, #f8fafc 100%);
 }
 
-/* Same icon rail as PO Costing (Released / Receive / Sent / …) */
+/* Icon rail — soft dock + indigo active (not mint teal / not dark amber) */
 .rpt-app.is-po-sale-costing .psc-body {
     flex: 1;
     display: flex;
@@ -30,14 +36,21 @@
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav {
-    width: 72px;
+    --psc-rail-bg: #faf5ff;
+    --psc-rail-card: #ffffff;
+    --psc-rail-ink: #334155;
+    --psc-rail-active: #7c3aed;
+    --psc-rail-active-soft: #f3e8ff;
+    width: 76px;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 8px;
-    background: var(--poc-rail);
-    border-right: 1px solid var(--poc-line);
+    gap: 0;
+    padding: 12px 9px 14px;
+    background:
+        radial-gradient(120% 60% at 0% 0%, rgba(124, 58, 237, 0.12), transparent 55%),
+        linear-gradient(180deg, #faf5ff 0%, #f3e8ff 100%);
+    border-right: 1px solid #e9d5ff;
     box-sizing: border-box;
     align-self: stretch;
     align-items: center;
@@ -52,58 +65,97 @@
     flex: 1;
     width: 100%;
     align-items: center;
+    padding: 2px 0;
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav-item {
     position: relative;
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
-    min-height: 52px;
+    width: 54px;
+    height: 54px;
+    min-height: 54px;
     padding: 0;
-    border-radius: 14px;
-    border: 1px solid transparent;
-    background: #fff;
+    border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    background: var(--psc-rail-card);
     color: inherit;
     text-align: center;
     font: inherit;
     cursor: pointer;
     text-decoration: none;
-    box-shadow: 0 1px 0 rgba(15, 23, 42, .03);
-    transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease, background .18s ease;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition:
+        border-color .18s ease,
+        transform .18s ease,
+        box-shadow .18s ease,
+        background .18s ease;
+}
+
+.rpt-app.is-po-sale-costing .poc-sidenav-item::before {
+    content: "";
+    position: absolute;
+    left: -7px;
+    top: 50%;
+    width: 3px;
+    height: 0;
+    border-radius: 999px;
+    background: var(--psc-rail-active);
+    transform: translateY(-50%);
+    opacity: 0;
+    transition: height .18s ease, opacity .18s ease;
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav-item:hover {
-    border-color: #99f6e4;
+    border-color: #c4b5fd;
     transform: translateY(-1px);
-    box-shadow: 0 10px 20px rgba(15, 118, 110, .08);
+    background: #faf5ff;
+    box-shadow: 0 8px 18px rgba(124, 58, 237, 0.10);
+}
+
+.rpt-app.is-po-sale-costing .poc-sidenav-item:hover .poc-sidenav-ico {
+    background: #ede9fe;
+    color: #7c3aed;
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav-item.is-active {
-    border-color: #5eead4;
-    background: #ecfdf5;
-    box-shadow: 0 8px 18px rgba(15, 118, 110, .1);
+    border-color: #a78bfa;
+    background: var(--psc-rail-active-soft);
+    box-shadow:
+        0 0 0 3px rgba(124, 58, 237, 0.12),
+        0 10px 20px rgba(124, 58, 237, 0.12);
+}
+
+.rpt-app.is-po-sale-costing .poc-sidenav-item.is-active::before {
+    height: 28px;
+    opacity: 1;
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav-item.is-active .poc-sidenav-ico {
-    background: #0f766e;
+    background: linear-gradient(145deg, #8b5cf6 0%, #7c3aed 100%);
     color: #fff;
+    box-shadow: 0 6px 14px rgba(124, 58, 237, 0.35);
+}
+
+.rpt-app.is-po-sale-costing .poc-sidenav-item:focus-visible {
+    outline: 2px solid #8b5cf6;
+    outline-offset: 2px;
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav-ico {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 12px;
     display: grid;
     place-items: center;
-    background: #ecfdf5;
-    color: var(--poc-accent);
+    background: #f1f5f9;
+    color: #475569;
     flex-shrink: 0;
+    transition: background .18s ease, color .18s ease, box-shadow .18s ease;
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav-ico .material-icons-round {
-    font-size: 22px;
+    font-size: 21px;
 }
 
 .rpt-app.is-po-sale-costing .poc-sidenav-copy {
@@ -112,8 +164,8 @@
 
 .rpt-app.is-po-sale-costing .poc-sidenav-item .poc-tab-badge {
     position: absolute;
-    top: 2px;
-    right: 2px;
+    top: -3px;
+    right: -3px;
     min-width: 18px;
     height: 18px;
     padding: 0 5px;
@@ -122,23 +174,24 @@
     font-weight: 800;
     line-height: 18px;
     text-align: center;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, .12);
+    border: 2px solid #eef2f7;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
     z-index: 2;
 }
 
 .rpt-app.is-po-sale-costing .poc-tab-badge.is-recv {
-    background: #dcfce7;
-    color: #166534;
+    background: #d1fae5;
+    color: #047857;
 }
 
 .rpt-app.is-po-sale-costing .poc-tab-badge.is-sent {
-    background: #e0e7ff;
-    color: #3730a3;
+    background: #dbeafe;
+    color: #1d4ed8;
 }
 
 .rpt-app.is-po-sale-costing .poc-tab-badge.is-approved {
-    background: #dcfce7;
-    color: #15803d;
+    background: #ede9fe;
+    color: #6d28d9;
 }
 
 .psc-main {
@@ -233,9 +286,9 @@
     color: #64748b;
 }
 .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-opt input:checked + span {
-    background: #0f766e;
+    background: #7c3aed;
     color: #fff;
-    box-shadow: 0 1px 4px rgba(15, 118, 110, .25);
+    box-shadow: 0 1px 4px rgba(124, 58, 237, .25);
 }
 .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-header-search {
     display: inline-flex;
@@ -297,9 +350,9 @@
     gap: 6px;
     height: 36px;
     padding: 0 12px;
-    border: 1px solid #0f766e;
+    border: 1px solid #7c3aed;
     border-radius: 10px;
-    background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+    background: linear-gradient(135deg, #8b5cf6 0%, #059669 100%);
     color: #fff;
     font: inherit;
     font-size: 13px;
@@ -343,7 +396,7 @@
 /* —— Lookup (Released Po–style Find purchase orders) —— */
 .rpt-app.is-po-sale-costing.is-psc-lookup .psc-main {
     background:
-        radial-gradient(1200px 500px at 50% -10%, rgba(15, 118, 110, 0.18), transparent 60%),
+        radial-gradient(1200px 500px at 50% -10%, rgba(124, 58, 237, 0.18), transparent 60%),
         #f4f6f5;
 }
 .rpt-app.is-po-sale-costing.is-psc-lookup .psc-body {
@@ -380,7 +433,7 @@
 }
 
 .psc-lookup-orbs span:nth-child(1) {
-    width: 280px; height: 280px; background: rgba(15, 118, 110, 0.22);
+    width: 280px; height: 280px; background: rgba(124, 58, 237, 0.22);
     top: 8%; left: 12%;
 }
 .psc-lookup-orbs span:nth-child(2) {
@@ -412,7 +465,7 @@
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--poc-accent, #0f766e);
+    color: var(--poc-accent, #7c3aed);
 }
 
 .psc-lookup-card h1 {
@@ -464,9 +517,9 @@
 .psc-lk-mat:hover { color: #0f172a; }
 
 .psc-lk-mat.on {
-    background: var(--poc-accent, #0f766e);
+    background: var(--poc-accent, #7c3aed);
     color: #fff;
-    box-shadow: 0 6px 16px rgba(15, 118, 110, 0.28);
+    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.28);
 }
 
 .psc-lk-fields {
@@ -516,8 +569,8 @@
 }
 
 .psc-lookup-field:focus-within {
-    border-color: var(--poc-accent, #0f766e);
-    box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.14);
+    border-color: var(--poc-accent, #7c3aed);
+    box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.14);
 }
 
 .psc-lookup-field .material-icons-round { color: #94a3b8; font-size: 22px; }
@@ -551,8 +604,8 @@
 }
 
 .psc-lk-brand.is-open .psc-lk-brand-trigger {
-    border-color: var(--poc-accent, #0f766e);
-    box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.14);
+    border-color: var(--poc-accent, #7c3aed);
+    box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.14);
 }
 
 .psc-lk-field-text {
@@ -576,7 +629,7 @@
 
 .psc-lk-brand.is-open .psc-lk-chevron {
     transform: rotate(180deg);
-    color: var(--poc-accent, #0f766e);
+    color: var(--poc-accent, #7c3aed);
 }
 
 .psc-lk-dd {
@@ -669,7 +722,7 @@
 
 .psc-lk-dd-option[hidden] { display: none !important; }
 .psc-lk-dd-option:hover { background: #f1f5f4; }
-.psc-lk-dd-option.is-checked { background: rgba(15, 118, 110, 0.12); }
+.psc-lk-dd-option.is-checked { background: rgba(124, 58, 237, 0.12); }
 
 .psc-lk-dd-name {
     flex: 1;
@@ -682,7 +735,7 @@
     text-overflow: ellipsis;
 }
 
-.psc-lk-dd-option.is-checked .psc-lk-dd-name { color: var(--poc-accent, #0f766e); }
+.psc-lk-dd-option.is-checked .psc-lk-dd-name { color: var(--poc-accent, #7c3aed); }
 
 .psc-lk-dd-code {
     flex-shrink: 0;
@@ -701,7 +754,7 @@
     display: none;
     flex-shrink: 0;
     font-size: 17px !important;
-    color: var(--poc-accent, #0f766e);
+    color: var(--poc-accent, #7c3aed);
 }
 
 .psc-lk-dd-option.is-checked .psc-lk-dd-tick { display: inline-flex; }
@@ -724,16 +777,16 @@
     border: 0;
     border-radius: 14px;
     padding: 12px 16px;
-    background: var(--poc-accent, #0f766e);
+    background: var(--poc-accent, #7c3aed);
     color: #fff;
     font-weight: 700;
     font-size: 15px;
     cursor: pointer;
     font-family: inherit;
-    box-shadow: 0 8px 20px rgba(15, 118, 110, 0.28);
+    box-shadow: 0 8px 20px rgba(124, 58, 237, 0.28);
 }
 
-.psc-lookup-submit:hover { background: #0d9488; }
+.psc-lookup-submit:hover { background: #8b5cf6; }
 .psc-lookup-submit:disabled {
     opacity: 0.7;
     cursor: wait;
@@ -947,7 +1000,7 @@
 }
 .rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-pass {
     border-color: #86efac;
-    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    background: linear-gradient(135deg, #f3e8ff 0%, #ede9fe 100%);
     color: #047857;
 }
 .rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-review {
@@ -963,8 +1016,8 @@
 }
 .rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-validating {
     border-color: #a5b4fc;
-    background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
-    color: #4338ca;
+    background: linear-gradient(135deg, #f3e8ff 0%, #e0e7ff 100%);
+    color: #7c3aed;
 }
 .rpt-app.is-po-sale-costing .psc-list .pcb-row:hover .psc-status-badge {
     transform: translateY(-1px) scale(1.03);
@@ -1010,8 +1063,8 @@
     gap: 8px;
     padding: 6px 12px;
     border-radius: 999px;
-    background: #eef2ff;
-    color: #4338ca;
+    background: #f3e8ff;
+    color: #7c3aed;
     font-size: 12.5px;
     font-weight: 700;
 }
@@ -1021,8 +1074,8 @@
 .rpt-app.is-po-sale-costing .psc-list-runtime-spin {
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(67, 56, 202, 0.25);
-    border-top-color: #4338ca;
+    border: 2px solid rgba(124, 58, 237, 0.25);
+    border-top-color: #7c3aed;
     border-radius: 50%;
     animation: psc-spin .7s linear infinite;
 }
@@ -1036,8 +1089,8 @@
 .rpt-app.is-po-sale-costing .psc-list .psc-status-badge .psc-badge-spin {
     width: 12px;
     height: 12px;
-    border: 2px solid rgba(67, 56, 202, 0.25);
-    border-top-color: #4338ca;
+    border: 2px solid rgba(124, 58, 237, 0.25);
+    border-top-color: #7c3aed;
     border-radius: 50%;
     animation: psc-spin .7s linear infinite;
     flex-shrink: 0;
@@ -1149,7 +1202,7 @@ button.pwv-metric.is-active {
 
 .pwv-sum-card.is-blue .pwv-sum-ico { background: #dbeafe; color: #2563eb; }
 .pwv-sum-card.is-violet .pwv-sum-ico { background: #ede9fe; color: #7c3aed; }
-.pwv-sum-card.is-teal .pwv-sum-ico { background: #ccfbf1; color: #0d9488; }
+.pwv-sum-card.is-teal .pwv-sum-ico { background: #ede9fe; color: #8b5cf6; }
 .pwv-sum-card.is-green .pwv-sum-ico { background: #dcfce7; color: #16a34a; }
 .pwv-sum-card.is-sky .pwv-sum-ico { background: #e0f2fe; color: #0284c7; }
 .pwv-sum-card.is-amber .pwv-sum-ico { background: #fef3c7; color: #d97706; }
@@ -1181,7 +1234,7 @@ button.pwv-metric.is-active {
 
 .pwv-aside {
     background: #fff;
-    border: 1px solid rgba(99, 102, 241, 0.15);
+    border: 1px solid rgba(124, 58, 237, 0.15);
     border-radius: 18px;
     overflow: hidden;
     position: sticky;
@@ -1193,7 +1246,7 @@ button.pwv-metric.is-active {
     padding: 14px 16px;
     border-bottom: 1px solid #e0e7ff;
     color: #312e81;
-    background: linear-gradient(90deg, #eef2ff, #f5f3ff);
+    background: linear-gradient(90deg, #f3e8ff, #f5f3ff);
 }
 
 .pwv-aside-list {
@@ -1216,7 +1269,7 @@ button.pwv-metric.is-active {
 
 .pwv-aside-item:hover { background: #f8fafc; }
 .pwv-aside-item.is-on {
-    background: linear-gradient(90deg, #eef2ff, #f5f3ff);
+    background: linear-gradient(90deg, #f3e8ff, #f5f3ff);
     box-shadow: inset 4px 0 0 #4f46e5;
 }
 
@@ -1233,7 +1286,7 @@ button.pwv-metric.is-active {
     padding: 0 8px;
     border-radius: 8px;
     background: #e0e7ff;
-    color: #4338ca;
+    color: #7c3aed;
     display: inline-grid;
     place-items: center;
     font-size: 0.75rem;
@@ -1256,7 +1309,7 @@ button.pwv-metric.is-active {
     font-weight: 800;
     letter-spacing: .04em;
     text-transform: uppercase;
-    color: #6366f1;
+    color: #8b5cf6;
 }
 
 .pwv-aside-mat strong {
@@ -1355,7 +1408,7 @@ button.pwv-metric.is-active {
     font-size: 16px;
 }
 .pwv-item-actions .pcw-pdf-btn-open {
-    background: #eef2ff;
+    background: #f3e8ff;
     border-color: #c7d2fe;
     color: #3730a3;
 }
@@ -1365,12 +1418,12 @@ button.pwv-metric.is-active {
     color: #fff;
 }
 .pwv-item-actions .pcw-esign-toolbar-btn {
-    background: #eef2ff;
+    background: #f3e8ff;
     border-color: #c7d2fe;
     color: #3730a3;
 }
 .pwv-item-actions .pcw-sent-toolbar-btn {
-    background: #eef2ff;
+    background: #f3e8ff;
     border-color: #bfdbfe;
     color: #1d4ed8;
 }
@@ -1506,7 +1559,7 @@ button.pwv-metric.is-active {
 .pwv-table tbody tr:hover td { background: #f8fbff; }
 
 .pwv-table tfoot th {
-    background: #eef2ff;
+    background: #f3e8ff;
     color: #1e3a8a;
     font-weight: 800;
     text-align: left;
@@ -1622,7 +1675,7 @@ button.pwv-metric.is-active {
 }
 
 .pwv-shortage.is-surplus {
-    background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+    background: linear-gradient(135deg, #f3e8ff, #ede9fe);
     border-color: #86efac;
     color: #166534;
 }
@@ -1928,11 +1981,16 @@ button.pwv-metric.is-active {
         overflow-x: auto;
         border-right: 0;
         border-bottom: 0;
-        border-top: 1px solid var(--poc-line);
-        padding: 8px;
+        border-top: 1px solid #dbe3ef;
+        padding: 8px 10px;
         flex-shrink: 0;
         -webkit-overflow-scrolling: touch;
-        background: #fff;
+        background:
+            radial-gradient(80% 120% at 0% 100%, rgba(124, 58, 237, 0.08), transparent 50%),
+            linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+    }
+    .rpt-app.is-po-sale-costing .poc-sidenav-item::before {
+        display: none;
     }
 
     .rpt-app.is-po-sale-costing .poc-sidenav-menu {
@@ -2294,21 +2352,24 @@ button.pwv-metric.is-active {
         bottom: 0;
         z-index: 40;
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-        box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.08);
+        box-shadow: 0 -8px 22px rgba(15, 23, 42, 0.08);
     }
     .rpt-app.is-po-sale-costing .poc-sidenav-item {
         width: 46px;
         height: 46px;
         min-height: 46px;
-        border-radius: 12px;
+        border-radius: 14px;
     }
     .rpt-app.is-po-sale-costing .poc-sidenav-ico {
-        width: 36px;
-        height: 36px;
+        width: 34px;
+        height: 34px;
         border-radius: 10px;
     }
     .rpt-app.is-po-sale-costing .poc-sidenav-ico .material-icons-round {
-        font-size: 20px;
+        font-size: 19px;
+    }
+    .rpt-app.is-po-sale-costing .poc-sidenav-item .poc-tab-badge {
+        border-color: #eef2f7;
     }
 
     .psc-summary-hero {
@@ -2353,7 +2414,7 @@ button.pwv-metric.is-active {
     padding: 16px 18px;
     border-radius: 16px;
     border: 1px solid #c7d2fe;
-    background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 72%);
+    background: linear-gradient(135deg, #f3e8ff 0%, #f8fafc 72%);
     box-shadow: 0 8px 22px rgba(79, 70, 229, 0.06);
 }
 .psc-summary-kicker {
@@ -2362,7 +2423,7 @@ button.pwv-metric.is-active {
     font-weight: 800;
     letter-spacing: .08em;
     text-transform: uppercase;
-    color: #4338ca;
+    color: #7c3aed;
 }
 .psc-summary-hero strong {
     display: block;

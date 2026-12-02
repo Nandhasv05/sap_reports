@@ -79,8 +79,8 @@ class UserAccessControlController extends Controller
                 'category'    => 'Costing',
                 'kind'        => 'po-costing',
                 'icon'        => 'fa-file-invoice-dollar',
-                'icon_color'  => '#10b981',
-                'icon_bg'     => '#ecfdf5',
+                'icon_color'  => '#7c3aed',
+                'icon_bg'     => '#f3e8ff',
                 'description' => 'Released PO + PO Wise Costing + Workbench actions (Pass / SAP Revert / Portal Revert) + aside pages (Receive / Sent / Workflow / Approved / Draft PO / Search PO / poValaition Report)',
                 'actions'     => [
                     [

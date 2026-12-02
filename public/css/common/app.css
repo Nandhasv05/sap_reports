@@ -13038,7 +13038,7 @@ body.pcw-pdf-open { overflow: hidden; }
     justify-content: center;
     padding: 16px 16px 20px;
     background:
-        radial-gradient(1200px 500px at 50% -10%, rgba(15, 118, 110, 0.18), transparent 60%),
+        radial-gradient(1200px 500px at 50% -10%, rgba(124, 58, 237, 0.18), transparent 60%),
         #f4f6f5;
     overflow: visible;
 }
@@ -13103,7 +13103,7 @@ body.pcw-pdf-open { overflow: hidden; }
 .rpt-app.is-po-costing .poc-released-mat-switch .poc-lk-mat.on {
     background: var(--rpt);
     color: #fff;
-    box-shadow: 0 6px 16px rgba(15, 118, 110, 0.28);
+    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.28);
 }
 .rpt-app.is-po-costing .poc-lk-fields {
     display: flex;
@@ -13291,7 +13291,7 @@ body.pcw-pdf-open { overflow: hidden; }
     background: #f1f5f4;
 }
 .rpt-app.is-po-costing .poc-lk-dd-option.is-checked {
-    background: rgba(15, 118, 110, 0.12);
+    background: rgba(124, 58, 237, 0.12);
 }
 .rpt-app.is-po-costing .poc-lk-dd-name {
     flex: 1;
@@ -13381,16 +13381,16 @@ body.pcw-pdf-open { overflow: hidden; }
 }
 .rpt-app.is-po-costing .pcb-back-lookup .material-icons-round {
     font-size: 18px;
-    color: #0f766e;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .pcb-back-lookup:hover {
-    border-color: #0f766e;
-    background: #f0fdfa;
-    color: #0f766e;
+    border-color: #7c3aed;
+    background: #faf5ff;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .pcb-back-lookup:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.2);
+    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.2);
 }
 @media (max-width: 640px) {
     .rpt-app.is-po-costing .poc-lk-card {
@@ -13659,7 +13659,7 @@ a.pcb-po-link {
     padding: 0 12px;
     border: 1px solid #bbf7d0;
     border-radius: 999px;
-    background: #ecfdf5;
+    background: #f3e8ff;
     color: #047857;
     font: inherit;
     font-size: 12px;
@@ -14264,7 +14264,7 @@ body.pcb-offcanvas-open { overflow: hidden; }
 }
 .pcb-offcanvas .pcb-under-detail .pcw-kv dd.is-good {
     color: #15803d;
-    background: #ecfdf5;
+    background: #f3e8ff;
 }
 .pcb-offcanvas .pcb-under-detail .pcw-kv dd.is-bad {
     color: #b91c1c;
@@ -14371,7 +14371,7 @@ body.pcb-offcanvas-open { overflow: hidden; }
     letter-spacing: .04em;
     border: 1px solid transparent;
 }
-.pcb-badge.is-pass { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.pcb-badge.is-pass { background: #f3e8ff; color: #047857; border-color: #a7f3d0; }
 .pcb-badge.is-fail { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
 .pcb-badge.is-review { background: #fffbeb; color: #b45309; border-color: #fde68a; }
 .pcb-badge.is-pending { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
@@ -14383,7 +14383,7 @@ button.pcb-esign-btn {
     padding: 5px 12px;
     border-radius: 999px;
     border: 1px solid #a7f3d0;
-    background: #ecfdf5;
+    background: #f3e8ff;
     color: #047857;
     font: inherit;
     font-size: 12px;
@@ -14411,7 +14411,7 @@ button.pcb-esign-btn.is-done,
 button.pcb-esign-btn.is-pending,
 button.pcb-esign-btn.is-review {
     border-color: #a7f3d0;
-    background: #ecfdf5;
+    background: #f3e8ff;
     color: #047857;
 }
 button.pcb-esign-btn.is-fail {
@@ -14462,7 +14462,7 @@ button.pcb-sent-btn:disabled {
 button.pcb-sent-btn.is-done {
     border-color: #67e8f9;
     background: #ecfeff;
-    color: #0e7490;
+    color: #7c3aed;
 }
 button.pcb-sent-btn.is-done:hover:not(:disabled) {
     background: #cffafe;
@@ -16132,14 +16132,17 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     background: #eef2f7;
 }
 .rpt-app.is-po-costing {
-    --rpt: #0f766e;
-    --rpt-soft: rgba(15, 118, 110, 0.14);
+    --rpt: #7c3aed;
+    --rpt-soft: #f3e8ff;
     --poc-ink: #0f172a;
     --poc-muted: #64748b;
-    --poc-line: #d8e0ea;
-    --poc-rail: #f7f9fc;
-    --poc-accent: #0f766e;
-    --poc-accent-deep: #0d5f59;
+    --poc-line: #e9d5ff;
+    --poc-rail: #faf5ff;
+    --poc-accent: #7c3aed;
+    --poc-accent-deep: #6b21a8;
+    --poc-accent-mid: #8b5cf6;
+    --poc-accent-soft: #f3e8ff;
+    --poc-accent-border: #e9d5ff;
     position: fixed;
     inset: 0;
     width: 100%;
@@ -16150,7 +16153,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #eef2f7;
+    background: #f3e8fb;
 }
 .rpt-app.is-po-costing > .rpt-bar {
     flex-shrink: 0;
@@ -16185,9 +16188,9 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     overflow: hidden;
     width: 100%;
     background:
-        linear-gradient(180deg, rgba(15, 118, 110, .06), transparent 42%),
-        radial-gradient(720px 360px at 78% 12%, rgba(14, 116, 144, .08), transparent 60%),
-        #eef2f7;
+        linear-gradient(180deg, rgba(124, 58, 237, .07), transparent 42%),
+        radial-gradient(720px 360px at 78% 12%, rgba(167, 139, 250, .12), transparent 60%),
+        #f3e8fb;
 }
 .rpt-app.is-po-costing .poc-sidenav {
     width: 72px;
@@ -16233,7 +16236,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     border-radius: 14px;
     display: grid;
     place-items: center;
-    background: linear-gradient(145deg, #0f766e, #0e7490);
+    background: linear-gradient(145deg, #7c3aed, #a78bfa);
     color: #fff;
     flex-shrink: 0;
 }
@@ -16310,17 +16313,17 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     background: #fff;
 }
 .rpt-app.is-po-costing .poc-sidenav-item:hover {
-    border-color: #99f6e4;
+    border-color: #c4b5fd;
     transform: translateY(-1px);
-    box-shadow: 0 10px 20px rgba(15, 118, 110, .08);
+    box-shadow: 0 10px 20px rgba(124, 58, 237, .10);
 }
 .rpt-app.is-po-costing .poc-sidenav-item.is-active {
-    border-color: #5eead4;
-    background: #ecfdf5;
-    box-shadow: 0 8px 18px rgba(15, 118, 110, .1);
+    border-color: #a78bfa;
+    background: #f3e8ff;
+    box-shadow: 0 8px 18px rgba(124, 58, 237, .12);
 }
 .rpt-app.is-po-costing .poc-sidenav-item.is-active .poc-sidenav-ico {
-    background: #0f766e;
+    background: #7c3aed;
     color: #fff;
 }
 .rpt-app.is-po-costing .poc-sidenav-item:focus-visible {
@@ -16333,7 +16336,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     border-radius: 12px;
     display: grid;
     place-items: center;
-    background: #ecfdf5;
+    background: #f3e8ff;
     color: var(--poc-accent);
     flex-shrink: 0;
 }
@@ -16578,14 +16581,14 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing .poc-mailbox-tab .material-icons-round { font-size: 18px; }
 .rpt-app.is-po-costing .poc-mailbox-tab:hover {
     transform: translateY(-1px);
-    border-color: #99f6e4;
-    color: #0f766e;
+    border-color: #e9d5ff;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .poc-mailbox-tab.is-active {
-    background: linear-gradient(135deg, #0f766e, #0d9488);
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
     border-color: transparent;
     color: #fff;
-    box-shadow: 0 8px 18px rgba(15, 118, 110, .22);
+    box-shadow: 0 8px 18px rgba(124, 58, 237, .22);
 }
 .rpt-app.is-po-costing .is-theme-sent .poc-mailbox-tab:hover {
     border-color: #93c5fd;
@@ -16598,7 +16601,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 
 /* Theme: Receive (teal → cyan) */
 .rpt-app.is-po-costing .poc-panel-frame.is-theme-receive .poc-panel-bar {
-    background: linear-gradient(135deg, #0f766e 0%, #0e7490 55%, #0891b2 100%);
+    background: linear-gradient(135deg, #7c3aed 0%, #7c3aed 55%, #8b5cf6 100%);
 }
 .rpt-app.is-po-costing .poc-panel-frame.is-theme-receive .poc-panel-hero-ico {
     background: rgba(255,255,255,.2);
@@ -16676,8 +16679,8 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     flex-shrink: 0;
     font-size: 11px;
     font-weight: 800;
-    color: #0f766e;
-    background: #ecfdf5;
+    color: #7c3aed;
+    background: #f3e8ff;
     border: 1px solid #a7f3d0;
     padding: 6px 10px;
     border-radius: 999px;
@@ -16689,7 +16692,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .is-theme-approved .poc-approved-toolbar .poc-aside-count {
     color: #047857;
-    background: #ecfdf5;
+    background: #f3e8ff;
     border-color: #86efac;
 }
 .rpt-app.is-po-costing .poc-approved-list,
@@ -16746,9 +16749,9 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     font-weight: 800;
     letter-spacing: .06em;
     text-transform: uppercase;
-    color: #0f766e;
-    background: linear-gradient(180deg, #f0fdfa, #ecfeff);
-    border-bottom: 1px solid #99f6e4;
+    color: #7c3aed;
+    background: linear-gradient(180deg, #faf5ff, #ecfeff);
+    border-bottom: 1px solid #e9d5ff;
     white-space: nowrap;
 }
 .rpt-app.is-po-costing .is-theme-sent .poc-mailbox-table thead th {
@@ -16772,7 +16775,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-mailbox-row:hover td,
 .rpt-app.is-po-costing .poc-mailbox-row:focus-visible td {
-    background: #f0fdfa;
+    background: #faf5ff;
 }
 .rpt-app.is-po-costing .is-theme-sent .poc-mailbox-row:hover td,
 .rpt-app.is-po-costing .is-theme-sent .poc-mailbox-row:focus-visible td {
@@ -16806,7 +16809,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-mbox-head-top .poc-intro-kicker {
     margin: 0 0 2px;
-    color: #0f766e;
+    color: #7c3aed;
     font-weight: 800;
     letter-spacing: .06em;
     text-transform: uppercase;
@@ -16840,8 +16843,8 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     border-radius: 10px;
     display: grid;
     place-items: center;
-    background: #ccfbf1;
-    color: #0f766e;
+    background: #ede9fe;
+    color: #7c3aed;
     font-size: 20px;
 }
 .rpt-app.is-po-costing .is-theme-sent .poc-mbox-card .material-icons-round {
@@ -16975,7 +16978,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     background: #f7fef9;
 }
 .rpt-app.is-po-costing .is-theme-approved .poc-mailbox-table.is-rpt tbody tr:hover td {
-    background: #ecfdf5 !important;
+    background: #f3e8ff !important;
 }
 .rpt-app.is-po-costing .is-theme-approved .poc-rpt-link {
     color: #15803d;
@@ -17020,7 +17023,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing .poc-mailbox-table.is-rpt tfoot th,
 .rpt-app.is-po-costing .poc-mailbox-table.is-rpt tfoot td {
     background: #d8efe6;
-    color: #0f766e;
+    color: #7c3aed;
     font-weight: 800;
     padding: 10px 12px;
     border: 0 !important;
@@ -17037,10 +17040,10 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     width: 52px;
 }
 .rpt-app.is-po-costing .poc-rpt-link {
-    color: #0f766e;
+    color: #7c3aed;
     font-weight: 800;
     text-decoration: none;
-    border-bottom: 1px dotted #0f766e;
+    border-bottom: 1px dotted #7c3aed;
 }
 .rpt-app.is-po-costing .is-theme-sent .poc-rpt-link {
     color: #1d4ed8;
@@ -17051,8 +17054,8 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     display: inline-flex;
     padding: 3px 8px;
     border-radius: 999px;
-    background: #ccfbf1;
-    color: #0f766e;
+    background: #ede9fe;
+    color: #7c3aed;
     font-size: 11px;
     font-weight: 800;
 }
@@ -17103,7 +17106,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     background: #eff6ff !important;
 }
 .rpt-app.is-po-costing .is-theme-approved .poc-mailbox-table.is-rpt tbody tr:hover td.poc-rpt-actions {
-    background: #ecfdf5 !important;
+    background: #f3e8ff !important;
 }
 .rpt-app.is-po-costing .poc-rpt-actions {
     white-space: nowrap;
@@ -17443,7 +17446,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     box-shadow: 0 1px 3px rgba(28, 25, 23, .1);
 }
 .rpt-app.is-po-costing .poc-list-act.is-sent {
-    color: #0f766e;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .poc-list-act.is-esign {
     color: #b45309;
@@ -17482,14 +17485,14 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     flex-wrap: nowrap;
 }
 .rpt-app.is-po-costing .poc-mailbox-col-actions .poc-inbox-btn.is-view {
-    background: linear-gradient(135deg, #0f766e, #0d9488);
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
     color: #fff;
 }
 .rpt-app.is-po-costing .is-theme-sent .poc-mailbox-col-actions .poc-inbox-btn.is-view {
     background: linear-gradient(135deg, #1d4ed8, #4f46e5);
 }
 .rpt-app.is-po-costing .poc-mailbox-col-actions .poc-inbox-btn.is-sent {
-    background: linear-gradient(135deg, #0f766e, #0891b2);
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
     color: #fff;
     border-color: transparent;
 }
@@ -17528,8 +17531,8 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-inbox-tile:hover {
     transform: translateY(-2px);
-    box-shadow: 0 14px 28px rgba(15, 118, 110, .12);
-    border-color: #99f6e4;
+    box-shadow: 0 14px 28px rgba(124, 58, 237, .12);
+    border-color: #e9d5ff;
 }
 .rpt-app.is-po-costing .poc-inbox-tile.is-sent:hover {
     border-color: #93c5fd;
@@ -17542,7 +17545,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing .poc-inbox-tile-accent {
     width: 6px;
     flex-shrink: 0;
-    background: linear-gradient(180deg, #0f766e, #06b6d4);
+    background: linear-gradient(180deg, #7c3aed, #a78bfa);
 }
 .rpt-app.is-po-costing .poc-inbox-tile.is-sent .poc-inbox-tile-accent {
     background: linear-gradient(180deg, #2563eb, #6366f1);
@@ -17578,7 +17581,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     place-items: center;
     color: #fff;
     flex-shrink: 0;
-    background: linear-gradient(145deg, #0f766e, #14b8a6);
+    background: linear-gradient(145deg, #7c3aed, #a78bfa);
 }
 .rpt-app.is-po-costing .poc-inbox-tile.is-sent .poc-inbox-tile-ico {
     background: linear-gradient(145deg, #2563eb, #6366f1);
@@ -17625,7 +17628,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-inbox-btn .material-icons-round { font-size: 16px; }
 .rpt-app.is-po-costing .poc-inbox-btn.is-view {
-    background: linear-gradient(135deg, #0f766e, #0d9488);
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
     color: #fff;
 }
 .rpt-app.is-po-costing .poc-inbox-tile.is-sent .poc-inbox-btn.is-view {
@@ -17659,8 +17662,8 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     border: 1px solid #eef2f7;
 }
 .rpt-app.is-po-costing .poc-inbox-chip.is-remarks {
-    background: linear-gradient(135deg, #f0fdfa, #f8fafc);
-    border-color: #ccfbf1;
+    background: linear-gradient(135deg, #faf5ff, #f8fafc);
+    border-color: #ede9fe;
 }
 .rpt-app.is-po-costing .poc-inbox-tile.is-sent .poc-inbox-chip.is-remarks {
     background: linear-gradient(135deg, #eff6ff, #f8fafc);
@@ -17690,7 +17693,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     letter-spacing: .02em;
 }
 .rpt-app.is-po-costing .poc-hist-badge.is-pass,
-.rpt-app.is-po-costing .poc-hist-badge.is-received { background: #ccfbf1; color: #0f766e; }
+.rpt-app.is-po-costing .poc-hist-badge.is-received { background: #ede9fe; color: #7c3aed; }
 .rpt-app.is-po-costing .poc-hist-badge.is-esign,
 .rpt-app.is-po-costing .poc-hist-badge.is-sent { background: #dbeafe; color: #1d4ed8; }
 .rpt-app.is-po-costing .poc-hist-badge.is-fail { background: #fee2e2; color: #b91c1c; }
@@ -17871,7 +17874,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     font-size: 15px;
     font-weight: 800;
     cursor: pointer;
-    box-shadow: 0 10px 22px rgba(15, 118, 110, .22);
+    box-shadow: 0 10px 22px rgba(124, 58, 237, .22);
     transition: background .15s ease, transform .15s ease;
     position: relative;
     z-index: 1;
@@ -17892,8 +17895,8 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing .poc-submit.is-related,
 a.rpt-app.is-po-costing .poc-submit.is-related {
     text-decoration: none;
-    background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
-    box-shadow: 0 10px 22px rgba(15, 118, 110, .18);
+    background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+    box-shadow: 0 10px 22px rgba(124, 58, 237, .18);
 }
 .rpt-app.is-po-costing a.poc-submit.is-related {
     display: inline-flex;
@@ -17911,12 +17914,12 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     font-weight: 800;
     text-decoration: none;
     box-sizing: border-box;
-    background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+    background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
     box-shadow: 0 10px 22px rgba(13, 148, 136, .22);
     transition: background .15s ease, transform .15s ease;
 }
 .rpt-app.is-po-costing a.poc-submit.is-related:hover {
-    background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+    background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
     transform: translateY(-1px);
     color: #fff;
 }
@@ -18009,7 +18012,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     flex-shrink: 0;
 }
 .rpt-app.is-po-costing .poc-nav-card.is-esign .poc-nav-card-icon {
-    background: #ecfdf5;
+    background: #f3e8ff;
     color: #047857;
 }
 .rpt-app.is-po-costing .poc-nav-card > div { min-width: 0; }
@@ -18045,16 +18048,16 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
 
 /* PO Validation History — report-table UI + full viewport */
 .rpt-app.is-po-validation-history {
-    --rpt: #0f766e;
-    --rpt-soft: #ecfdf5;
-    --pvh: #0f766e;
+    --rpt: #7c3aed;
+    --rpt-soft: #f3e8ff;
+    --pvh: #7c3aed;
     min-height: 100vh;
     height: 100vh;
     max-height: 100vh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    background: #f4f7f6;
+    background: #f3e8fb;
 }
 .rpt-app.is-po-validation-history > .hub-footer {
     margin-top: 0;
@@ -18162,8 +18165,8 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     min-width: 1080px;
 }
 .rpt-app.is-po-validation-history .pvh-table thead tr.rpt-header-row th {
-    background: #ecfdf5;
-    color: #0f766e;
+    background: #f3e8ff;
+    color: #7c3aed;
 }
 .rpt-app.is-po-validation-history .pvh-table thead tr.rpt-filter-row.is-hidden {
     display: none;
@@ -18195,7 +18198,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
 .rpt-app.is-po-validation-history .pvh-po-link {
     border: 0;
     background: transparent;
-    color: #0f766e;
+    color: #7c3aed;
     font-weight: 800;
     font-size: 13px;
     cursor: pointer;
@@ -18205,7 +18208,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     text-underline-offset: 3px;
 }
 .rpt-app.is-po-validation-history .pvh-po-link:hover {
-    color: #115e59;
+    color: #5b21b6;
 }
 .rpt-app.is-po-validation-history .pvh-status {
     font-size: 11px;
@@ -18243,7 +18246,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     flex-shrink: 0;
 }
 .rpt-app.is-po-validation-history .pvh-user.is-assigned .pvh-avatar {
-    background: linear-gradient(135deg, #0f766e, #14b8a6);
+    background: linear-gradient(135deg, #7c3aed, #a78bfa);
 }
 .rpt-app.is-po-validation-history .pvh-user.is-created .pvh-avatar {
     background: linear-gradient(135deg, #f59e0b, #f97316);
@@ -18267,7 +18270,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     display: block;
     font-size: 12px;
     font-weight: 650;
-    color: #0f766e;
+    color: #7c3aed;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -18294,8 +18297,8 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
 .rpt-app.is-po-validation-history .pvh-pager-info {
     font-size: 13px;
     font-weight: 700;
-    color: #0f766e;
-    background: #ecfdf5;
+    color: #7c3aed;
+    background: #f3e8ff;
     border: 1px solid #a7f3d0;
     border-radius: 999px;
     padding: 6px 12px;
@@ -18384,12 +18387,12 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
 
 /* Past PO Log — header filters + table */
 .rpt-app.is-po-pass-log {
-    --rpt: #0f766e;
-    --rpt-soft: #ecfdf5;
+    --rpt: #7c3aed;
+    --rpt-soft: #f3e8ff;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    background: #f4f7f6;
+    background: #f3e8fb;
 }
 .rpt-app.is-po-pass-log.is-po-esign-log {
     height: 100vh;
@@ -18443,8 +18446,8 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     min-width: 1100px;
 }
 .rpt-app.is-po-esign-log .ppl-esign-table thead tr.rpt-header-row th {
-    background: #ecfdf5;
-    color: #0f766e;
+    background: #f3e8ff;
+    color: #7c3aed;
 }
 .rpt-app.is-po-esign-log .ppl-esign-table thead tr.rpt-filter-row.is-hidden {
     display: none;
@@ -18464,7 +18467,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
 .rpt-app.is-po-esign-log .ppl-po-link {
     border: 0;
     background: transparent;
-    color: #0f766e;
+    color: #7c3aed;
     font-weight: 800;
     font-size: 13px;
     cursor: pointer;
@@ -18474,7 +18477,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     text-underline-offset: 3px;
 }
 .rpt-app.is-po-esign-log .ppl-po-link:hover {
-    color: #115e59;
+    color: #5b21b6;
 }
 .rpt-app.is-po-esign-log .ppl-esign-table td {
     border-bottom: 1px solid #e8eee9;
@@ -18498,8 +18501,8 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
 .rpt-app.is-po-esign-log .pvh-pager-info {
     font-size: 13px;
     font-weight: 700;
-    color: #0f766e;
-    background: #ecfdf5;
+    color: #7c3aed;
+    background: #f3e8ff;
     border: 1px solid #a7f3d0;
     border-radius: 999px;
     padding: 6px 12px;
@@ -19561,7 +19564,7 @@ body.pcw-esign-open { overflow: hidden; }
     word-break: break-word;
 }
 .pcw-esign-sap-msg.is-ok {
-    background: #ecfdf5;
+    background: #f3e8ff;
     border: 1px solid #6ee7b7;
     color: #047857;
 }
@@ -19590,7 +19593,7 @@ body.pcw-esign-open { overflow: hidden; }
     gap: 4px;
     padding: 10px 12px;
     border-radius: 12px;
-    background: #ecfdf5;
+    background: #f3e8ff;
     border: 1px solid #a7f3d0;
 }
 .pcw-esign-signed-meta[hidden] {
@@ -19610,7 +19613,7 @@ body.pcw-esign-open { overflow: hidden; }
 .pcw-esign-signed-time {
     font-size: 12px;
     font-weight: 700;
-    color: #0f766e;
+    color: #7c3aed;
     letter-spacing: .01em;
 }
 .pcw-esign-preview {
@@ -19863,7 +19866,7 @@ body:has(.rpt-app.is-po-costing) {
     max-height: 100%;
     display: flex;
     flex-direction: column;
-    background: #f1f5f9;
+    background: #f3e8fb;
     overflow: hidden;
 }
 
@@ -19944,9 +19947,9 @@ body:has(.rpt-app.is-po-costing) {
 }
 
 .rpt-app.is-po-costing .poc-top-tab[data-poc-panel="received"].is-active {
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+    background: linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%);
     color: #ffffff;
-    box-shadow: 0 4px 14px rgba(15, 118, 110, 0.35);
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
 }
 .rpt-app.is-po-costing .poc-top-tab[data-poc-panel="received"].is-active .material-icons-round {
     color: #ffffff;
@@ -19982,13 +19985,13 @@ body:has(.rpt-app.is-po-costing) {
     transition: all 0.2s ease;
 }
 .rpt-app.is-po-costing .poc-tab-badge.is-recv {
-    background: #ccfbf1;
-    color: #0f766e;
-    border: 1px solid #99f6e4;
+    background: #ede9fe;
+    color: #7c3aed;
+    border: 1px solid #e9d5ff;
 }
 .rpt-app.is-po-costing .poc-top-tab[data-poc-panel="received"].is-active .poc-tab-badge.is-recv {
     background: #ffffff;
-    color: #0f766e;
+    color: #7c3aed;
     border-color: #ffffff;
 }
 .rpt-app.is-po-costing .poc-tab-badge.is-sent {
@@ -20100,7 +20103,7 @@ body:has(.rpt-app.is-po-costing) {
 
 /* Header Gradient Variations */
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-panel-bar {
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #14b8a6 100%);
+    background: linear-gradient(135deg, #7c3aed 0%, #8b5cf6 55%, #a78bfa 100%);
     color: #ffffff;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-sent .poc-panel-bar {
@@ -20141,7 +20144,7 @@ body:has(.rpt-app.is-po-costing) {
     text-transform: uppercase;
     margin: 0 0 3px;
 }
-.rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-intro-kicker { color: #ccfbf1; }
+.rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-intro-kicker { color: #ede9fe; }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-sent .poc-intro-kicker { color: #dbeafe; }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-approved .poc-intro-kicker { color: #dcfce7; }
 
@@ -20176,7 +20179,7 @@ body:has(.rpt-app.is-po-costing) {
     background: #ffffff;
     box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.45), 0 4px 12px rgba(0, 0, 0, 0.12);
 }
-.rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-aside-search .material-icons-round { color: #0d9488; }
+.rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-aside-search .material-icons-round { color: #8b5cf6; }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-sent .poc-aside-search .material-icons-round { color: #2563eb; }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-approved .poc-aside-search .material-icons-round { color: #16a34a; }
 
@@ -20204,7 +20207,7 @@ body:has(.rpt-app.is-po-costing) {
     white-space: nowrap;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
-.rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-aside-count { color: #0f766e; }
+.rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-aside-count { color: #7c3aed; }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-sent .poc-aside-count { color: #1d4ed8; }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-approved .poc-aside-count { color: #15803d; }
 
@@ -20262,9 +20265,9 @@ body:has(.rpt-app.is-po-costing) {
     white-space: nowrap;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-mailbox-table thead th {
-    background: #f0fdfa;
-    color: #0f766e;
-    border-bottom: 2px solid #99f6e4;
+    background: #faf5ff;
+    color: #7c3aed;
+    border-bottom: 2px solid #e9d5ff;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-sent .poc-mailbox-table thead th {
     background: #eff6ff;
@@ -20300,7 +20303,7 @@ body:has(.rpt-app.is-po-costing) {
     background: #f8fafc;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-receive .poc-mailbox-row:hover td {
-    background: #f0fdfa;
+    background: #faf5ff;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .is-theme-sent .poc-mailbox-row:hover td {
     background: #eff6ff;
@@ -20321,8 +20324,8 @@ body:has(.rpt-app.is-po-costing) {
     font-weight: 800;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-sno-chip.is-recv {
-    background: #ccfbf1;
-    color: #0f766e;
+    background: #ede9fe;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-sno-chip.is-sent {
     background: #dbeafe;
@@ -20349,8 +20352,8 @@ body:has(.rpt-app.is-po-costing) {
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-po-pill.is-recv {
-    border-color: #99f6e4;
-    color: #0f766e;
+    border-color: #e9d5ff;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-po-pill.is-sent {
     border-color: #bfdbfe;
@@ -20381,8 +20384,8 @@ body:has(.rpt-app.is-po-costing) {
     flex-shrink: 0;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-user-avatar.is-recv {
-    background: #ccfbf1;
-    color: #0f766e;
+    background: #ede9fe;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-user-avatar.is-sent {
     background: #dbeafe;
@@ -20436,9 +20439,9 @@ body:has(.rpt-app.is-po-costing) {
     white-space: nowrap;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-hist-badge.is-received {
-    background: #ccfbf1;
-    color: #0f766e;
-    border: 1px solid #99f6e4;
+    background: #ede9fe;
+    color: #7c3aed;
+    border: 1px solid #e9d5ff;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-hist-badge.is-sent {
     background: #dbeafe;
@@ -20529,8 +20532,8 @@ body:has(.rpt-app.is-po-costing) {
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-empty-ico.is-recv {
-    background: #ccfbf1;
-    color: #0f766e;
+    background: #ede9fe;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .poc-body.is-full-width .poc-empty-ico.is-sent {
     background: #dbeafe;
@@ -20678,8 +20681,8 @@ body:has(.rpt-app.is-po-costing) {
     border-radius: 12px;
     display: grid;
     place-items: center;
-    background: #ccfbf1;
-    color: #0f766e;
+    background: #ede9fe;
+    color: #7c3aed;
     font-size: 22px;
     flex-shrink: 0;
 }
@@ -20689,7 +20692,7 @@ body:has(.rpt-app.is-po-costing) {
     font-weight: 800;
     letter-spacing: .06em;
     text-transform: uppercase;
-    color: #0f766e;
+    color: #7c3aed;
 }
 .pcw-workflow-head h3 {
     margin: 2px 0 4px;
@@ -20769,13 +20772,13 @@ body:has(.rpt-app.is-po-costing) {
     border-radius: 9px;
     display: grid;
     place-items: center;
-    background: #f0fdfa;
-    color: #0f766e;
+    background: #faf5ff;
+    color: #7c3aed;
     font-size: 18px;
     flex-shrink: 0;
 }
 .pcw-workflow-card[data-role="approver"] .pcw-workflow-card-head > .material-icons-round {
-    background: #ecfdf5;
+    background: #f3e8ff;
     color: #15803d;
 }
 .pcw-workflow-card-head strong {
@@ -20800,8 +20803,8 @@ body:has(.rpt-app.is-po-costing) {
     background: #f8faf9;
 }
 .pcw-workflow-search:focus-within {
-    border-color: #0f766e;
-    box-shadow: 0 0 0 3px rgba(15, 118, 110, .12);
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 3px rgba(124, 58, 237, .12);
     background: #fff;
 }
 .pcw-workflow-search .material-icons-round { font-size: 18px; color: #94a3b8; }
@@ -20843,7 +20846,7 @@ body:has(.rpt-app.is-po-costing) {
     font: inherit;
     font-size: 12.5px;
 }
-.pcw-workflow-suggest button:hover { background: #f0fdfa; }
+.pcw-workflow-suggest button:hover { background: #faf5ff; }
 .pcw-workflow-suggest button strong { color: #0f172a; }
 .pcw-workflow-suggest button span { color: #64748b; font-size: 11px; }
 .pcw-workflow-chips {
@@ -20859,8 +20862,8 @@ body:has(.rpt-app.is-po-costing) {
     gap: 4px;
     padding: 4px 8px;
     border-radius: 999px;
-    background: #ecfdf5;
-    color: #0f766e;
+    background: #f3e8ff;
+    color: #7c3aed;
     font-size: 12px;
     font-weight: 700;
     border: 1px solid #a7f3d0;
@@ -20967,7 +20970,7 @@ body:has(.rpt-app.is-po-costing) {
     margin: 0;
     font-size: 12.5px;
     font-weight: 700;
-    color: #0f766e;
+    color: #7c3aed;
 }
 .pcw-workflow-msg.is-err { color: #b91c1c; }
 .pcw-workflow-msg[hidden] { display: none !important; }
@@ -20987,8 +20990,8 @@ body:has(.rpt-app.is-po-costing) {
     display: none;
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(15, 118, 110, .25);
-    border-top-color: #0f766e;
+    border: 2px solid rgba(124, 58, 237, .25);
+    border-top-color: #7c3aed;
     border-radius: 50%;
     animation: pcw-sent-spin .7s linear infinite;
 }
@@ -21053,7 +21056,7 @@ body:has(.rpt-app.is-po-costing) {
     background: #fff;
 }
 .rpt-app.is-po-costing .poc-flow-po-field .poc-control .material-icons-round {
-    color: #0f766e;
+    color: #7c3aed;
     font-size: 20px;
 }
 .rpt-app.is-po-costing .poc-flow-po-field .poc-control input {
@@ -21119,9 +21122,9 @@ body:has(.rpt-app.is-po-costing) {
     gap: 6px;
     height: 38px;
     padding: 0 12px;
-    border: 1px solid #0f766e;
+    border: 1px solid #7c3aed;
     border-radius: 10px;
-    background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+    background: linear-gradient(135deg, #8b5cf6 0%, #059669 100%);
     color: #fff;
     font: inherit;
     font-size: 13px;
@@ -21172,7 +21175,7 @@ body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-valuation-header-filters .rpt-field .material-icons-round {
     font-size: 18px;
-    color: #0f766e;
+    color: #7c3aed;
 }
 .rpt-app.is-po-costing .poc-valuation-header-filters .rpt-field input,
 .rpt-app.is-po-costing .poc-valuation-header-filters .rpt-field select {
@@ -21215,7 +21218,7 @@ body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-search-launch-ico {
     font-size: 36px;
-    color: #0f766e;
+    color: #7c3aed;
     margin-bottom: 8px;
 }
 .rpt-app.is-po-costing .poc-search-launch-card h2 {
@@ -21247,9 +21250,9 @@ body:has(.rpt-app.is-po-costing) {
     gap: 6px;
     height: 38px;
     padding: 0 14px;
-    border: 1px solid #0f766e;
+    border: 1px solid #7c3aed;
     border-radius: 10px;
-    background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+    background: linear-gradient(135deg, #8b5cf6 0%, #059669 100%);
     color: #fff;
     font: inherit;
     font-size: 13px;
@@ -21313,7 +21316,7 @@ body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-search-metric.is-pending .poc-search-metric-ico { background: #eff6ff; color: #2563eb; }
 .rpt-app.is-po-costing .poc-search-metric.is-created .poc-search-metric-ico { background: #fffbeb; color: #d97706; }
-.rpt-app.is-po-costing .poc-search-metric.is-signed .poc-search-metric-ico { background: #ecfdf5; color: #059669; }
+.rpt-app.is-po-costing .poc-search-metric.is-signed .poc-search-metric-ico { background: #f3e8ff; color: #059669; }
 .rpt-app.is-po-costing .poc-search-metric-label {
     font-size: 13px;
     color: #64748b;
@@ -21351,7 +21354,7 @@ body:has(.rpt-app.is-po-costing) {
     gap: 4px;
     font-size: 12px;
     font-weight: 700;
-    color: #0f766e;
+    color: #7c3aed;
     text-decoration: none;
 }
 .rpt-app.is-po-costing .poc-search-filters {
@@ -21404,8 +21407,8 @@ body:has(.rpt-app.is-po-costing) {
     cursor: pointer;
 }
 .rpt-app.is-po-costing .poc-search-btn.is-primary {
-    border-color: #0f766e;
-    background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+    border-color: #7c3aed;
+    background: linear-gradient(135deg, #8b5cf6 0%, #059669 100%);
     color: #fff;
 }
 .rpt-app.is-po-costing .poc-search-btn .material-icons-round { font-size: 16px; }
@@ -21483,19 +21486,19 @@ body:has(.rpt-app.is-po-costing) {
     width: 28px;
     height: 28px;
     border-radius: 8px;
-    color: #0f766e;
+    color: #7c3aed;
     text-decoration: none;
     border: 0;
     background: transparent;
     cursor: pointer;
 }
-.rpt-app.is-po-costing .poc-search-action:hover { background: #f0fdfa; }
+.rpt-app.is-po-costing .poc-search-action:hover { background: #faf5ff; }
 .rpt-app.is-po-costing .poc-search-action .material-icons-round { font-size: 18px; }
 .rpt-app.is-po-costing .poc-search-targeted {
     background: #fff1f2;
     font-weight: 700;
 }
-.rpt-app.is-po-costing .poc-search-targeted.po-sla-green { background: #ecfdf5; color: #047857; }
+.rpt-app.is-po-costing .poc-search-targeted.po-sla-green { background: #f3e8ff; color: #047857; }
 .rpt-app.is-po-costing .poc-search-targeted.po-sla-orange { background: #fffbeb; color: #b45309; }
 .rpt-app.is-po-costing .poc-search-targeted.po-sla-red { background: #fff1f2; color: #be123c; }
 .rpt-app.is-po-costing .poc-search-status {
@@ -21781,7 +21784,7 @@ body:has(.rpt-app.is-po-costing) {
     font-weight: 800;
 }
 .rpt-app.is-po-costing .poc-related-status-pill.is-released {
-    background: #ecfdf5;
+    background: #f3e8ff;
     border-color: #a7f3d0;
     color: #047857;
 }
@@ -21917,7 +21920,7 @@ body:has(.rpt-app.is-po-costing) {
     background: #6366f1;
     animation: pocRelatedDotPulse 0.9s ease-in-out infinite;
 }
-.rpt-app.is-po-costing .poc-related-mini-loader i:nth-child(1) { background: #06b6d4; animation-delay: 0s; }
+.rpt-app.is-po-costing .poc-related-mini-loader i:nth-child(1) { background: #a78bfa; animation-delay: 0s; }
 .rpt-app.is-po-costing .poc-related-mini-loader i:nth-child(2) { background: #6366f1; animation-delay: .15s; }
 .rpt-app.is-po-costing .poc-related-mini-loader i:nth-child(3) { background: #f43f5e; animation-delay: .3s; }
 @keyframes pocRelatedDotPulse {
@@ -22035,7 +22038,7 @@ body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-related-status-badge.is-released {
     border-color: #86efac;
-    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    background: linear-gradient(135deg, #f3e8ff 0%, #d1fae5 100%);
     color: #047857;
 }
 .rpt-app.is-po-costing .poc-related-status-cell:hover .poc-related-status-badge,
@@ -22285,7 +22288,7 @@ body:has(.rpt-app.is-po-costing) {
     color: #096dd9;
 }
 .rpt-app.is-po-costing .pvr-status-pill.is-approved {
-    background: #ecfdf5;
+    background: #f3e8ff;
     border-color: #a7f3d0;
     color: #047857;
 }
@@ -22389,7 +22392,7 @@ body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing .pvr-trail-dot.is-blue { border-color: #93c5fd; color: #2563eb; background: #eff6ff; }
 .rpt-app.is-po-costing .pvr-trail-dot.is-orange { border-color: #fdba74; color: #ea580c; background: #fff7ed; }
 .rpt-app.is-po-costing .pvr-trail-dot.is-green { border-color: #86efac; color: #16a34a; background: #f0fdf4; }
-.rpt-app.is-po-costing .pvr-trail-dot.is-teal { border-color: #5eead4; color: #0f766e; background: #f0fdfa; }
+.rpt-app.is-po-costing .pvr-trail-dot.is-teal { border-color: #c4b5fd; color: #7c3aed; background: #faf5ff; }
 .rpt-app.is-po-costing .pvr-trail-dot.is-sky { border-color: #7dd3fc; color: #0284c7; background: #f0f9ff; }
 .rpt-app.is-po-costing .pvr-trail-dot.is-slate { border-color: #cbd5e1; color: #64748b; background: #f8fafc; }
 .rpt-app.is-po-costing .pvr-trail-dot.is-waiting {
@@ -22464,7 +22467,7 @@ body:has(.rpt-app.is-po-costing) {
     color: #c2410c;
 }
 .rpt-app.is-po-costing .pvr-stage-chip.is-teal {
-    background: #ecfdf5;
+    background: #f3e8ff;
     border-color: #a7f3d0;
     color: #047857;
 }
@@ -22500,8 +22503,8 @@ body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .pvr-card:hover,
 .rpt-app.is-po-costing .pvr-card:focus-visible {
-    border-color: #99f6e4;
-    box-shadow: 0 6px 18px rgba(15, 118, 110, 0.08);
+    border-color: #e9d5ff;
+    box-shadow: 0 6px 18px rgba(124, 58, 237, 0.08);
     outline: none;
 }
 .rpt-app.is-po-costing .pvr-card-top {
@@ -22519,7 +22522,7 @@ body:has(.rpt-app.is-po-costing) {
     letter-spacing: 0.01em;
 }
 .rpt-app.is-po-costing .pvr-po-link:hover {
-    color: #0f766e;
+    color: #7c3aed;
     text-decoration: underline;
 }
 .rpt-app.is-po-costing .pvr-badge {
@@ -22535,7 +22538,7 @@ body:has(.rpt-app.is-po-costing) {
     color: #334155;
 }
 .rpt-app.is-po-costing .pvr-badge.is-amber { background: #ffedd5; color: #c2410c; }
-.rpt-app.is-po-costing .pvr-badge.is-teal { background: #ccfbf1; color: #0f766e; }
+.rpt-app.is-po-costing .pvr-badge.is-teal { background: #ede9fe; color: #7c3aed; }
 .rpt-app.is-po-costing .pvr-badge.is-slate { background: #e6f7ff; color: #096dd9; }
 .rpt-app.is-po-costing .pvr-steps {
     display: flex;
@@ -22575,7 +22578,7 @@ body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing .pvr-step.is-blue .pvr-step-ico { border-color: #93c5fd; color: #2563eb; }
 .rpt-app.is-po-costing .pvr-step.is-orange .pvr-step-ico { border-color: #fdba74; color: #ea580c; }
 .rpt-app.is-po-costing .pvr-step.is-green .pvr-step-ico { border-color: #86efac; color: #16a34a; }
-.rpt-app.is-po-costing .pvr-step.is-teal .pvr-step-ico { border-color: #5eead4; color: #0f766e; }
+.rpt-app.is-po-costing .pvr-step.is-teal .pvr-step-ico { border-color: #c4b5fd; color: #7c3aed; }
 .rpt-app.is-po-costing .pvr-step.is-sky .pvr-step-ico { border-color: #7dd3fc; color: #0284c7; }
 .rpt-app.is-po-costing .pvr-step.is-slate .pvr-step-ico { border-color: #cbd5e1; color: #64748b; }
 .rpt-app.is-po-costing .pvr-step.is-waiting .pvr-step-ico { border-color: #fdba74; color: #c2410c; background: #fff7ed; }
