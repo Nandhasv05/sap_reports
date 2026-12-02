@@ -13,8 +13,7 @@ class PoSaleCostingController extends ReportsController
     public function page(): void
     {
         if (function_exists('sap_reports_user_can_access')
-            && !sap_reports_user_can_access('posalecosting')
-            && !sap_reports_user_can_access('po-costing')) {
+            && !sap_reports_user_can_access('posalecosting')) {
             $_SESSION['flash_error'] = 'Access restricted: You do not have permission to view PO Sale Costing.';
             $this->redirect(url('/'));
             return;
@@ -70,8 +69,7 @@ class PoSaleCostingController extends ReportsController
     public function reportData(): void
     {
         if (function_exists('sap_reports_user_can_access')
-            && !sap_reports_user_can_access('posalecosting')
-            && !sap_reports_user_can_access('po-costing')) {
+            && !sap_reports_user_can_access('posalecosting')) {
             $this->jsonResponse([
                 'success' => false,
                 'message' => 'Access restricted.',

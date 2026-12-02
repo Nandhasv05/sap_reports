@@ -174,6 +174,7 @@
                     || (action === 'esign' && (!!Number(row.esign) || !!Number(row.copy)))
                     || (action === 'workbench' && (!!Number(row.workbench) || !!Number(row.add)))
                     || (action === 'find_po' && (!!Number(row.find_po) || !!Number(row.can_find_po)))
+                    || (action === 'po_sale_costing' && (!!Number(row.po_sale_costing) || !!Number(row.can_po_sale_costing)))
                     || (action === 'search_po' && (!!Number(row.search_po) || !!Number(row.can_search_po)))
                     || (action === 'valuation_report' && (!!Number(row.valuation_report) || !!Number(row.can_valuation_report)))
                     || (action === 'sap_revert' && (!!Number(row.sap_revert) || !!Number(row.can_sap_revert)))
@@ -295,6 +296,7 @@
                 can_approved: 0,
                 can_related: 0,
                 can_find_po: 0,
+                can_po_sale_costing: 0,
                 can_search_po: 0,
                 can_valuation_report: 0,
                 can_sap_revert: 0,

@@ -68,27 +68,45 @@
 
         <div class="pcb-table-wrap is-scroll-body" id="pscListTableWrap">
             <div class="pcb-table-scrollx">
-                <table class="pcb-table" id="pscListTable">
+                <table class="pcb-table psc-list-table" id="pscListTable">
                     <thead>
                         <tr class="pcb-header-row">
                             <th class="num is-sortable" data-sort="sno">S.No<span class="pcb-sort-ico" aria-hidden="true"></span></th>
-                            <th class="is-sortable" data-sort="status">System Validation<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="status">Status<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="is-sortable" data-sort="po">PO Number<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="is-sortable" data-sort="date">PO Date<span class="pcb-sort-ico" aria-hidden="true"></span></th>
-                            <th class="is-sortable" data-sort="material">Material Type<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="is-sortable" data-sort="material">Material<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="is-sortable" data-sort="brand_name">Brand Name<span class="pcb-sort-ico" aria-hidden="true"></span></th>
-                            <th class="num is-sortable" data-sort="items">No. of Items<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th class="num is-sortable" data-sort="items">Items<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="is-sortable" data-sort="vendor_name">Vendor Name<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="is-sortable" data-sort="vendor_code">Vendor Code<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="num is-sortable" data-sort="passed">Passed<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="num is-sortable" data-sort="exceptions">Unmatched<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="num is-sortable" data-sort="pending">Pending<span class="pcb-sort-ico" aria-hidden="true"></span></th>
                             <th class="num is-sortable" data-sort="totvalue">Total PO INR Value<span class="pcb-sort-ico" aria-hidden="true"></span></th>
+                            <th>Remarks</th>
+                            <th>Sent</th>
+                            <th>Sent / Receive Log</th>
+                            <th>E-Sign</th>
+                            <th>Portal Revert</th>
+                            <th>View PDF</th>
                         </tr>
                     </thead>
                     <tbody id="pscListBody">
-                        <tr class="pcb-empty"><td colspan="13">Loading purchase orders…</td></tr>
+                        <tr class="pcb-empty"><td colspan="19">Loading purchase orders…</td></tr>
                     </tbody>
+                    <tfoot id="pscListFoot" hidden>
+                        <tr>
+                            <th colspan="6" scope="row">Total</th>
+                            <th class="num" id="pscFootItems">—</th>
+                            <th colspan="2"></th>
+                            <th class="num" id="pscFootPassed">—</th>
+                            <th class="num" id="pscFootUnmatched">—</th>
+                            <th class="num" id="pscFootPending">—</th>
+                            <th class="num" id="pscFootValue">—</th>
+                            <th colspan="6"></th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>

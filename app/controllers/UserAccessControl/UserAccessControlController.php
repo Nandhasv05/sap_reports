@@ -81,7 +81,7 @@ class UserAccessControlController extends Controller
                 'icon'        => 'fa-file-invoice-dollar',
                 'icon_color'  => '#10b981',
                 'icon_bg'     => '#ecfdf5',
-                'description' => 'Released PO + Workbench actions (Pass / SAP Revert / Portal Revert) + aside pages (Receive / Sent / Workflow / Approved / Draft PO / Search PO / poValaition Report)',
+                'description' => 'Released PO + PO Wise Costing + Workbench actions (Pass / SAP Revert / Portal Revert) + aside pages (Receive / Sent / Workflow / Approved / Draft PO / Search PO / poValaition Report)',
                 'actions'     => [
                     [
                         'key' => 'view',
@@ -94,6 +94,12 @@ class UserAccessControlController extends Controller
                         'label' => 'Released PO',
                         'column' => 'can_find_po',
                         'tooltip' => 'Released PO — why shown: shows the Released Po sidenav and bulk purchase-order list.',
+                    ],
+                    [
+                        'key' => 'po_sale_costing',
+                        'label' => 'PO Wise Costing',
+                        'column' => 'can_po_sale_costing',
+                        'tooltip' => 'PO Wise Costing — why shown: shows the PO Wise Costing Validation sidenav and lets the user open /posalecosting (find PO + validate item-wise costing).',
                     ],
                     [
                         'key' => 'workbench',
@@ -392,6 +398,7 @@ class UserAccessControlController extends Controller
                        {$bitSelect('can_approved')},
                        {$bitSelect('can_related')},
                        {$bitSelect('can_find_po')},
+                       {$bitSelect('can_po_sale_costing')},
                        {$bitSelect('can_search_po')},
                        {$bitSelect('can_valuation_report')},
                        {$bitSelect('can_sap_revert')},
@@ -425,7 +432,7 @@ class UserAccessControlController extends Controller
                         'copy' => 0, 'pass_po' => 0, 'update' => 0,
                         'assign' => 0, 'validate' => 0, 'esign' => 0, 'workbench' => 0,
                         'receive' => 0, 'sent' => 0, 'workflow' => 0, 'approved' => 0, 'related' => 0,
-                        'find_po' => 0, 'search_po' => 0, 'valuation_report' => 0,
+                        'find_po' => 0, 'po_sale_costing' => 0, 'search_po' => 0, 'valuation_report' => 0,
                         'sap_revert' => 0, 'portal_revert' => 0,
                     ];
                 }
@@ -446,6 +453,7 @@ class UserAccessControlController extends Controller
                 $permissions[$pNo]['approved'] = max($permissions[$pNo]['approved'], (int) ($row['can_approved'] ?? 0));
                 $permissions[$pNo]['related'] = max($permissions[$pNo]['related'], (int) ($row['can_related'] ?? 0));
                 $permissions[$pNo]['find_po'] = max($permissions[$pNo]['find_po'], (int) ($row['can_find_po'] ?? 0));
+                $permissions[$pNo]['po_sale_costing'] = max($permissions[$pNo]['po_sale_costing'], (int) ($row['can_po_sale_costing'] ?? 0));
                 $permissions[$pNo]['search_po'] = max($permissions[$pNo]['search_po'], (int) ($row['can_search_po'] ?? 0));
                 $permissions[$pNo]['valuation_report'] = max($permissions[$pNo]['valuation_report'], (int) ($row['can_valuation_report'] ?? 0));
                 $permissions[$pNo]['sap_revert'] = max($permissions[$pNo]['sap_revert'], (int) ($row['can_sap_revert'] ?? 0));
@@ -598,7 +606,8 @@ class UserAccessControlController extends Controller
         $colMap = $this->accessTableColumnMap($pdo);
         $optionalBits = [
             'can_copy', 'can_assign', 'can_validate',
-            'can_receive', 'can_sent', 'can_workflow', 'can_approved', 'can_related', 'can_find_po', 'can_search_po',
+            'can_receive', 'can_sent', 'can_workflow', 'can_approved', 'can_related', 'can_find_po',
+            'can_po_sale_costing', 'can_search_po',
             'can_valuation_report', 'can_sap_revert', 'can_portal_revert',
         ];
         $bitCols = [];
@@ -636,7 +645,7 @@ class UserAccessControlController extends Controller
                         'can_add' => 0, 'can_view' => 0, 'can_edit' => 0, 'can_approve' => 0,
                         'can_copy' => 0, 'can_assign' => 0, 'can_validate' => 0,
                         'can_receive' => 0, 'can_sent' => 0, 'can_workflow' => 0, 'can_approved' => 0,
-                        'can_related' => 0, 'can_find_po' => 0, 'can_search_po' => 0,
+                        'can_related' => 0, 'can_find_po' => 0, 'can_po_sale_costing' => 0, 'can_search_po' => 0,
                         'can_valuation_report' => 0, 'can_sap_revert' => 0, 'can_portal_revert' => 0,
                     ];
                 }
@@ -769,7 +778,7 @@ class UserAccessControlController extends Controller
     /**
      * @param array<string, mixed> $p
      * @param array<string, mixed> $meta
-     * @return array{can_add:int,can_view:int,can_edit:int,can_approve:int,can_copy:int,can_assign:int,can_validate:int,can_receive:int,can_sent:int,can_workflow:int,can_approved:int,can_related:int,can_find_po:int,can_search_po:int,can_valuation_report:int,can_sap_revert:int,can_portal_revert:int}
+     * @return array{can_add:int,can_view:int,can_edit:int,can_approve:int,can_copy:int,can_assign:int,can_validate:int,can_receive:int,can_sent:int,can_workflow:int,can_approved:int,can_related:int,can_find_po:int,can_po_sale_costing:int,can_search_po:int,can_valuation_report:int,can_sap_revert:int,can_portal_revert:int}
      */
     private function normalizePagePermissions(array $p, array $meta): array
     {
@@ -788,6 +797,7 @@ class UserAccessControlController extends Controller
             'can_approved' => 0,
             'can_related' => 0,
             'can_find_po' => 0,
+            'can_po_sale_costing' => 0,
             'can_search_po' => 0,
             'can_valuation_report' => 0,
             'can_sap_revert' => 0,
@@ -825,6 +835,7 @@ class UserAccessControlController extends Controller
             $flags['can_approved'] = 0;
             $flags['can_related'] = 0;
             $flags['can_find_po'] = 0;
+            $flags['can_po_sale_costing'] = 0;
             $flags['can_search_po'] = 0;
             $flags['can_valuation_report'] = 0;
             $flags['can_sap_revert'] = 0;
@@ -844,6 +855,7 @@ class UserAccessControlController extends Controller
                 || $flags['can_approved'] === 1
                 || $flags['can_related'] === 1
                 || $flags['can_find_po'] === 1
+                || $flags['can_po_sale_costing'] === 1
                 || $flags['can_search_po'] === 1
                 || $flags['can_valuation_report'] === 1
                 || $flags['can_sap_revert'] === 1
@@ -860,6 +872,7 @@ class UserAccessControlController extends Controller
             $flags['can_approved'] = 0;
             $flags['can_related'] = 0;
             $flags['can_find_po'] = 0;
+            $flags['can_po_sale_costing'] = 0;
             $flags['can_search_po'] = 0;
             $flags['can_valuation_report'] = 0;
             $flags['can_sap_revert'] = 0;
@@ -969,11 +982,13 @@ class UserAccessControlController extends Controller
         $table = self::ACCESS_TABLE;
         $needed = [
             'can_copy', 'can_assign', 'can_validate',
-            'can_receive', 'can_sent', 'can_workflow', 'can_approved', 'can_related', 'can_find_po', 'can_search_po',
+            'can_receive', 'can_sent', 'can_workflow', 'can_approved', 'can_related', 'can_find_po',
+            'can_po_sale_costing', 'can_search_po',
             'can_valuation_report', 'can_sap_revert', 'can_portal_revert',
         ];
         $existing = $this->accessTableColumnMap($pdo);
         $addedFindPo = false;
+        $addedPoSaleCosting = false;
         foreach ($needed as $bitCol) {
             if (isset($existing[$bitCol])) {
                 continue;
@@ -989,6 +1004,9 @@ class UserAccessControlController extends Controller
                 $existing[$bitCol] = true;
                 if ($bitCol === 'can_find_po') {
                     $addedFindPo = true;
+                }
+                if ($bitCol === 'can_po_sale_costing') {
+                    $addedPoSaleCosting = true;
                 }
             } catch (Throwable $e) {
                 error_log("ensureBitColumns {$bitCol}: " . $e->getMessage());
@@ -1010,6 +1028,9 @@ class UserAccessControlController extends Controller
                     if ($bitCol === 'can_find_po') {
                         $addedFindPo = true;
                     }
+                    if ($bitCol === 'can_po_sale_costing') {
+                        $addedPoSaleCosting = true;
+                    }
                 } catch (Throwable $e2) {
                     error_log("ensureBitColumns {$bitCol} retry: " . $e2->getMessage());
                 }
@@ -1027,6 +1048,20 @@ class UserAccessControlController extends Controller
                 ");
             } catch (Throwable $e) {
                 error_log('ensureBitColumns backfill can_find_po: ' . $e->getMessage());
+            }
+        }
+        // One-time: users who already had Released PO keep PO Wise Costing (previous sidenav shared find_po)
+        if ($addedPoSaleCosting) {
+            try {
+                $pdo->exec("
+                    UPDATE [dbo].[{$table}]
+                    SET [can_po_sale_costing] = 1
+                    WHERE [page_no] = 2
+                      AND CAST(ISNULL([can_find_po], 0) AS INT) = 1
+                      AND CAST(ISNULL([can_po_sale_costing], 0) AS INT) = 0
+                ");
+            } catch (Throwable $e) {
+                error_log('ensureBitColumns backfill can_po_sale_costing: ' . $e->getMessage());
             }
         }
         // Search PO / poValaition Report default to 0 — grant only via Access Studio checkbox
@@ -1071,6 +1106,7 @@ class UserAccessControlController extends Controller
                 [can_approved] BIT NOT NULL CONSTRAINT [DF_uac_{$suffix}_approved] DEFAULT 0,
                 [can_related] BIT NOT NULL CONSTRAINT [DF_uac_{$suffix}_related] DEFAULT 0,
                 [can_find_po] BIT NOT NULL CONSTRAINT [DF_uac_{$suffix}_find_po] DEFAULT 0,
+                [can_po_sale_costing] BIT NOT NULL CONSTRAINT [DF_uac_{$suffix}_po_sale_costing] DEFAULT 0,
                 [can_search_po] BIT NOT NULL CONSTRAINT [DF_uac_{$suffix}_search_po] DEFAULT 0,
                 [can_valuation_report] BIT NOT NULL CONSTRAINT [DF_uac_{$suffix}_valuation_report] DEFAULT 0,
                 [can_sap_revert] BIT NOT NULL CONSTRAINT [DF_uac_{$suffix}_sap_revert] DEFAULT 0,
@@ -1089,7 +1125,8 @@ class UserAccessControlController extends Controller
                     INSERT INTO [dbo].[{$temp}]
                     (user_id, username, page_no, page_name, page_route,
                      can_add, can_view, can_edit, can_approve, can_copy, can_assign, can_validate,
-                     can_receive, can_sent, can_workflow, can_approved, can_related, can_find_po, can_search_po,
+                     can_receive, can_sent, can_workflow, can_approved, can_related, can_find_po,
+                     can_po_sale_costing, can_search_po,
                      can_valuation_report, can_sap_revert, can_portal_revert,
                      created_at, updated_at)
                     SELECT
@@ -1111,6 +1148,7 @@ class UserAccessControlController extends Controller
                         CAST(ISNULL(can_approved,0) AS BIT),
                         CAST(ISNULL(can_related,0) AS BIT),
                         CAST(ISNULL(can_find_po, CASE WHEN ISNULL(can_view,0) = 1 AND page_no = 2 THEN 1 ELSE 0 END) AS BIT),
+                        CAST(ISNULL(can_po_sale_costing, CASE WHEN ISNULL(can_find_po,0) = 1 AND page_no = 2 THEN 1 ELSE 0 END) AS BIT),
                         CAST(ISNULL(can_search_po, 0) AS BIT),
                         CAST(ISNULL(can_valuation_report, 0) AS BIT),
                         CAST(ISNULL(can_sap_revert, 0) AS BIT),
@@ -1255,6 +1293,7 @@ class UserAccessControlController extends Controller
                         [can_approved] BIT NOT NULL CONSTRAINT [DF_{$table}_approved] DEFAULT 0,
                         [can_related] BIT NOT NULL CONSTRAINT [DF_{$table}_related] DEFAULT 0,
                         [can_find_po] BIT NOT NULL CONSTRAINT [DF_{$table}_find_po] DEFAULT 0,
+                        [can_po_sale_costing] BIT NOT NULL CONSTRAINT [DF_{$table}_po_sale_costing] DEFAULT 0,
                         [can_search_po] BIT NOT NULL CONSTRAINT [DF_{$table}_search_po] DEFAULT 0,
                         [can_valuation_report] BIT NOT NULL CONSTRAINT [DF_{$table}_valuation_report] DEFAULT 0,
                         [can_sap_revert] BIT NOT NULL CONSTRAINT [DF_{$table}_sap_revert] DEFAULT 0,

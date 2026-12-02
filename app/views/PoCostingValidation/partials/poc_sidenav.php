@@ -49,8 +49,12 @@ if (!isset($canAsideValuation)) {
         : true;
 }
 if (!isset($canAsidePoSaleCosting)) {
-    $canAsidePoSaleCosting = !empty($canAsideDashboard)
-        || (function_exists('sap_reports_user_can_access') && sap_reports_user_can_access('posalecosting'));
+    $canAsidePoSaleCosting = function_exists('sap_reports_user_can')
+        ? (
+            sap_reports_user_can('po-costing', 'po_sale_costing')
+            || sap_reports_user_can('posalecosting', 'view')
+        )
+        : true;
 }
 
 $panelHref = static function (string $panel) use ($costingHomeUrl): string {
@@ -80,7 +84,7 @@ $ariaSel = static function (string $key) use ($activePanel): string {
         <?php endif; ?>
 
         <?php if (!empty($canAsidePoSaleCosting)): ?>
-        <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item<?= e($isOn('sale')) ?>" data-access="find_po"
+        <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item<?= e($isOn('sale')) ?>" data-access="po_sale_costing"
            title="PO Wise Costing Validation — search a PO and validate item-wise costing.">
             <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">assignment_turned_in</span></span>
             <span class="poc-sidenav-copy">PO Wise Costing</span>

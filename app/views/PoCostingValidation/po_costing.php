@@ -129,8 +129,15 @@ if (!isset($canValuationReportPage)) {
 $canAsideValuation = (bool) $canValuationReportPage;
 $costingHomeUrl = (string) ($costingHomeUrl ?? url('po-costing'));
 $poSaleCostingUrl = (string) ($poSaleCostingUrl ?? url('posalecosting'));
-$canAsidePoSaleCosting = !empty($canAsideDashboard)
-    || (function_exists('sap_reports_user_can_access') && sap_reports_user_can_access('posalecosting'));
+if (!isset($canAsidePoSaleCosting)) {
+    $canAsidePoSaleCosting = function_exists('sap_reports_user_can')
+        ? (
+            sap_reports_user_can('po-costing', 'po_sale_costing')
+            || sap_reports_user_can('posalecosting', 'view')
+        )
+        : true;
+}
+$canAsidePoSaleCosting = (bool) $canAsidePoSaleCosting;
 $panelHref = static function (string $panel) use ($costingHomeUrl): string {
     $panel = trim($panel);
     if ($panel === '' || $panel === 'dashboard') {
@@ -443,8 +450,8 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                 </a>
                 <?php endif; ?>
                 <?php if (!empty($canAsidePoSaleCosting)): ?>
-                <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item" data-access="find_po"
-                   title="PO Wise Costing Validation — open list → detail with PO Items aside.">
+                <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item" data-access="po_sale_costing"
+                   title="PO Wise Costing Validation — shown because Access Studio granted PO Wise Costing.">
                     <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">assignment_turned_in</span></span>
                     <span class="poc-sidenav-copy">PO Wise Costing</span>
                 </a>

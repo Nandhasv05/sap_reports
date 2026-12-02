@@ -86,13 +86,14 @@ function sap_reports_user_can_access(string $module, ?array $user = null): bool
     }
 
     if ($mod === 'posalecosting' || $mod === 'po-sale-costing') {
-        // Standalone PO Wise page: own route or shared PO Costing rights
+        // Standalone PO Wise page: own route or Access Studio "PO Wise Costing" on PO Costing
         return sap_reports_user_can('posalecosting', 'view', $user)
-            || sap_reports_user_can_access('po-costing', $user);
+            || sap_reports_user_can('po-costing', 'po_sale_costing', $user);
     }
     if ($mod === 'po-costing') {
         return sap_reports_user_can($mod, 'view', $user)
             || sap_reports_user_can($mod, 'find_po', $user)
+            || sap_reports_user_can($mod, 'po_sale_costing', $user)
             || sap_reports_user_can($mod, 'workbench', $user)
             || sap_reports_user_can($mod, 'approve', $user)
             || sap_reports_user_can($mod, 'assign', $user)
@@ -204,7 +205,7 @@ function sap_reports_user_can(string $module, string $action = 'view', ?array $u
     }
     if (!in_array($action, [
         'add', 'view', 'edit', 'approve', 'copy', 'assign', 'validate',
-        'receive', 'sent', 'workflow', 'approved', 'related', 'find_po', 'search_po',
+        'receive', 'sent', 'workflow', 'approved', 'related', 'find_po', 'po_sale_costing', 'search_po',
         'valuation_report', 'sap_revert', 'portal_revert',
     ], true)) {
         $action = 'view';
@@ -256,18 +257,22 @@ function sap_reports_user_can(string $module, string $action = 'view', ?array $u
         $table = sap_reports_access_table();
         if (in_array($action, [
             'copy', 'assign', 'validate', 'receive', 'sent', 'workflow', 'approved', 'related',
-            'find_po', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
+            'find_po', 'po_sale_costing', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
         ], true)) {
             $len = $pdo->query("SELECT COL_LENGTH('dbo.{$table}', '{$col}')")->fetchColumn();
             if ((int) $len <= 0) {
                 // Fallback: older table without new columns
                 if (in_array($action, [
                     'copy', 'receive', 'sent', 'workflow', 'approved', 'related',
-                    'find_po', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
+                    'find_po', 'po_sale_costing', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
                 ], true)) {
                     // Find PO used to be covered by View before can_find_po existed
                     if ($action === 'find_po') {
                         return sap_reports_user_can($module, 'view', $user);
+                    }
+                    // PO Wise Costing previously shared the Released PO sidenav (find_po)
+                    if ($action === 'po_sale_costing') {
+                        return sap_reports_user_can($module, 'find_po', $user);
                     }
                     // Dedicated rights — never inherit View when column is missing
                     return false;

@@ -284,3 +284,76 @@ html, body {
         gap: 6px !important;
     }
 }
+
+/* —— PO Wise Costing (override global KPI/table stacking) —— */
+@media (max-width: 1024px) {
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpis {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        grid-auto-flow: row !important;
+        overflow: visible !important;
+        gap: 10px !important;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpi.is-value {
+        grid-column: span 2;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap,
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table-scrollx,
+    .rpt-app.is-po-sale-costing .pwv-table-wrap {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 768px) {
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpi.is-value {
+        grid-column: 1 / -1;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters:not([hidden]) {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex-wrap: wrap !important;
+        order: 3 !important;
+        margin-left: 0 !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .rpt-app.is-po-sale-costing .pwv-summary-row {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    .rpt-app.is-po-sale-costing .pwv-metric-row,
+    .rpt-app.is-po-sale-costing .pwv-metric-row.is-six {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        overflow: visible !important;
+        gap: 8px !important;
+    }
+}
+
+@media (max-width: 420px) {
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpis,
+    .rpt-app.is-po-sale-costing .pwv-summary-row,
+    .rpt-app.is-po-sale-costing .pwv-metric-row,
+    .rpt-app.is-po-sale-costing .pwv-metric-row.is-six {
+        grid-template-columns: 1fr !important;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpi.is-value {
+        grid-column: auto;
+    }
+    /* Keep page title visible on this module (lookup / list context) */
+    .rpt-app.is-po-sale-costing .rpt-name {
+        display: block !important;
+        max-width: 42vw;
+    }
+}

@@ -173,7 +173,8 @@
     flex: 1 1 auto;
     min-width: 0;
     gap: 8px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    align-items: center;
 }
 .rpt-app.is-po-sale-costing .pcw-control-bar {
     overflow-x: auto;
@@ -181,7 +182,153 @@
 .rpt-app.is-po-sale-costing .pcw-control-bar[hidden] {
     display: none !important;
 }
-.rpt-app.is-po-sale-costing.is-psc-lookup .rpt-name,
+/* List header filters: All / Fabric / Trims + Brand + PO search */
+.rpt-app.is-po-sale-costing .psc-list-header-filters {
+    display: none;
+}
+.rpt-app.is-po-sale-costing.is-psc-lookup .rpt-name {
+    display: block;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters:not([hidden]) {
+    display: inline-flex !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-left: 10px;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-seg {
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding: 3px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    flex: 0 0 auto;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-opt {
+    display: inline-flex;
+    margin: 0;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-opt input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-opt span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .02em;
+    color: #64748b;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-opt input:checked + span {
+    background: #0f766e;
+    color: #fff;
+    box-shadow: 0 1px 4px rgba(15, 118, 110, .25);
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-header-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    min-width: 140px;
+    padding: 0 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    background: #f8fafc;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-header-search .material-icons-round {
+    font-size: 18px;
+    color: #94a3b8;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-header-search input {
+    border: 0;
+    background: transparent;
+    outline: none;
+    width: 100%;
+    min-width: 0;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+}
+.rpt-app.is-po-sale-costing:not(.is-psc-list) .psc-list-header-filters {
+    display: none !important;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-brand.po-multi-dropdown {
+    position: relative;
+    flex: 0 1 210px;
+    max-width: 240px;
+    z-index: 40;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-brand .po-multi-trigger {
+    height: 36px;
+    max-width: 240px;
+    width: 100%;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0 10px;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-brand .po-multi-menu {
+    width: min(340px, 92vw);
+    right: 0;
+    left: auto;
+    z-index: 90;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-search-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #0f766e;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-search-btn .material-icons-round {
+    font-size: 17px;
+    color: #fff;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    color: #475569;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-back-btn .material-icons-round {
+    font-size: 18px;
+}
 .rpt-app.is-po-sale-costing.is-psc-list .rpt-name {
     display: block;
 }
@@ -630,24 +777,232 @@
 .rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap {
     flex: 1;
     min-height: 0;
+    /* Inset table from card edges so rounded corners show a side gap */
+    padding: 0 14px 14px;
+    box-sizing: border-box;
 }
-.rpt-app.is-po-sale-costing .psc-list .pcb-table thead .pcb-header-row th {
-    background: #4c1d95;
-    color: #fff;
+.rpt-app.is-po-sale-costing .psc-list .pcb-table-card > .rpt-table-toolbar {
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+/* Related-PO style table (lavender header / bordered grid) — this page only */
+.rpt-app.is-po-sale-costing .psc-list .pcb-table {
+    border: 1px solid #e9d5ff;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th,
+.rpt-app.is-po-sale-costing .psc-list .pcb-table td {
+    border: 1px solid #e9d5ff;
+    padding: 11px 12px;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table thead .pcb-header-row th,
+.rpt-app.is-po-sale-costing .psc-list .pcb-table thead th {
+    background: #f3e8ff !important;
+    color: #5b21b6 !important;
+    border-color: #e9d5ff !important;
+    box-shadow: none !important;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th.is-sortable:hover,
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th.is-sorted-asc,
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th.is-sorted-desc {
+    background: #ede9fe !important;
+    color: #4c1d95 !important;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th.is-sortable .pcb-sort-ico {
+    border-bottom-color: rgba(91, 33, 182, .45);
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th.is-sortable .pcb-sort-ico::after {
+    border-top-color: rgba(91, 33, 182, .45);
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th.is-sorted-asc .pcb-sort-ico {
+    border-bottom-color: #5b21b6;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table th.is-sorted-desc .pcb-sort-ico::after {
+    border-top-color: #5b21b6;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table tbody tr.pcb-row td {
+    background: #fff;
+    color: #334155;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table tbody tr.pcb-row:nth-child(even) td {
+    background: #faf5ff;
 }
 .rpt-app.is-po-sale-costing .psc-list .pcb-row {
-    cursor: pointer;
+    cursor: default;
 }
-.rpt-app.is-po-sale-costing .psc-list .pcb-row:hover {
-    background: #f5f3ff;
+.rpt-app.is-po-sale-costing .psc-list .pcb-row:hover td {
+    background: #f5f3ff !important;
 }
 .rpt-app.is-po-sale-costing .psc-list .pcb-po-link {
+    cursor: pointer;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-act-cell {
+    text-align: center;
+    white-space: nowrap;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-remarks-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px 4px 6px;
+    border-radius: 999px;
+    border: 1px solid #c4b5fd;
+    background: #f5f3ff;
     color: #5b21b6;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 800;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-remarks-chip .material-icons-round {
+    font-size: 14px;
+    line-height: 1;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-remarks-chip em {
+    font-style: normal;
+    font-weight: inherit;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-remarks-chip.is-empty {
+    border-color: #ddd6fe;
+    background: #faf5ff;
+    color: #7c3aed;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-mail-btn.is-empty {
+    opacity: .85;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table tfoot th {
+    background: #f3e8ff;
+    color: #5b21b6;
+    border: 1px solid #e9d5ff;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 11px 12px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table tfoot th.num {
+    color: #5b21b6;
+    font-variant-numeric: tabular-nums;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-po-link {
+    color: #2563eb;
+    font-weight: 800;
     text-decoration: none;
 }
 .rpt-app.is-po-sale-costing .psc-list .pcb-po-link:hover {
+    color: #1d4ed8;
     text-decoration: underline;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table td.num {
+    text-align: center;
+    color: #059669;
+    font-weight: 700;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table td.num:first-child {
+    color: #64748b;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table td.psc-vendor-name {
+    text-align: left;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #334155;
+    font-weight: 600;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-inr-val {
+    color: #0f172a;
+    font-weight: 800;
+}
+
+/* Status pills (Related PO style) */
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 5px 10px 5px 7px;
+    border-radius: 999px;
+    border: 1px solid #c4b5fd;
+    background: #f5f3ff;
+    color: #5b21b6;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .02em;
+    white-space: nowrap;
+    transition: transform .16s ease, box-shadow .16s ease;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge .material-icons-round {
+    font-size: 15px;
+    line-height: 1;
+    opacity: .9;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge em {
+    font-style: normal;
+    font-weight: inherit;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-pass {
+    border-color: #86efac;
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    color: #047857;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-review {
+    border-color: #fcd34d;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    color: #b45309;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-pending,
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-mapping {
+    border-color: #fdba74;
+    background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+    color: #c2410c;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-validating {
+    border-color: #a5b4fc;
+    background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+    color: #4338ca;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-row:hover .psc-status-badge {
+    transform: translateY(-1px) scale(1.03);
+    box-shadow: 0 6px 14px rgba(91, 33, 182, .14);
+}
+
+/* Material type chips */
+.rpt-app.is-po-sale-costing .psc-list .psc-mat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px 4px 6px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-mat-badge .material-icons-round {
+    font-size: 14px;
+    line-height: 1;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-mat-badge.is-trims {
+    border-color: #c4b5fd;
+    background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+    color: #6d28d9;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-mat-badge.is-fabric {
+    border-color: #7dd3fc;
+    background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+    color: #0369a1;
+}
+.rpt-app.is-po-sale-costing .psc-list .psc-mat-badge.is-mixed {
+    border-color: #fcd34d;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    color: #b45309;
 }
 .rpt-app.is-po-sale-costing .psc-list-runtime {
     display: inline-flex;
@@ -671,21 +1026,21 @@
     border-radius: 50%;
     animation: psc-spin .7s linear infinite;
 }
-.rpt-app.is-po-sale-costing .pcb-badge.is-validating {
+.rpt-app.is-po-sale-costing .pcb-badge.is-validating,
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge.is-validating {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: #eef2ff;
-    color: #4338ca;
-    border-color: #c7d2fe;
 }
-.rpt-app.is-po-sale-costing .pcb-badge.is-validating .psc-badge-spin {
+.rpt-app.is-po-sale-costing .pcb-badge.is-validating .psc-badge-spin,
+.rpt-app.is-po-sale-costing .psc-list .psc-status-badge .psc-badge-spin {
     width: 12px;
     height: 12px;
     border: 2px solid rgba(67, 56, 202, 0.25);
     border-top-color: #4338ca;
     border-radius: 50%;
     animation: psc-spin .7s linear infinite;
+    flex-shrink: 0;
 }
 @keyframes psc-spin {
     to { transform: rotate(360deg); }
@@ -1452,8 +1807,65 @@ button.pwv-metric.is-active {
         font-size: 0.92rem;
     }
 
+    /* List header filters: own row under brand/logo */
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters:not([hidden]) {
+        flex: 1 1 100% !important;
+        width: 100%;
+        margin-left: 0;
+        order: 4;
+        display: flex !important;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-seg {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-brand.po-multi-dropdown {
+        flex: 1 1 180px;
+        max-width: none;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-brand .po-multi-trigger {
+        max-width: none;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-header-search {
+        flex: 1 1 160px;
+        min-width: 140px;
+    }
+
+    .rpt-app.is-po-sale-costing .psc-list {
+        padding: 10px 10px 14px;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpis {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpi.is-value {
+        grid-column: span 2;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table-card > .rpt-table-toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap {
+        padding: 0 10px 10px;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table-scrollx {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table {
+        min-width: 1100px;
+    }
+
     .pwv-detail {
         padding: 10px 12px 20px;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     .pwv-summary-row {
@@ -1462,14 +1874,14 @@ button.pwv-metric.is-active {
 
     .pwv-metric-row,
     .pwv-metric-row.is-six {
-        grid-template-columns: repeat(5, minmax(140px, 1fr));
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        overflow: visible;
+        gap: 8px;
     }
 
     .pwv-metric {
         align-items: flex-start;
-        min-width: 140px;
+        min-width: 0;
     }
 
     .pwv-detail-body {
@@ -1504,22 +1916,58 @@ button.pwv-metric.is-active {
         box-shadow: inset 0 -4px 0 #4f46e5;
     }
 
+    .rpt-app.is-po-sale-costing .psc-body {
+        flex-direction: column;
+        overflow: hidden;
+    }
+
     .rpt-app.is-po-sale-costing .poc-sidenav {
+        order: 2;
         width: 100%;
         flex-direction: row;
         overflow-x: auto;
         border-right: 0;
-        border-bottom: 1px solid var(--poc-line);
+        border-bottom: 0;
+        border-top: 1px solid var(--poc-line);
         padding: 8px;
-    }
-
-    .rpt-app.is-po-sale-costing .psc-body {
-        flex-direction: column;
+        flex-shrink: 0;
+        -webkit-overflow-scrolling: touch;
+        background: #fff;
     }
 
     .rpt-app.is-po-sale-costing .poc-sidenav-menu {
         flex-direction: row;
         width: auto;
+        justify-content: flex-start;
+    }
+
+    .rpt-app.is-po-sale-costing .psc-main {
+        order: 1;
+        min-height: 0;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .pwv-item-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .pwv-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+    }
+
+    .pwv-tab {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .pwv-table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     .pwv-lower-grid {
@@ -1528,6 +1976,16 @@ button.pwv-metric.is-active {
 
     .psc-charges-table.is-wide {
         min-width: 860px;
+    }
+
+    .psc-exiting-modal {
+        padding: 0;
+    }
+    .psc-exiting-modal-card {
+        width: 100vw;
+        height: 100vh;
+        max-height: 100vh;
+        border-radius: 0;
     }
 }
 
@@ -1542,12 +2000,15 @@ button.pwv-metric.is-active {
         max-height: 24px !important;
     }
     .rpt-app.is-po-sale-costing .rpt-name {
-        max-width: 100%;
+        max-width: min(46vw, 180px);
     }
     .rpt-app.is-po-sale-costing .rpt-name strong {
-        font-size: 0.84rem;
-        white-space: normal;
+        font-size: 0.8rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         line-height: 1.2;
+        display: block;
     }
     .rpt-app.is-po-sale-costing .pcw-control-bar {
         gap: 6px;
@@ -1567,8 +2028,83 @@ button.pwv-metric.is-active {
         width: 100%;
     }
 
+    /* Compact list filters on phone */
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters:not([hidden]) {
+        gap: 6px;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-seg {
+        flex: 1 1 100%;
+        width: 100%;
+        justify-content: stretch;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-opt {
+        flex: 1 1 0;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-mat-opt span {
+        width: 100%;
+        text-align: center;
+        justify-content: center;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-brand.po-multi-dropdown,
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-list-header-filters .pcb-header-search {
+        flex: 1 1 calc(50% - 6px);
+        min-width: 0;
+        max-width: none;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-search-btn,
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-back-btn {
+        flex: 1 1 calc(50% - 6px);
+        justify-content: center;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-back-btn span:not(.material-icons-round),
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-search-btn span:not(.material-icons-round) {
+        display: inline;
+    }
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-brand .po-multi-menu {
+        width: min(100vw - 24px, 360px);
+        left: 0;
+        right: auto;
+    }
+
+    .rpt-app.is-po-sale-costing .psc-list {
+        padding: 8px 8px 72px;
+        gap: 10px;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpi.is-value {
+        grid-column: 1 / -1;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpi {
+        padding: 10px 12px;
+        min-height: 52px;
+        gap: 10px;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table-card > .rpt-table-toolbar {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .rpt-tb-search {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .rpt-tb-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap {
+        padding: 0 8px 8px;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table th,
+    .rpt-app.is-po-sale-costing .psc-list .pcb-table td {
+        padding: 8px 9px;
+        font-size: 12px;
+    }
+
     .psc-lookup {
-        padding: 16px 12px 24px;
+        padding: 16px 12px 80px;
         justify-content: flex-start;
     }
 
@@ -1587,9 +2123,20 @@ button.pwv-metric.is-active {
         font-size: 0.88rem;
     }
 
+    .psc-lk-mat-switch {
+        width: 100%;
+        display: flex;
+    }
     .psc-lk-mat {
-        padding: 8px 14px;
+        flex: 1 1 0;
+        padding: 8px 10px;
         font-size: 13px;
+        text-align: center;
+        justify-content: center;
+    }
+
+    .psc-lk-fields {
+        gap: 12px;
     }
 
     .psc-lookup-submit {
@@ -1598,7 +2145,7 @@ button.pwv-metric.is-active {
     }
 
     .pwv-detail {
-        padding: 8px 10px 20px;
+        padding: 8px 10px 80px;
         gap: 10px;
     }
 
@@ -1609,9 +2156,13 @@ button.pwv-metric.is-active {
 
     .pwv-metric-row,
     .pwv-metric-row.is-six {
-        grid-template-columns: repeat(5, minmax(132px, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
-        overflow-x: auto;
+        overflow: visible;
+    }
+
+    .pwv-metric-row .pwv-metric:last-child {
+        grid-column: 1 / -1;
     }
 
     .pwv-sum-card,
@@ -1619,7 +2170,7 @@ button.pwv-metric.is-active {
         padding: 10px 12px;
         border-radius: 12px;
         gap: 8px;
-        min-width: 132px;
+        min-width: 0;
     }
 
     .pwv-sum-ico,
@@ -1628,11 +2179,13 @@ button.pwv-metric.is-active {
         height: 34px;
         border-radius: 10px;
         font-size: 18px !important;
+        flex-shrink: 0;
     }
 
     .pwv-sum-card strong,
     .pwv-metric strong {
         font-size: 0.88rem;
+        word-break: break-word;
     }
 
     .pwv-sum-label,
@@ -1651,11 +2204,31 @@ button.pwv-metric.is-active {
 
     .pwv-item-head-right {
         width: 100%;
-        justify-content: space-between;
+        justify-content: flex-start;
+        gap: 8px;
+    }
+
+    .pwv-item-actions {
+        flex: 1 1 auto;
+        justify-content: flex-start;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
+    }
+
+    .pwv-item-actions .rpt-tb-btn {
+        flex: 0 0 auto;
+        padding: 8px 10px;
     }
 
     .pwv-item-actions .rpt-tb-btn span:not(.material-icons-round) {
         display: none;
+    }
+
+    .pwv-result-badge {
+        flex: 0 0 auto;
+        margin-left: auto;
     }
 
     .pwv-item-meta {
@@ -1666,6 +2239,8 @@ button.pwv-metric.is-active {
         gap: 4px;
         padding: 3px;
         flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     .pwv-tab {
@@ -1677,6 +2252,8 @@ button.pwv-metric.is-active {
     .pwv-table-wrap {
         margin: 0 -2px;
         border-radius: 12px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     .pwv-table {
@@ -1709,6 +2286,29 @@ button.pwv-metric.is-active {
 
     .pwv-aside-list {
         overflow-x: auto;
+        grid-auto-columns: minmax(220px, 78vw);
+    }
+
+    .rpt-app.is-po-sale-costing .poc-sidenav {
+        position: sticky;
+        bottom: 0;
+        z-index: 40;
+        padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.08);
+    }
+    .rpt-app.is-po-sale-costing .poc-sidenav-item {
+        width: 46px;
+        height: 46px;
+        min-height: 46px;
+        border-radius: 12px;
+    }
+    .rpt-app.is-po-sale-costing .poc-sidenav-ico {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+    }
+    .rpt-app.is-po-sale-costing .poc-sidenav-ico .material-icons-round {
+        font-size: 20px;
     }
 
     .psc-summary-hero {
@@ -1732,7 +2332,7 @@ button.pwv-metric.is-active {
     .pwv-toast {
         left: 12px;
         right: 12px;
-        bottom: 12px;
+        bottom: calc(72px + env(safe-area-inset-bottom, 0px));
     }
 }
 
@@ -1957,6 +2557,12 @@ button.pwv-metric.is-active {
     }
 }
 
+/* Formula / value explain pop — above Exiting modal (1200) */
+.rpt-app.is-po-sale-costing #pscFormulaPop,
+body > #pscFormulaPop.pcw-formula-pop {
+    z-index: 1400 !important;
+}
+
 /* —— Exiting view full-table modal —— */
 .psc-exiting-modal {
     position: fixed;
@@ -2168,18 +2774,35 @@ body.psc-exiting-modal-open {
         padding: 4px;
     }
 
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-search-btn span:not(.material-icons-round),
+    .rpt-app.is-po-sale-costing.is-psc-list .psc-hdr-back-btn span:not(.material-icons-round) {
+        display: none;
+    }
+
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpis {
+        grid-template-columns: 1fr !important;
+    }
+    .rpt-app.is-po-sale-costing .psc-list .pcb-kpi.is-value {
+        grid-column: auto;
+    }
+
     .pwv-summary-row {
         grid-template-columns: 1fr;
     }
 
     .pwv-metric-row,
     .pwv-metric-row.is-six {
-        grid-template-columns: repeat(5, minmax(120px, 1fr));
-        overflow-x: auto;
+        grid-template-columns: 1fr;
+        overflow: visible;
+    }
+
+    .pwv-metric-row .pwv-metric:last-child {
+        grid-column: auto;
     }
 
     .pwv-aside-list {
         overflow-x: auto;
+        grid-auto-columns: minmax(200px, 86vw);
     }
 
     .pwv-sum-card,

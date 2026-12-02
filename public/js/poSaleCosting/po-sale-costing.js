@@ -226,9 +226,9 @@
         zsection: { api: 'ZSECTION', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Costing section.' },
         maktx: { api: 'MAKTX', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Costing line description.' },
         actual_cost: {
-            api: 'BUOM EA → TotValue/Qty · GRS → (TotValue/Qty)/144',
+            api: 'BUOM EA → TotValue/Qty · GRS → (TotValue/Qty)/144×CONVR · YD → (TotValue/Qty)/0.914×CONVR',
             source: 'Z_QuotationZCostCom (NetPriceAmount / OrderQuantity)',
-            desc: 'Actual Cost: if BUOM is EA = PO Total Value ÷ PO Qty; if BUOM is GRS/GRO = (PO Total Value ÷ PO Qty) ÷ 144.',
+            desc: 'Actual Cost: EA = TotValue÷Qty; GRS/GRO = (TotValue÷Qty)÷144×CONVR; YD = (TotValue÷Qty)÷0.914×CONVR; otherwise TotValue÷Qty.',
         },
         variance_pct: {
             api: '(Actual − TOTALINR/GROSS) ÷ (TOTALINR/GROSS) × 100',
@@ -251,11 +251,17 @@
         toast._t = setTimeout(() => { el.hidden = true; }, ms);
     }
 
+    function setListHeaderFiltersVisible(on) {
+        const el = $('pscListHeaderFilters');
+        if (el) el.hidden = !on;
+    }
+
     function showLookup() {
         if ($('pscLookup')) $('pscLookup').hidden = false;
         if ($('pscList')) $('pscList').hidden = true;
         if ($('pscDetail')) $('pscDetail').hidden = true;
         if ($('pscHeaderForm')) $('pscHeaderForm').hidden = true;
+        setListHeaderFiltersVisible(false);
         if ($('pscPageTitle')) $('pscPageTitle').hidden = false;
         page.classList.add('is-psc-lookup');
         page.classList.remove('is-psc-detail', 'is-psc-list', 'is-costing-bulk');
@@ -268,6 +274,8 @@
         if ($('pscList')) $('pscList').hidden = false;
         if ($('pscDetail')) $('pscDetail').hidden = true;
         if ($('pscHeaderForm')) $('pscHeaderForm').hidden = true;
+        setListHeaderFiltersVisible(true);
+        syncListHeaderFilters();
         if ($('pscPageTitle')) $('pscPageTitle').hidden = false;
         page.classList.add('is-psc-list', 'is-costing-bulk');
         page.classList.remove('is-psc-lookup', 'is-psc-detail');
@@ -279,6 +287,7 @@
         if ($('pscList')) $('pscList').hidden = true;
         if ($('pscDetail')) $('pscDetail').hidden = false;
         if ($('pscHeaderForm')) $('pscHeaderForm').hidden = false;
+        setListHeaderFiltersVisible(false);
         if ($('pscPageTitle')) $('pscPageTitle').hidden = true;
         if ($('pscHdrPo') && activePo) $('pscHdrPo').value = activePo;
         page.classList.add('is-psc-detail');
@@ -317,6 +326,16 @@
         return u.pathname + u.search;
     }
 
+    /** Same-page detail URL for PO Wise Costing (open in new tab). */
+    function detailUrl(po) {
+        const clean = digits(po);
+        const u = new URL(window.location.pathname, window.location.origin);
+        if (clean) u.searchParams.set('po', clean);
+        const mat = selectedMat();
+        if (mat && mat !== 'all') u.searchParams.set('mat_cat', mat);
+        return u.pathname + u.search;
+    }
+
     function pdfUrlFor(po) {
         const clean = digits(po || activePo);
         if (!clean) return '';
@@ -325,6 +344,120 @@
         u.searchParams.set('po', clean);
         u.searchParams.set('_', String(Date.now()));
         return `${u.toString()}#page=2&toolbar=0&navpanes=0&scrollbar=0&view=FitH`;
+    }
+
+    function listRemarksCell(r) {
+        const all = Array.isArray(r.remarks_all)
+            ? r.remarks_all.map((x) => String(x || '').trim()).filter(Boolean)
+            : [];
+        const note = all[0] || String(r.remarks || r.status_remarks || '').trim();
+        if (!note) {
+            return `<span class="psc-remarks-chip is-empty" title="No remarks">
+                <span class="material-icons-round" aria-hidden="true">chat_bubble_outline</span>
+                <em>NA</em>
+            </span>`;
+        }
+        const count = Math.max(all.length, Number(r.remarks_count) || 0, 1);
+        const tip = count > 1 ? `${count} remarks · open in workbench` : note;
+        const badge = count > 1
+            ? `<span class="pcb-remarks-count" aria-hidden="true">${count}</span>`
+            : '';
+        return `<button type="button" class="pcb-remarks-btn is-chip" data-po="${esc(r.purchase_order)}"
+            title="${esc(tip)}" aria-label="View remarks for PO ${esc(r.purchase_order)}">
+            <span class="material-icons-round" aria-hidden="true">chat_bubble_outline</span>
+            <span class="pcb-remarks-label">View</span>
+            ${badge}
+        </button>`;
+    }
+
+    function listSentCell(r) {
+        const status = String(r.sent_receive_status || '').trim();
+        const to = String(r.mail_to || '').trim();
+        const email = String(r.mail_email || '').trim();
+        const done = !!status || !!to || !!email;
+        const tip = [
+            status || 'Send PO mail',
+            to ? `To ${to}` : '',
+            email,
+        ].filter(Boolean).join(' · ');
+        const label = done ? (to || status || 'Sent') : 'Sent';
+        const icon = done ? 'mark_email_read' : 'send';
+        const tone = done ? 'is-done' : 'is-pending';
+        const noAccess = cfg.canEsign === false;
+        return `<button type="button" class="pcb-sent-btn ${tone}" data-po="${esc(r.purchase_order)}"
+            title="${esc(noAccess ? 'Sent permission required' : tip)}"
+            ${noAccess ? 'disabled' : ''}>
+            <span class="material-icons-round" aria-hidden="true">${icon}</span>
+            <span>${esc(label)}</span>
+        </button>`;
+    }
+
+    function listSentReceiveLogCell(r) {
+        const status = String(r.sent_receive_status || '').trim();
+        const to = String(r.mail_to || '').trim();
+        const from = String(r.mail_from || '').trim();
+        const email = String(r.mail_email || '').trim();
+        const hasLog = !!status || !!to || !!from || !!email;
+        const cls = String(status).toLowerCase().includes('receiv')
+            ? 'is-receive'
+            : (hasLog ? 'is-sent' : 'is-empty');
+        const userLine = to || from || (hasLog ? status : 'No log');
+        const mailLine = email || (hasLog ? status : '—');
+        const tip = hasLog
+            ? [status, from && to ? `${from} → ${to}` : (to || from), email, r.mail_at].filter(Boolean).join(' · ')
+            : 'No sent / receive log';
+        return `<button type="button" class="pcb-mail-cell pcb-mail-btn ${cls}" data-po="${esc(r.purchase_order)}"
+            title="${esc(tip)}">
+            <span class="pcb-mail-user">${esc(userLine)}</span>
+            <span class="pcb-mail-email">${esc(mailLine)}</span>
+        </button>`;
+    }
+
+    function listEsignCell(r) {
+        let s = String(r.esign_status || '').trim();
+        if (!s || s === '—') s = 'Not Started';
+        const low = s.toLowerCase();
+        let tone = 'is-pending';
+        if (low.includes('complet') || (low.includes('signed') && !low.includes('partial'))) tone = 'is-done';
+        else if (low.includes('reject') || low.includes('fail')) tone = 'is-fail';
+        else if (low.includes('pending') || low.includes('partial') || low.includes('checker') || low.includes('authoris')) {
+            tone = 'is-review';
+        }
+        const noAccess = cfg.canEsign === false;
+        return `<button type="button" class="pcb-esign-btn ${tone}" data-po="${esc(r.purchase_order)}"
+            title="${noAccess ? 'eSign permission required' : `Open eSign · ${esc(s)}`}"
+            ${noAccess ? 'disabled' : ''}>
+            <span class="material-icons-round" aria-hidden="true">draw</span>
+            <span>eSign</span>
+        </button>`;
+    }
+
+    function listPortalRevertCell(r) {
+        const noAccess = !cfg.canPortalRevert;
+        return `<button type="button" class="pcb-portal-revert-btn" data-po="${esc(r.purchase_order)}"
+            title="${noAccess ? 'Portal Revert permission required' : 'Portal Revert — clear release log + delete PO PDF'}"
+            ${noAccess ? 'disabled' : ''}>
+            <span class="material-icons-round" aria-hidden="true">undo</span>
+            <span>Portal Revert</span>
+        </button>`;
+    }
+
+    function listPdfCell(r) {
+        return `<button type="button" class="pcb-pdf-btn" data-po="${esc(r.purchase_order)}" title="View PO PDF">
+            <span class="material-icons-round">picture_as_pdf</span>
+            View PDF
+        </button>`;
+    }
+
+    function listActionCells(r) {
+        return [
+            `<td class="psc-act-cell">${listRemarksCell(r)}</td>`,
+            `<td class="psc-act-cell">${listSentCell(r)}</td>`,
+            `<td class="psc-act-cell">${listSentReceiveLogCell(r)}</td>`,
+            `<td class="psc-act-cell">${listEsignCell(r)}</td>`,
+            `<td class="psc-act-cell">${listPortalRevertCell(r)}</td>`,
+            `<td class="psc-act-cell">${listPdfCell(r)}</td>`,
+        ].join('');
     }
 
     function syncExitingModalTable() {
@@ -478,11 +611,97 @@
             btn.classList.toggle('on', on);
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
+        document.querySelectorAll('input[name="psc_hdr_mat"]').forEach((radio) => {
+            radio.checked = radio.value === matCat;
+        });
         if (opts.reload && activePo) {
             void openPo(activePo);
         } else if (activePo) {
             setUrlPo(activePo);
         }
+    }
+
+    function parseBrandCodes(raw) {
+        return String(raw || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+    }
+
+    function hdrBrandCheckboxes() {
+        return Array.from(document.querySelectorAll('#pscHdrBrandDropdown .po-multi-checkbox'));
+    }
+
+    function updateHdrBrandTriggerUI(selected) {
+        const labelEl = $('pscHdrBrandLabel');
+        const badgeEl = $('pscHdrBrandBadge');
+        const codes = Array.isArray(selected) ? selected : parseBrandCodes(selected);
+        if (codes.length === 0) {
+            if (labelEl) labelEl.textContent = 'All Brands';
+            if (badgeEl) { badgeEl.style.display = 'none'; badgeEl.textContent = '0'; }
+            return;
+        }
+        if (codes.length === 1) {
+            const cb = hdrBrandCheckboxes().find((c) => c.value === codes[0]);
+            const name = cb?.closest('.po-multi-item')?.querySelector('.po-multi-item-name')?.textContent || codes[0];
+            if (labelEl) labelEl.textContent = name;
+            if (badgeEl) { badgeEl.style.display = 'inline-flex'; badgeEl.textContent = '1'; }
+            return;
+        }
+        if (labelEl) labelEl.textContent = `${codes.length} Brands Selected`;
+        if (badgeEl) { badgeEl.style.display = 'inline-flex'; badgeEl.textContent = String(codes.length); }
+    }
+
+    function syncHdrBrandUi(codesOrCsv, _name) {
+        const codes = Array.isArray(codesOrCsv) ? codesOrCsv : parseBrandCodes(codesOrCsv);
+        const val = codes.join(',');
+        if ($('pscHdrBrand')) $('pscHdrBrand').value = val;
+        hdrBrandCheckboxes().forEach((cb) => {
+            cb.checked = codes.includes(cb.value);
+            cb.closest('.po-multi-item')?.classList.toggle('is-checked', cb.checked);
+        });
+        const countInfo = $('pscHdrBrandCountInfo');
+        const all = hdrBrandCheckboxes();
+        if (countInfo) countInfo.textContent = `${codes.length} of ${all.length} selected`;
+        updateHdrBrandTriggerUI(codes);
+        // Keep lookup brand in sync (comma CSV for multi)
+        if ($('pscLkBrand')) $('pscLkBrand').value = val;
+        if ($('pscLkBrandLabel')) {
+            if (codes.length === 0) $('pscLkBrandLabel').textContent = 'All Brands';
+            else if (codes.length === 1) {
+                const opt = document.querySelector(`#pscLkBrandList .psc-lk-dd-option[data-code="${codes[0].replace(/"/g, '')}"]`);
+                $('pscLkBrandLabel').textContent = opt?.querySelector('.psc-lk-dd-name')?.textContent || codes[0];
+            } else {
+                $('pscLkBrandLabel').textContent = `${codes.length} Brands Selected`;
+            }
+        }
+        document.querySelectorAll('#pscLkBrandList .psc-lk-dd-option').forEach((opt) => {
+            const code = String(opt.getAttribute('data-code') || '');
+            const on = codes.length === 0 ? code === '' : codes.includes(code);
+            opt.classList.toggle('is-checked', on);
+            opt.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+    }
+
+    function syncListHeaderFilters() {
+        document.querySelectorAll('input[name="psc_hdr_mat"]').forEach((radio) => {
+            radio.checked = radio.value === selectedMat();
+        });
+        syncHdrBrandUi(selectedBrand());
+        if ($('pscHdrListPo') && listPoFilter) {
+            $('pscHdrListPo').value = listPoFilter;
+        }
+    }
+
+    function applyHeaderListFilters(opts = {}) {
+        const po = digits($('pscHdrListPo')?.value || '').slice(0, 10);
+        const brand = String($('pscHdrBrand')?.value || '').trim();
+        listBrand = brand;
+        if (opts.openPo && po) {
+            void openPo(po);
+            return;
+        }
+        void fetchList({ page: 1, po, brand, resetCache: true });
     }
 
     function bindLookupBrandDropdown() {
@@ -505,6 +724,8 @@
                 opt.classList.toggle('is-checked', on);
                 opt.setAttribute('aria-selected', on ? 'true' : 'false');
             });
+            listBrand = val;
+            syncHdrBrandUi(val, name || (val ? val : 'All Brands'));
             if (close) openDropdown(false);
         }
 
@@ -560,7 +781,123 @@
     }
 
     function selectedBrand() {
-        return String($('pscLkBrand')?.value || listBrand || '').trim();
+        return String($('pscHdrBrand')?.value || $('pscLkBrand')?.value || listBrand || '').trim();
+    }
+
+    function bindHeaderBrandDropdown() {
+        const dd = $('pscHdrBrandDropdown');
+        if (!dd) return;
+        const trigger = $('pscHdrBrandTrigger');
+        const menu = $('pscHdrBrandMenu');
+        const hiddenInput = $('pscHdrBrand');
+        const searchInput = $('pscHdrBrandSearch');
+        const searchClear = $('pscHdrBrandSearchClear');
+        const selectAllBtn = $('pscHdrBrandSelectAll');
+        const clearAllBtn = $('pscHdrBrandClearAll');
+        const applyBtn = $('pscHdrBrandApply');
+        const cancelBtn = $('pscHdrBrandCancel');
+        const countInfoEl = $('pscHdrBrandCountInfo');
+        const items = () => Array.from(dd.querySelectorAll('.po-multi-item'));
+        const checkboxes = () => hdrBrandCheckboxes();
+        let initialChecked = [];
+
+        function updateCountInfo() {
+            const cbs = checkboxes();
+            const n = cbs.filter((c) => c.checked).length;
+            if (countInfoEl) countInfoEl.textContent = `${n} of ${cbs.length} selected`;
+            items().forEach((item) => {
+                const cb = item.querySelector('.po-multi-checkbox');
+                item.classList.toggle('is-checked', !!cb?.checked);
+            });
+        }
+
+        function filterList(q) {
+            const query = q.trim().toLowerCase();
+            if (searchClear) searchClear.style.display = query ? 'flex' : 'none';
+            items().forEach((item) => {
+                const code = (item.getAttribute('data-code') || '').toLowerCase();
+                const name = (item.getAttribute('data-name') || '').toLowerCase();
+                item.style.display = (!query || code.includes(query) || name.includes(query)) ? 'flex' : 'none';
+            });
+        }
+
+        function openDropdown(open) {
+            dd.classList.toggle('is-open', open);
+            trigger?.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) {
+                initialChecked = checkboxes().filter((c) => c.checked).map((c) => c.value);
+                if (searchInput) {
+                    searchInput.value = '';
+                    filterList('');
+                    setTimeout(() => searchInput.focus(), 60);
+                }
+            }
+        }
+
+        function restoreInitial() {
+            checkboxes().forEach((c) => { c.checked = initialChecked.includes(c.value); });
+            updateCountInfo();
+        }
+
+        trigger?.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openDropdown(!dd.classList.contains('is-open'));
+        });
+        menu?.addEventListener('click', (e) => e.stopPropagation());
+        checkboxes().forEach((cb) => cb.addEventListener('change', updateCountInfo));
+        searchInput?.addEventListener('input', () => filterList(searchInput.value));
+        searchClear?.addEventListener('click', () => {
+            if (searchInput) searchInput.value = '';
+            filterList('');
+            searchInput?.focus();
+        });
+        selectAllBtn?.addEventListener('click', () => {
+            items().forEach((item) => {
+                if (item.style.display === 'none') return;
+                const cb = item.querySelector('.po-multi-checkbox');
+                if (cb) cb.checked = true;
+            });
+            updateCountInfo();
+        });
+        clearAllBtn?.addEventListener('click', () => {
+            items().forEach((item) => {
+                if (item.style.display === 'none') return;
+                const cb = item.querySelector('.po-multi-checkbox');
+                if (cb) cb.checked = false;
+            });
+            updateCountInfo();
+        });
+        cancelBtn?.addEventListener('click', () => {
+            restoreInitial();
+            openDropdown(false);
+        });
+        applyBtn?.addEventListener('click', () => {
+            const selected = checkboxes().filter((c) => c.checked).map((c) => c.value);
+            const val = selected.join(',');
+            const oldVal = hiddenInput ? hiddenInput.value : '';
+            listBrand = val;
+            syncHdrBrandUi(selected);
+            openDropdown(false);
+            if (val !== oldVal && (listLoadedOnce || page.classList.contains('is-psc-list'))) {
+                applyHeaderListFilters({ openPo: false });
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (dd.classList.contains('is-open') && !dd.contains(e.target)) {
+                restoreInitial();
+                openDropdown(false);
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && dd.classList.contains('is-open')) {
+                restoreInitial();
+                openDropdown(false);
+            }
+        });
+
+        updateCountInfo();
+        updateHdrBrandTriggerUI(parseBrandCodes(hiddenInput?.value || listBrand));
     }
 
     const COST_STATUS_STORE = 'pcwCostListStatus:v1';
@@ -644,25 +981,56 @@
     function listStatusBadge(st, po) {
         const poKey = String(po || '');
         if (poKey && listValidatingPos.has(poKey)) {
-            return `<span class="pcb-badge is-validating" title="Validating…">
+            return `<span class="psc-status-badge is-validating" title="Validating…">
                 <span class="psc-badge-spin" aria-hidden="true"></span>
-                Validating…
+                <em>Validating…</em>
             </span>`;
         }
         const s = String(st || 'PENDING').toUpperCase().replace(/\s+/g, '_');
         let cls = 'is-pending';
-        let label = 'PENDING';
+        let icon = 'schedule';
+        let label = 'Pending';
         if (s === 'PASSED') {
             cls = 'is-pass';
+            icon = 'check_circle';
             label = 'Valid';
         } else if (s === 'NEED_TO_REVIEW' || s === 'NEEDS_REVIEW') {
             cls = 'is-review';
-            label = 'NEED TO REVIEW';
+            icon = 'rate_review';
+            label = 'Need to Review';
         } else if (s === 'MAPPING_REQUIRED' || s === 'MISSING_REQUIRED' || s === 'UNMATCHED') {
-            cls = 'is-pending';
-            label = 'MAPPING REQUIRED';
+            cls = 'is-mapping';
+            icon = 'error';
+            label = 'Mapping Required';
         }
-        return `<span class="pcb-badge ${cls}">${esc(label)}</span>`;
+        return `<span class="psc-status-badge ${cls}">
+            <span class="material-icons-round" aria-hidden="true">${icon}</span>
+            <em>${esc(label)}</em>
+        </span>`;
+    }
+
+    function listMatBadge(label) {
+        const raw = String(label || '').trim();
+        if (!raw || raw === '—') {
+            return `<span class="psc-mat-badge is-empty"><em>—</em></span>`;
+        }
+        const low = raw.toLowerCase();
+        let cls = 'is-empty';
+        let icon = 'label';
+        if (low.includes('trim')) {
+            cls = 'is-trims';
+            icon = 'local_offer';
+        } else if (low.includes('fab')) {
+            cls = 'is-fabric';
+            icon = 'layers';
+        } else if (low.includes('mix')) {
+            cls = 'is-mixed';
+            icon = 'category';
+        }
+        return `<span class="psc-mat-badge ${cls}">
+            <span class="material-icons-round" aria-hidden="true">${icon}</span>
+            <em>${esc(raw)}</em>
+        </span>`;
     }
 
     /** Same RESULT buckets as detail KPIs / rowStatusDisplay (not a loose maktx heuristic). */
@@ -869,28 +1237,60 @@
         if (!tbody) return;
         const rows = listFiltered;
         const startIdx = (listPage - 1) * listPageSize;
+        let footItems = 0;
+        let footPassed = 0;
+        let footUnmatched = 0;
+        let footPending = 0;
+        let footValue = 0;
         if (!rows.length) {
-            tbody.innerHTML = '<tr class="pcb-empty"><td colspan="13">No purchase orders match the filters.</td></tr>';
+            tbody.innerHTML = '<tr class="pcb-empty"><td colspan="19">No purchase orders match the filters.</td></tr>';
         } else {
             tbody.innerHTML = rows.map((r, i) => {
                 const sno = startIdx + i + 1;
                 const amt = Number(r.totvalue ?? r.total_value ?? 0) || 0;
-                return `<tr class="pcb-row" data-po="${esc(r.purchase_order)}">
+                const items = Number(r.items_count || 0) || 0;
+                const passed = Number(r._passed || 0) || 0;
+                const unmatched = Number(r._exceptions || 0) || 0;
+                const pending = Number(r._pending || 0) || 0;
+                footItems += items;
+                footPassed += passed;
+                footUnmatched += unmatched;
+                footPending += pending;
+                footValue += amt;
+                return `<tr class="pcb-row">
                     <td class="num">${sno}</td>
                     <td>${listStatusBadge(r._validation_status, r.purchase_order)}</td>
-                    <td><a class="pcb-po-link" href="#" data-po="${esc(r.purchase_order)}">${esc(r.purchase_order)}</a></td>
-                    <td>${fmtDate(r.date)}</td>
-                    <td><span class="pcb-mat-chip">${dash(r._mat_label)}</span></td>
+                    <td><a class="pcb-po-link" href="${esc(detailUrl(r.purchase_order))}"
+                           target="_blank" rel="noopener noreferrer"
+                           data-po="${esc(r.purchase_order)}"
+                           title="Open PO details in new tab">${esc(r.purchase_order)}</a></td>
+                    <td>${fmtDate(r.po_date || r.date)}</td>
+                    <td>${listMatBadge(r._mat_label)}</td>
                     <td>${dash(r.brand_name)}</td>
-                    <td class="num">${qty(r.items_count)}</td>
-                    <td>${dash(r.supplier_full_name)}</td>
+                    <td class="num">${qty(items)}</td>
+                    <td class="psc-vendor-name" title="${esc(r.supplier_full_name || '')}">${dash(r.supplier_full_name)}</td>
                     <td>${dash(r.supplier)}</td>
-                    <td class="num">${qty(r._passed)}</td>
-                    <td class="num">${qty(r._exceptions)}</td>
-                    <td class="num">${qty(r._pending)}</td>
+                    <td class="num">${qty(passed)}</td>
+                    <td class="num">${qty(unmatched)}</td>
+                    <td class="num">${qty(pending)}</td>
                     <td class="num"><span class="pcb-inr-val">₹ ${money(amt).replace(/^₹\s*/, '')}</span></td>
+                    ${listActionCells(r)}
                 </tr>`;
             }).join('');
+        }
+
+        const foot = $('pscListFoot');
+        if (foot) {
+            foot.hidden = !rows.length;
+            if ($('pscFootItems')) $('pscFootItems').textContent = rows.length ? qty(footItems) : '—';
+            if ($('pscFootPassed')) $('pscFootPassed').textContent = rows.length ? qty(footPassed) : '—';
+            if ($('pscFootUnmatched')) $('pscFootUnmatched').textContent = rows.length ? qty(footUnmatched) : '—';
+            if ($('pscFootPending')) $('pscFootPending').textContent = rows.length ? qty(footPending) : '—';
+            if ($('pscFootValue')) {
+                $('pscFootValue').textContent = rows.length
+                    ? `₹ ${money(footValue).replace(/^₹\s*/, '')}`
+                    : '—';
+            }
         }
 
         const pages = Math.max(1, listPageCount || 1);
@@ -1097,10 +1497,14 @@
         if (listFetching) return;
         stopListValidation();
         const mat = selectedMat();
-        const brand = selectedBrand();
+        const brand = opts.brand != null
+            ? String(opts.brand || '').trim()
+            : selectedBrand();
         const pageToLoad = Math.max(1, Number(opts.page != null ? opts.page : 1) || 1);
         const po = digits(opts.po != null ? opts.po : listPoFilter).slice(0, 10);
         listBrand = brand;
+        if ($('pscHdrBrand')) $('pscHdrBrand').value = brand;
+        if ($('pscLkBrand')) $('pscLkBrand').value = brand;
         listPoFilter = po;
 
         const params = new URLSearchParams({
@@ -1117,7 +1521,7 @@
         showList();
         setLoading(true, po ? `Loading PO ${po}…` : 'Loading purchase orders…');
         if ($('pscListBody')) {
-            $('pscListBody').innerHTML = '<tr class="pcb-empty"><td colspan="13">Loading purchase orders…</td></tr>';
+            $('pscListBody').innerHTML = '<tr class="pcb-empty"><td colspan="19">Loading purchase orders…</td></tr>';
         }
         try {
             const res = await fetch(`${cfg.listUrl}?${params}`, {
@@ -1176,17 +1580,21 @@
             return;
         }
         const headers = [
-            'S.No', 'System Validation', 'PO Number', 'PO Date', 'Material Type', 'Brand Name',
+            'S.No', 'Status', 'PO Number', 'PO Date', 'Material', 'Brand Name',
             'No. of Items', 'Vendor Name', 'Vendor Code', 'Passed', 'Unmatched', 'Pending', 'Total PO INR Value',
+            'Remarks', 'Sent / Receive', 'E-Sign',
         ];
         const lines = [headers.join(',')];
         const startIdx = (listPage - 1) * listPageSize;
         rows.forEach((r, i) => {
+            const remarks = Array.isArray(r.remarks_all) && r.remarks_all.length
+                ? r.remarks_all.join(' | ')
+                : (r.remarks || r.status_remarks || '');
             const cells = [
                 startIdx + i + 1,
                 r._validation_status,
                 r.purchase_order,
-                r.date,
+                r.po_date || r.date,
                 r._mat_label,
                 r.brand_name,
                 r.items_count,
@@ -1196,6 +1604,9 @@
                 r._exceptions,
                 r._pending,
                 r.totvalue ?? r.total_value,
+                remarks,
+                r.sent_receive_status || '',
+                r.esign_status || '',
             ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`);
             lines.push(cells.join(','));
         });
@@ -1553,9 +1964,16 @@
 
     /**
      * ACTUAL_COST (Exiting view):
-     *   BUOM EA  → PO Total Value ÷ PO Qty
-     *   BUOM GRS/GRO → (PO Total Value ÷ PO Qty) ÷ 144
+     *   EA            → TotValue / Qty
+     *   GRS / GRO / GR → (TotValue / Qty) / 144 × CONVR
+     *   YD            → (TotValue / Qty) / 0.914 × CONVR
+     *   otherwise     → TotValue / Qty
      */
+    function actualCostConvr(r) {
+        const fx = sourceConvr(r);
+        return (fx !== null && fx > 0) ? fx : 1;
+    }
+
     function actualCostInr(r) {
         if (!r) return null;
         const tot = positiveNum(r.totvalue) ?? positiveNum(r.net_value) ?? positiveNum(r.so_wise_po_val);
@@ -1571,10 +1989,15 @@
             return (stored !== null && stored > 0) ? stored : null;
         }
         const buom = String(r.buom || r.ouom || r.quoted_uom || '').toUpperCase().trim();
-        const isGrs = buom === 'GRS' || buom === 'GRO' || buom === 'GR';
-        const out = isGrs
-            ? Math.round((unit / 144) * 10000) / 10000
-            : Math.round(unit * 10000) / 10000;
+        const convr = actualCostConvr(r);
+        let raw = unit;
+        if (buom === 'GRS' || buom === 'GRO' || buom === 'GR') {
+            raw = (unit / 144) * convr;
+        } else if (buom === 'YD' || buom === 'YDS' || buom === 'YARD') {
+            raw = (unit / 0.914) * convr;
+        }
+        // EA and any other BUOM → TotValue/Qty (no extra factor)
+        const out = Math.round(raw * 10000) / 10000;
         return out > 0 ? out : null;
     }
 
@@ -2526,14 +2949,18 @@
                 ? Number((tot / qty).toFixed(4))
                 : (nVal(r.porate) ?? nVal(r.net_price));
             const actual = actualCostInr(r);
+            const convr = actualCostConvr(r);
             const isGrs = buom === 'GRS' || buom === 'GRO' || buom === 'GR';
+            const isYd = buom === 'YD' || buom === 'YDS' || buom === 'YARD';
             const totTxt = tot == null ? '—' : fmtStep(tot, 4);
             const qtyTxt = qty == null ? '—' : fmtStep(qty, 4);
             const unitTxt = unit == null ? '—' : fmtStep(unit, 4);
             const actualTxt = actual == null ? '—' : fmtStep(actual, 4);
+            const convrTxt = fmtStep(convr, 4);
             steps.push({ label: 'PO Total Value', value: totTxt });
             steps.push({ label: 'PO Qty', value: qtyTxt });
             steps.push({ label: 'BUOM', value: buom });
+            steps.push({ label: 'CONVR', value: convrTxt });
             steps.push({
                 label: 'Unit (TotValue ÷ Qty)',
                 value: `${totTxt} ÷ ${qtyTxt} = ${unitTxt}`,
@@ -2541,12 +2968,18 @@
             if (isGrs) {
                 steps.push({
                     label: 'Formula (GRS)',
-                    value: `(${totTxt} ÷ ${qtyTxt}) ÷ 144 = ${actualTxt}`,
+                    value: `(${totTxt} ÷ ${qtyTxt}) ÷ 144 × ${convrTxt} = ${actualTxt}`,
                 });
-                actualResultExpr = `= (${totTxt} ÷ ${qtyTxt}) ÷ 144 = ${actualTxt}`;
+                actualResultExpr = `= (${totTxt} ÷ ${qtyTxt}) ÷ 144 × ${convrTxt} = ${actualTxt}`;
+            } else if (isYd) {
+                steps.push({
+                    label: 'Formula (YD)',
+                    value: `(${totTxt} ÷ ${qtyTxt}) ÷ 0.914 × ${convrTxt} = ${actualTxt}`,
+                });
+                actualResultExpr = `= (${totTxt} ÷ ${qtyTxt}) ÷ 0.914 × ${convrTxt} = ${actualTxt}`;
             } else {
                 steps.push({
-                    label: 'Formula (EA)',
+                    label: 'Formula (EA / other)',
                     value: `${totTxt} ÷ ${qtyTxt} = ${actualTxt}`,
                 });
                 actualResultExpr = `= ${totTxt} ÷ ${qtyTxt} = ${actualTxt}`;
@@ -2587,6 +3020,8 @@
         };
     }
 
+    let suppressFormulaDocClose = false;
+
     function closeFormulaPop() {
         const pop = $('pscFormulaPop');
         if (pop) pop.hidden = true;
@@ -2600,6 +3035,7 @@
         const pop = $('pscFormulaPop');
         if (!pop || !anchor) return;
         pop.hidden = false;
+        pop.style.zIndex = '1400';
         const rect = anchor.getBoundingClientRect();
         const pad = 10;
         const pw = pop.offsetWidth || 320;
@@ -2735,7 +3171,9 @@
         closeFormulaPop();
         formulaAnchor = anchor;
         if (anchor) anchor.classList.add('is-active');
-        if (pop.parentElement !== document.body) document.body.appendChild(pop);
+        // Always mount above Exiting modal / overlays
+        document.body.appendChild(pop);
+        pop.style.zIndex = '1400';
 
         $('pscFormulaTitle').textContent = info.title;
         $('pscFormulaDesc').textContent = info.desc || '';
@@ -2770,11 +3208,26 @@
         } else {
             ex.hidden = true;
         }
+        suppressFormulaDocClose = true;
         positionFormulaPop(anchor);
+        requestAnimationFrame(() => positionFormulaPop(anchor));
+        setTimeout(() => { suppressFormulaDocClose = false; }, 50);
     }
 
     function openFormulaPop(key, r, anchor) {
-        showDetailPop(explainFor(key, r), anchor);
+        const info = explainFor(key, r) || {
+            title: String(key || 'Value').replace(/_/g, ' ').toUpperCase(),
+            desc: 'Field value detail',
+            formula: String(key || ''),
+            example: '',
+            steps: [
+                { label: 'Field', value: String(key || '—') },
+                { label: 'Value', value: formatExplainValue(key, r) },
+            ],
+            resultLabel: String(key || 'Value'),
+            resultExpr: `= ${formatExplainValue(key, r)}`,
+        };
+        showDetailPop(info, anchor);
     }
 
     function openMetricPop(key, item, anchor) {
@@ -4071,21 +4524,25 @@
         }
     }
 
-    async function portalRevertPo() {
+    async function portalRevertPo(poOverride, btnEl) {
         if (!cfg.canPortalRevert) {
             toast('You do not have Portal Revert permission');
             return;
         }
-        if (!activePo) return;
+        const po = digits(poOverride || activePo);
+        if (!po) return;
         if (!window.confirm(
-            `Portal Revert PO ${activePo}?\n\n`
+            `Portal Revert PO ${po}?\n\n`
             + '• Deletes rows from po_release_log\n'
             + '• Deletes PO PDF / e-sign files\n\n'
             + 'This does NOT call SAP.'
         )) return;
-        const btn = $('pscPortalRevertBtn');
+        const btn = btnEl || $('pscPortalRevertBtn');
+        const label = btn?.querySelector('span:last-child');
+        const prevLabel = label?.textContent || 'Portal Revert';
         if (btn) btn.disabled = true;
-        setLoading(true, `Portal reverting PO ${activePo}…`);
+        if (label) label.textContent = 'Reverting…';
+        if (!btnEl) setLoading(true, `Portal reverting PO ${po}…`);
         try {
             const res = await fetch(cfg.portalRevertUrl, {
                 method: 'POST',
@@ -4095,25 +4552,52 @@
                     'X-Requested-With': 'XMLHttpRequest',
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({ po: activePo, action: 'portal_revert' }),
+                body: JSON.stringify({ po, action: 'portal_revert' }),
             });
             const json = await res.json().catch(() => null);
             if (!res.ok || !json || json.success === false) {
                 throw new Error(json?.message || json?.error || 'Portal revert failed');
             }
             toast(json.message || 'Portal revert completed');
-            await openPo(activePo);
+            if (activePo && digits(activePo) === po) {
+                await openPo(activePo);
+            } else if (listLoadedOnce) {
+                void fetchList({ page: listPage, resetCache: true });
+            }
         } catch (err) {
             toast(err.message || 'Portal revert failed');
-            setLoading(false);
+            if (!btnEl) setLoading(false);
             syncPassButton();
         } finally {
+            if (btnEl && label) label.textContent = prevLabel;
+            if (btnEl && cfg.canPortalRevert) btnEl.disabled = false;
             syncPassButton();
         }
     }
 
     function bind() {
         bindLookupBrandDropdown();
+        bindHeaderBrandDropdown();
+
+        document.querySelectorAll('input[name="psc_hdr_mat"]').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                if (!radio.checked) return;
+                setMat(radio.value);
+                if (listLoadedOnce || page.classList.contains('is-psc-list')) {
+                    applyHeaderListFilters({ openPo: false });
+                }
+            });
+        });
+        $('pscListHeaderFilters')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            applyHeaderListFilters({ openPo: true });
+        });
+        $('pscHdrBackBtn')?.addEventListener('click', () => backToFilters());
+        $('pscHdrListPo')?.addEventListener('input', () => {
+            const el = $('pscHdrListPo');
+            if (!el) return;
+            el.value = digits(el.value).slice(0, 10);
+        });
 
         document.querySelectorAll('.psc-lk-mat').forEach((btn) => {
             btn.addEventListener('click', () => {
@@ -4176,11 +4660,73 @@
             applyListFilter();
         });
         $('pscListBody')?.addEventListener('click', (e) => {
-            const link = e.target.closest('[data-po]');
+            const remarksBtn = e.target.closest('button.pcb-remarks-btn');
+            if (remarksBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const po = remarksBtn.getAttribute('data-po');
+                if (po) window.open(workbenchUrl(po, 'remarks'), '_blank', 'noopener');
+                return;
+            }
+            const sentBtn = e.target.closest('button.pcb-sent-btn');
+            if (sentBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (sentBtn.disabled || cfg.canEsign === false) {
+                    toast('You do not have Sent / eSign access');
+                    return;
+                }
+                const po = sentBtn.getAttribute('data-po');
+                if (po) window.open(workbenchUrl(po, 'sent'), '_blank', 'noopener');
+                return;
+            }
+            const mailBtn = e.target.closest('button.pcb-mail-btn');
+            if (mailBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const tip = mailBtn.getAttribute('title') || 'No sent / receive log';
+                toast(tip, 4000);
+                return;
+            }
+            const esignBtn = e.target.closest('button.pcb-esign-btn');
+            if (esignBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (esignBtn.disabled || cfg.canEsign === false) {
+                    toast('You do not have eSign access');
+                    return;
+                }
+                const po = esignBtn.getAttribute('data-po');
+                if (po) window.open(workbenchUrl(po, 'esign'), '_blank', 'noopener');
+                return;
+            }
+            const revertBtn = e.target.closest('button.pcb-portal-revert-btn');
+            if (revertBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                void portalRevertPo(revertBtn.getAttribute('data-po'), revertBtn);
+                return;
+            }
+            const pdfBtn = e.target.closest('button.pcb-pdf-btn');
+            if (pdfBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const po = pdfBtn.getAttribute('data-po');
+                const href = pdfUrlFor(po);
+                if (href) window.open(href, '_blank', 'noopener');
+                return;
+            }
+            // Only PO number link opens detail — ignore rest of the row
+            const link = e.target.closest('a.pcb-po-link[data-po]');
             if (!link) return;
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+                return;
+            }
             e.preventDefault();
-            const po = link.getAttribute('data-po') || '';
-            if (po) void openPo(po);
+            const href = link.getAttribute('href') || detailUrl(link.getAttribute('data-po') || '');
+            if (href && href !== '#') {
+                window.open(href, '_blank', 'noopener,noreferrer');
+            }
         });
         $('pscListTable')?.querySelectorAll('th[data-sort]').forEach((th) => {
             th.addEventListener('click', () => {
@@ -4303,7 +4849,7 @@
             });
         });
         const onExitingCellClick = (e) => {
-            const btn = e.target.closest('button.pcw-formula-cell');
+            const btn = e.target.closest('button.pcw-formula-cell[data-explain]');
             if (!btn) return;
             e.preventDefault();
             e.stopPropagation();
@@ -4312,19 +4858,26 @@
             const inModal = !!btn.closest('#pscExitingModal');
             let row = null;
             if (inModal) {
-                row = modalExitingRows[idx] || null;
+                row = modalExitingRows[idx]
+                    || modalExitingRows[0]
+                    || null;
             } else {
                 const item = asideItems.find((x) => x.key === activeItemKey);
-                row = item?.rows?.[idx] || null;
+                row = item?.rows?.[idx] || item?.rows?.[0] || null;
             }
-            if (!key || !row) return;
+            if (!key) return;
+            if (!row) {
+                toast('No row data for this value');
+                return;
+            }
             if (btn.classList.contains('is-active') && !$('pscFormulaPop')?.hidden) {
                 closeFormulaPop();
                 return;
             }
             openFormulaPop(key, row, btn);
         };
-        ['pscSoBody', 'pscBomBody', 'pscCostBody', 'pscExitingBody', 'pscExitingModalBody'].forEach((id) => {
+        // Delegate on stable parents (modal body is re-rendered; listeners on body stay)
+        ['pscSoBody', 'pscBomBody', 'pscCostBody', 'pscExitingBody', 'pscExitingModalBody', 'pscExitingModal'].forEach((id) => {
             $(id)?.addEventListener('click', onExitingCellClick);
         });
         $('pscMetricRow')?.addEventListener('click', (e) => {
@@ -4346,6 +4899,7 @@
         });
         $('pscFormulaClose')?.addEventListener('click', closeFormulaPop);
         document.addEventListener('click', (e) => {
+            if (suppressFormulaDocClose) return;
             const pop = $('pscFormulaPop');
             if (!pop || pop.hidden) return;
             if (e.target.closest('#pscFormulaPop')
@@ -4402,6 +4956,7 @@
             if (urlPo) startPo = urlPo;
         } catch (_) {}
         setMat(startMat);
+        if (listBrand) syncHdrBrandUi(listBrand);
         if (startPo && $('pscPoInput')) $('pscPoInput').value = startPo;
         if (startPo) {
             void openPo(startPo);

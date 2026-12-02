@@ -72,6 +72,94 @@ $activePanel = 'sale';
                 <span class="material-icons-round">home</span>
             </a>
             <div class="rpt-name" id="pscPageTitle"><strong>PO Wise Costing Validation</strong></div>
+            <?php
+                $hdrBrands = is_array($brands ?? null) ? $brands : [];
+                $hdrMat = in_array($startMat, ['fabric', 'trims'], true) ? $startMat : 'all';
+            ?>
+            <form class="rpt-search prod-filters po-filters pcb-header-filters psc-list-header-filters"
+                  id="pscListHeaderFilters" autocomplete="off" novalidate
+                  aria-label="PO list filters" hidden>
+                <div class="pcb-mat-seg" role="radiogroup" aria-label="Material type">
+                    <label class="pcb-mat-opt">
+                        <input type="radio" name="psc_hdr_mat" value="all"<?= $hdrMat === 'all' ? ' checked' : '' ?>>
+                        <span>All</span>
+                    </label>
+                    <label class="pcb-mat-opt">
+                        <input type="radio" name="psc_hdr_mat" value="fabric"<?= $hdrMat === 'fabric' ? ' checked' : '' ?>>
+                        <span>Fabric</span>
+                    </label>
+                    <label class="pcb-mat-opt">
+                        <input type="radio" name="psc_hdr_mat" value="trims"<?= $hdrMat === 'trims' ? ' checked' : '' ?>>
+                        <span>Trims</span>
+                    </label>
+                </div>
+                <div class="po-multi-dropdown pcb-header-brand psc-hdr-brand" id="pscHdrBrandDropdown" title="Filter by brand name">
+                    <input type="hidden" name="brand" id="pscHdrBrand" value="">
+                    <button type="button" class="po-multi-trigger" id="pscHdrBrandTrigger"
+                            aria-haspopup="true" aria-expanded="false" aria-label="Brand name">
+                        <span class="material-icons-round po-multi-icon">sell</span>
+                        <span class="po-multi-label" id="pscHdrBrandLabel">All Brands</span>
+                        <span class="po-multi-badge" id="pscHdrBrandBadge" style="display:none;">0</span>
+                        <span class="material-icons-round po-multi-arrow">expand_more</span>
+                    </button>
+                    <div class="po-multi-menu" id="pscHdrBrandMenu" role="menu">
+                        <div class="po-multi-search-wrap">
+                            <span class="material-icons-round">search</span>
+                            <input type="text" id="pscHdrBrandSearch" class="po-multi-search" placeholder="Search brands…" autocomplete="off">
+                            <button type="button" id="pscHdrBrandSearchClear" class="po-multi-search-clear" style="display:none;" title="Clear search">
+                                <span class="material-icons-round">close</span>
+                            </button>
+                        </div>
+                        <div class="po-multi-actions">
+                            <button type="button" class="po-multi-action-btn" id="pscHdrBrandSelectAll">Select All</button>
+                            <span class="po-multi-action-dot">|</span>
+                            <button type="button" class="po-multi-action-btn" id="pscHdrBrandClearAll">Clear All</button>
+                            <span class="po-multi-selected-info" id="pscHdrBrandCountInfo">
+                                0 of <?= count($hdrBrands) ?> selected
+                            </span>
+                        </div>
+                        <div class="po-multi-list" id="pscHdrBrandList">
+                            <?php foreach ($hdrBrands as $b): ?>
+                                <?php
+                                $bCode = (string) ($b['code'] ?? '');
+                                $bName = (string) ($b['name'] ?? $bCode);
+                                if ($bCode === '') {
+                                    continue;
+                                }
+                                ?>
+                                <label class="po-multi-item" data-code="<?= e($bCode) ?>" data-name="<?= e(strtolower($bName)) ?>">
+                                    <input type="checkbox" class="po-multi-checkbox" value="<?= e($bCode) ?>">
+                                    <span class="po-multi-item-name"><?= e($bName) ?></span>
+                                    <span class="po-multi-item-code"><?= e($bCode) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="po-multi-footer">
+                            <button type="button" class="po-multi-btn-cancel" id="pscHdrBrandCancel">Cancel</button>
+                            <button type="button" class="po-multi-btn-apply" id="pscHdrBrandApply">
+                                <span class="material-icons-round">check</span>
+                                <span>Apply</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <label class="rpt-field po-direct-search pcb-header-search" title="Search PO number">
+                    <span class="material-icons-round">search</span>
+                    <input type="search" id="pscHdrListPo" name="po_search" value=""
+                           placeholder="Search PO #"
+                           inputmode="numeric" maxlength="10" autocomplete="off"
+                           aria-label="Search purchase order number">
+                </label>
+                <button type="submit" class="psc-hdr-search-btn" id="pscHdrListSearchBtn" title="Apply filters / open PO">
+                    <span class="material-icons-round">search</span>
+                    <span>Search</span>
+                </button>
+                <button type="button" class="psc-hdr-back-btn" id="pscHdrBackBtn"
+                        title="Back to filters" aria-label="Back to lookup filters">
+                    <span class="material-icons-round" aria-hidden="true">arrow_back</span>
+                    <span>Back</span>
+                </button>
+            </form>
             <form class="pcw-control-bar" id="pscHeaderForm" autocomplete="off" novalidate hidden>
                 <label class="pcw-cb-po">
                     <span>PURCH ORD NO</span>
