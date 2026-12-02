@@ -50,6 +50,7 @@
         pdfUrl: page.dataset.pdfUrl || 'purchase-order/pdf',
         purchaseOrderUrl: page.dataset.purchaseOrderUrl || 'purchase-order',
         listUrl: page.dataset.listUrl || 'posalecosting/data',
+        zcostUrl: page.dataset.zcostUrl || 'zcost',
         canPass: page.dataset.canPassPo === '1',
         canValidate: page.dataset.canValidate === '1',
         canSapRevert: page.dataset.canSapRevert === '1',
@@ -87,6 +88,8 @@
     let activeItemKey = '';
     let activeTab = 'exiting';
     let chargesSummary = null;
+    /** Flat rows shown in the View modal (all PO items). */
+    let modalExitingRows = [];
     let chargesLoading = false;
     let matchRow = null;
     let matchPickKey = '';
@@ -163,9 +166,9 @@
         },
         budget_per_price: { api: 'PURP', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Budget Per.Price = zCOST PURP only (never RATE).' },
         budget_cost_per_gmt: {
-            api: 'TOTALINR / GROSS',
+            api: 'TOTALINR',
             source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
-            desc: 'Budget Cost Per Garment = TOTALINR ÷ GROSS (zCOST total in INR / gross).',
+            desc: 'Budget Cost Per Garment = zCOST TOTALINR only (not ÷ GROSS).',
         },
         costing_rate: {
             api: 'PURP × CONVR',
@@ -196,14 +199,14 @@
         po_currency: { api: 'DocumentCurrency', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO document currency (PO_CURRENCY).' },
         budget_inr: { api: 'TOTALINR', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS / TEMPFIN', desc: 'Budget total in INR (BUDGET_INR / TOTALINR).' },
         budget_currency: {
-            api: 'INR (display)',
-            source: 'Exiting Data UI',
-            desc: 'Budget Currency always shown as INR. Foreign PURP is converted with CONVR for Budget Per.Price.',
+            api: 'CURUNIT',
+            source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
+            desc: 'Budget Currency = zCOST CURUNIT (currency of the budget).',
         },
         budget_conv_rt: {
-            api: '1 (INR display) / source CONVR',
+            api: 'CONVR',
             source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
-            desc: 'Budget Conv RT in UI is 1 when amounts are shown in INR. Source CONVR (e.g. 90 for USD) is only used to convert PURP → INR.',
+            desc: 'Budget Conv RT = zCOST CONVR (FX rate, e.g. 87 for USD).',
         },
         conv: {
             api: 'TEMPFIN.CONV / default 1',
@@ -322,12 +325,80 @@
         return `${u.toString()}#page=2&toolbar=0&navpanes=0&scrollbar=0&view=FitH`;
     }
 
+    function syncExitingModalTable() {
+        const srcTable = document.querySelector('#pscDetail .psc-exiting-table');
+        const head = $('pscExitingModalHead');
+        const body = $('pscExitingModalBody');
+        const title = $('pscExitingModalTitle');
+        if (!head || !body) return;
+        const srcHead = srcTable?.querySelector('thead');
+        head.innerHTML = srcHead ? srcHead.innerHTML : '';
+
+        // Full PO validation: every aside item / SO-wise row
+        const packed = [];
+        (asideItems || []).forEach((it) => {
+            const rows = Array.isArray(it.rows) ? it.rows : [];
+            rows.forEach((r) => packed.push({ item: it, row: r }));
+        });
+        if (!packed.length && Array.isArray(validatePayload?.records)) {
+            validatePayload.records.forEach((r) => packed.push({ item: null, row: r }));
+        }
+        modalExitingRows = packed.map((p) => p.row);
+        body.innerHTML = packed.length
+            ? packed.map((p, i) => buildExitingRowHtml(p.row, i, p.item, packed.map((x) => x.row))).join('')
+            : '<tr class="pwv-empty-row"><td colspan="30">No exiting view data for this PO.</td></tr>';
+
+        if (title) {
+            const n = packed.length;
+            title.textContent = activePo
+                ? `Exiting view · PO ${activePo} · ${n} row${n === 1 ? '' : 's'}`
+                : 'Exiting view';
+        }
+    }
+
+    function openExitingViewModal() {
+        if (!activePo) {
+            toast('Load a purchase order first');
+            return;
+        }
+        setTab('exiting');
+        syncExitingModalTable();
+        const modal = $('pscExitingModal');
+        if (!modal) return;
+        if (modal.parentElement !== document.body) {
+            document.body.appendChild(modal);
+        }
+        modal.hidden = false;
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('psc-exiting-modal-open');
+        requestAnimationFrame(() => modal.classList.add('is-open'));
+    }
+
+    function closeExitingViewModal() {
+        const modal = $('pscExitingModal');
+        if (!modal) return;
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('psc-exiting-modal-open');
+        window.setTimeout(() => {
+            if (!modal.classList.contains('is-open')) modal.hidden = true;
+        }, 180);
+        closeFormulaPop();
+    }
+
     function syncItemActions() {
         const inDetail = page.classList.contains('is-psc-detail') && !!activePo;
+        const viewBtn = $('pscExitingViewBtn');
         const pdfBtn = $('pscOpenPdfBtn');
         const remarksBtn = $('pscRemarksBtn');
         const esignBtn = $('pscEsignBtn');
         const sentBtn = $('pscSentBtn');
+        if (viewBtn) {
+            viewBtn.disabled = !inDetail;
+            viewBtn.title = inDetail
+                ? 'Open full PO Exiting view (all items) in a modal'
+                : 'Load a purchase order first';
+        }
         if (pdfBtn) {
             pdfBtn.disabled = !inDetail;
             pdfBtn.title = inDetail ? 'Open PO PDF in a new tab' : 'Load a purchase order first';
@@ -1078,31 +1149,71 @@
         return c;
     }
 
-    /** Source zCOST FX rate (USD→INR may be 90). */
+    function padPosnr(itemNo) {
+        const digitsOnly = String(itemNo ?? '').replace(/\D/g, '');
+        if (!digitsOnly) return '000010';
+        return digitsOnly.padStart(6, '0').slice(-6);
+    }
+
+    /** Open Sales Costing Sheet (zCOST) for QuotationNo / VBELN. */
+    function zcostViewUrl(quote, itemNo) {
+        const raw = String(quote ?? '').trim();
+        const q = (raw.match(/\d+/) || [raw])[0];
+        if (!q) return '';
+        const item = String(itemNo ?? '').trim();
+        const posnr = /^\d+$/.test(item.replace(/^0+/, '') || item) ? padPosnr(item) : '000010';
+        const base = String(cfg.zcostUrl || 'zcost').trim() || 'zcost';
+        try {
+            const u = new URL(base, window.location.origin);
+            u.searchParams.set('vbeln', q);
+            u.searchParams.set('posnr', posnr);
+            u.searchParams.set('view', '1');
+            return u.href;
+        } catch (err) {
+            return `zcost?vbeln=${encodeURIComponent(q)}&posnr=${encodeURIComponent(posnr)}&view=1`;
+        }
+    }
+
+    function quotationLinkHtml(quote, itemNo) {
+        const q = String(quote ?? '').trim();
+        if (!q) return '—';
+        const href = zcostViewUrl(q, itemNo);
+        if (!href) return esc(q);
+        return `<a class="pcw-quote-link" href="${esc(href)}" data-quote="${esc(q)}" target="_blank" rel="noopener noreferrer" title="Open Sales Costing Sheet">${esc(q)}</a>`;
+    }
+
+    /** Source zCOST FX rate (USD→INR may be 87 / 90). */
     function sourceConvr(r) {
         return positiveNum(r?.convr) ?? positiveNum(r?.budget_conv_rt) ?? null;
     }
 
-    /** Budget Per.Price in INR: PURP when already INR, else PURP × CONVR. */
-    function budgetPerPriceInr(r) {
+    /** Budget Currency = zCOST CURUNIT (USD / INR / …). */
+    function budgetCurrencyDisplay(r) {
+        return normalizeCurr(r?.curunit || r?.budget_currency || r?.quoted_currency || 'INR');
+    }
+
+    /** Budget Per.Price = raw PURP only (never RATE / never × CONVR). */
+    function budgetPerPriceDisplay(r) {
         const purp = positiveNum(r?.purp) ?? positiveNum(r?.budget_per_price);
+        return purp == null ? null : Number(purp.toFixed(4));
+    }
+
+    /** COSTING RATE = PURP × CONVR (Excel). */
+    function costingRateDisplay(r) {
+        const purp = budgetPerPriceDisplay(r);
         if (purp == null) return null;
-        const curr = normalizeCurr(r?.curunit || r?.budget_currency || r?.quoted_currency || 'INR');
-        if (curr === 'INR') return Number(purp.toFixed(4));
         const fx = sourceConvr(r) ?? 1;
         return Number((purp * fx).toFixed(4));
     }
 
-    /**
-     * UI Budget Conv RT: always 1 when Budget Currency is shown as INR
-     * (FX already applied into Budget Per.Price). Source CONVR kept for formula detail.
-     */
+    /** Budget Conv RT = zCOST CONVR (e.g. 87 for USD). */
     function budgetConvRtDisplay(r) {
-        const curr = normalizeCurr(r?.curunit || r?.budget_currency || r?.quoted_currency || 'INR');
-        const fx = sourceConvr(r);
-        if (curr === 'INR') return fx != null ? fx : 1;
-        // Foreign CURUNIT → amounts converted to INR, so displayed Conv RT is 1
-        return 1;
+        return sourceConvr(r) ?? 1;
+    }
+
+    /** @deprecated use costingRateDisplay — kept for older call sites */
+    function budgetPerPriceInr(r) {
+        return costingRateDisplay(r);
     }
 
     /**
@@ -2094,12 +2205,15 @@
             return cons != null ? String(cons) : '—';
         }
         if (key === 'budget_per_price') {
-            const purpInr = budgetPerPriceInr(r);
-            return purpInr != null ? fmtStep(purpInr, 4) : '—';
+            const purp = budgetPerPriceDisplay(r);
+            return purp != null ? fmtStep(purp, 4) : '—';
         }
-        if (key === 'budget_cost_per_gmt') return String(nVal(r.budget_cost_per_gmt) ?? nVal(r.expected_unit_cost) ?? nVal(r.rate) ?? '—');
+        if (key === 'budget_cost_per_gmt' || key === 'budget_inr' || key === 'total_inr') {
+            const totalInr = positiveNum(r.total_inr) ?? positiveNum(r.budget_inr) ?? positiveNum(r.cost_total_inr);
+            return totalInr != null ? fmtStep(totalInr, 4) : '—';
+        }
         if (key === 'costing_rate') {
-            const rate = budgetPerPriceInr(r);
+            const rate = costingRateDisplay(r);
             return rate != null ? fmtStep(rate, 4) : '—';
         }
         if (key === 'porate') return String(nVal(r.porate) ?? nVal(r.net_price) ?? '—');
@@ -2120,8 +2234,8 @@
         if (key === 'ouom') return String(r.ouom || r.buom || '—');
         if (key === 'po_currency') return String(r.po_currency || r.currency || 'INR');
         if (key === 'budget_inr') return String(nVal(r.budget_inr) ?? nVal(r.cost_total_inr) ?? nVal(r.total_inr) ?? '—');
-        if (key === 'budget_currency') return 'INR';
-        if (key === 'budget_conv_rt') return String(budgetConvRtDisplay(r));
+        if (key === 'budget_currency') return budgetCurrencyDisplay(r);
+        if (key === 'budget_conv_rt') return fmtStep(budgetConvRtDisplay(r), 4);
         if (key === 'conv') return fmtStep(unitConvDisplay(r), 4);
         if (key === 'buom') return sanitizeUom(r.buom || r.quoted_uom || r.ouom) || '—';
         if (key === 'quotation') {
@@ -2217,29 +2331,17 @@
             steps.push({ label: 'Costing rate (TOTALINR/GROSS)', value: costRate === null ? '—' : String(costRate) });
         }
         if (key === 'costing_rate' || key === 'budget_per_price' || key === 'budget_conv_rt' || key === 'budget_currency') {
-            const purp = positiveNum(r.purp) ?? positiveNum(r.budget_per_price);
-            const fx = sourceConvr(r) ?? 1;
-            const srcCurr = normalizeCurr(r.curunit || r.budget_currency || r.quoted_currency || 'INR');
-            const rate = budgetPerPriceInr(r);
-            const uiConv = budgetConvRtDisplay(r);
-            steps.push({ label: 'PURP (source)', value: purp == null ? '—' : String(purp) });
-            steps.push({ label: 'Source CURUNIT', value: srcCurr });
-            steps.push({ label: 'Source CONVR (API)', value: String(fx) });
-            steps.push({ label: 'Budget Currency (UI)', value: 'INR' });
-            steps.push({
-                label: 'Budget Conv RT (UI)',
-                value: srcCurr === 'INR'
-                    ? String(uiConv)
-                    : `1 (source CONVR ${fx} already applied into Per.Price)`,
-            });
-            steps.push({
-                label: srcCurr === 'INR' ? 'Budget Per.Price (INR)' : 'Budget Per.Price (PURP × CONVR → INR)',
-                value: rate == null ? '—' : (srcCurr === 'INR' ? String(rate) : `${purp} × ${fx} = ${rate}`),
-            });
+            const purp = budgetPerPriceDisplay(r);
+            const fx = budgetConvRtDisplay(r);
+            const srcCurr = budgetCurrencyDisplay(r);
+            const rate = costingRateDisplay(r);
+            steps.push({ label: 'PURP → Budget Per.Price', value: purp == null ? '—' : fmtStep(purp, 4) });
+            steps.push({ label: 'CURUNIT → Budget Currency', value: srcCurr });
+            steps.push({ label: 'CONVR → Budget Conv RT', value: fmtStep(fx, 4) });
             if (key === 'costing_rate') {
                 steps.push({
-                    label: 'COSTING RATE PO',
-                    value: rate == null ? '—' : `${rate} INR`,
+                    label: 'COSTING RATE (PURP × CONVR)',
+                    value: rate == null ? '—' : `${fmtStep(purp, 4)} × ${fmtStep(fx, 4)} = ${fmtStep(rate, 4)}`,
                 });
             }
         }
@@ -2659,114 +2761,143 @@
         renderExitingDataTab(item, rows);
     }
 
-    function renderExitingDataTab(item, rows) {
-        const body = $('pscExitingBody');
-        if (!body) return;
-        const list = Array.isArray(rows) ? rows : [];
-        const totalSoQty = list.reduce((sum, r) => (
-            sum + (Number(r.reqqty || r.req_bom_quantity || 0) || 0)
+    function buildExitingRowHtml(r, i, item, list) {
+        const peers = Array.isArray(list) ? list : [r];
+        const totalSoQty = peers.reduce((sum, row) => (
+            sum + (Number(row.reqqty || row.req_bom_quantity || 0) || 0)
         ), 0);
         const orderQty = Number(
             item?.po_qty
-            || list[0]?.tot_poqty
-            || list[0]?.order_qty
-            || list[0]?.po_qty
+            || r.tot_poqty
+            || r.order_qty
+            || r.po_qty
+            || peers[0]?.tot_poqty
+            || peers[0]?.order_qty
+            || peers[0]?.po_qty
             || 0
         ) || 0;
         const itemPoRate = Number(
             item?.po_rate
-            || list[0]?.porate
-            || list[0]?.net_price
+            || r.porate
+            || r.net_price
+            || peers[0]?.porate
+            || peers[0]?.net_price
             || 0
         ) || 0;
+        const fgMat = String(r.style || r.fg_material || r.Style || '').trim();
+        const fgMatDesc = String(
+            r.fg_material_desc || r.style_description || r.OrderHeaderMaterial || ''
+        ).trim() || fgMat;
+        const fgQty = nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
+        const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom) ?? fgQty;
+        const poMat = String(r.material || item?.material || '').trim();
+        const poDesc = String(r.mat_desc || r.material_desc || r.description || item?.name || '').trim();
+        const poGroup = String(r.matgroup || r.material_group || '').trim();
+        const reqBom = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
+        const cons = (fgBom > 0)
+            ? Number((reqBom / fgBom).toFixed(6))
+            : (Number(r.consumption || r.budgeted_cons || 0) || 0);
+        const totalReq = Number((fgBom * cons).toFixed(4));
+        const poQty = Number(r.tot_poqty || r.po_qty || r.order_qty || orderQty || 0) || 0;
+        // When modal shows all PO items, SO-wise share uses this row's own req vs peers of same PO item
+        const itemPeers = peers.filter((row) => String(row.material || '') === poMat
+            || String(row.poitem || row.po_item || '') === String(r.poitem || r.po_item || ''));
+        const peerList = itemPeers.length ? itemPeers : peers;
+        const peerSoQty = peerList.reduce((sum, row) => (
+            sum + (Number(row.reqqty || row.req_bom_quantity || 0) || 0)
+        ), 0);
+        const soWiseQty = peerSoQty > 0
+            ? Number(((orderQty * totalReq) / peerSoQty).toFixed(4))
+            : (Number(r.so_wise_poqty || 0) || 0);
+        const uom = String(r.ouom || r.unit || item?.uom || '').trim();
+        const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? itemPoRate;
+        const poCurr = String(r.po_currency || r.currency || 'INR').trim() || 'INR';
+        // Excel: Budget Consumption=GROSS; Per.Price=PURP; Currency=CURUNIT; Conv RT=CONVR
+        // COSTING RATE = PURP × CONVR (e.g. 0.25 × 87)
+        const budgetCons = positiveNum(r.gross) ?? positiveNum(r.net) ?? positiveNum(r.budgeted_cons);
+        const budgetPerPrice = budgetPerPriceDisplay(r);
+        const budgetCurr = budgetCurrencyDisplay(r);
+        const budgetConvRt = budgetConvRtDisplay(r);
+        // Exiting view: Budget Cost Per Garment = TOTALINR only (not TOTALINR÷GROSS)
+        const budgetTotalInr = positiveNum(r.total_inr) ?? positiveNum(r.budget_inr)
+            ?? positiveNum(r.cost_total_inr) ?? positiveNum(r.budget_cost_per_piece);
+        // CONV: TEMPFIN when present; else 1 (Excel default — ZCOST has no CONV field)
+        const unitConv = unitConvDisplay(r);
+        // SO Wise PO Value = Per Rate (PO) × SO Wise QTY × CONV
+        const soWiseVal = Number((Number(perRate || 0) * soWiseQty * unitConv).toFixed(2));
+        const costingRate = costingRateDisplay(r);
+        r._total_so_qty = peerSoQty || totalSoQty;
+        r._so_wise_qty = soWiseQty;
+        r._so_wise_value = soWiseVal;
+        r._costing_rate = costingRate;
+        const buom = sanitizeUom(r.buom || r.quoted_uom || uom) || sanitizeUom(uom) || '';
+        const poRate = perRate;
+        const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.po_unit_cost);
+        const saleOrder = String(
+            r.salordno || r.sales_order || (Array.isArray(r.sales_orders) ? r.sales_orders[0] : '') || ''
+        ).trim();
+        // Quotation column = QuotationNo (per SO), NOT CostingQuotationNo
+        const quotation = String(
+            r.quotation
+            || (Array.isArray(r.quotations) ? r.quotations[0] : '')
+            || r.customer_quotation
+            || ''
+        ).trim();
+        const quoteItem = String(
+            r.costing_item_no || r.quotation_item || r.posnr || r.QuotationItem || '000010'
+        ).trim();
+        const st = rowStatusDisplay(r);
+        const statusBadgeCls = st.key === 'ok'
+            ? 'is-valid'
+            : (st.key === 'mapping' ? 'is-mapping-warn' : 'is-fail');
+        const toneCls = st.key === 'ok'
+            ? 'is-tone-ok'
+            : (st.key === 'mapping' ? 'is-tone-mapping' : 'is-tone-review');
 
-        body.innerHTML = list.map((r, i) => {
-            const fgMat = String(r.style || r.fg_material || r.Style || '').trim();
-            const fgMatDesc = String(
-                r.fg_material_desc || r.style_description || r.OrderHeaderMaterial || ''
-            ).trim() || fgMat;
-            const fgQty = nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
-            const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom) ?? fgQty;
-            const poMat = String(r.material || item?.material || '').trim();
-            const poDesc = String(r.mat_desc || r.material_desc || r.description || item?.name || '').trim();
-            const poGroup = String(r.matgroup || r.material_group || '').trim();
-            const reqBom = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
-            const cons = (fgBom > 0)
-                ? Number((reqBom / fgBom).toFixed(6))
-                : (Number(r.consumption || r.budgeted_cons || 0) || 0);
-            const totalReq = Number((fgBom * cons).toFixed(4));
-            const poQty = Number(r.tot_poqty || r.po_qty || r.order_qty || orderQty || 0) || 0;
-            const soWiseQty = totalSoQty > 0
-                ? Number(((orderQty * totalReq) / totalSoQty).toFixed(4))
-                : (Number(r.so_wise_poqty || 0) || 0);
-            const uom = String(r.ouom || r.unit || item?.uom || '').trim();
-            const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? itemPoRate;
-            const poCurr = String(r.po_currency || r.currency || 'INR').trim() || 'INR';
-            // Excel: Budget Consumption = GROSS; Per.Price / Currency / Conv RT shown in INR terms
-            // Foreign PURP×CONVR → INR Per.Price; UI Conv RT then = 1 (not raw FX 90)
-            const budgetCons = positiveNum(r.gross) ?? positiveNum(r.net) ?? positiveNum(r.budgeted_cons);
-            const budgetPerPrice = budgetPerPriceInr(r);
-            const budgetCurr = 'INR';
-            const budgetConvRt = budgetConvRtDisplay(r);
-            const budgetGmt = nVal(r.budget_cost_per_gmt) ?? nVal(r.budget_cost_per_piece)
-                ?? nVal(r.expected_unit_cost) ?? nVal(r.rate);
-            // CONV: TEMPFIN when present; else 1 (Excel default — ZCOST has no CONV field)
-            const unitConv = unitConvDisplay(r);
-            // SO Wise PO Value = Per Rate (PO) × SO Wise QTY × CONV
-            const soWiseVal = Number((Number(perRate || 0) * soWiseQty * unitConv).toFixed(2));
-            const costingRate = budgetPerPrice;
-            r._total_so_qty = totalSoQty;
-            r._so_wise_qty = soWiseQty;
-            r._so_wise_value = soWiseVal;
-            r._costing_rate = costingRate;
-            const buom = sanitizeUom(r.buom || r.quoted_uom || uom) || sanitizeUom(uom) || '';
-            const poRate = perRate;
-            const bomConversion = cons;
-            const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.po_unit_cost);
-            const saleOrder = String(
-                r.salordno || r.sales_order || (Array.isArray(r.sales_orders) ? r.sales_orders[0] : '') || ''
-            ).trim();
-            // Quotation column = QuotationNo (per SO), NOT CostingQuotationNo
-            const quotation = String(
-                r.quotation
-                || (Array.isArray(r.quotations) ? r.quotations[0] : '')
-                || r.customer_quotation
-                || ''
-            ).trim();
+        return `<tr data-row-idx="${i}" class="psc-exiting-row ${toneCls}">
+            <td>${cellBtn('salordno', i, dash(saleOrder))}</td>
+            <td>${quotationLinkHtml(quotation, quoteItem)}</td>
+            <td>${cellBtn('style', i, dash(fgMat))}</td>
+            <td>${cellBtn('fg_material_desc', i, dash(fgMatDesc))}</td>
+            <td class="num">${cellBtn('so_qty', i, qty(fgQty))}</td>
+            <td class="num">${cellBtn('fg_qty_bom', i, qty(fgBom))}</td>
+            <td>${cellBtn('material', i, dash(poMat))}</td>
+            <td>${cellBtn('mat_desc', i, dash(poDesc))}</td>
+            <td>${cellBtn('matgroup', i, dash(poGroup))}</td>
+            <td class="num">${cellBtn('required_qty_bom', i, qty(reqBom))}</td>
+            <td class="num">${cellBtn('consumption', i, num(cons, 4))}</td>
+            <td class="num">${cellBtn('total_req_with_cons', i, qty(totalReq))}</td>
+            <td class="num">${cellBtn('tot_poqty', i, qty(poQty))}</td>
+            <td class="num">${cellBtn('total_so_qty', i, qty(peerSoQty || totalSoQty))}</td>
+            <td class="num">${cellBtn('so_wise_qty', i, qty(soWiseQty))}</td>
+            <td class="num">${cellBtn('so_wise_value', i, money(soWiseVal))}</td>
+            <td>${cellBtn('ouom', i, dash(uom))}</td>
+            <td class="num">${cellBtn('porate', i, num(perRate, 4))}</td>
+            <td>${cellBtn('po_currency', i, dash(poCurr))}</td>
+            <td class="num">${cellBtn('budgeted_cons', i, budgetCons != null ? num(budgetCons, 4) : '—')}</td>
+            <td class="num">${cellBtn('budget_per_price', i, budgetPerPrice != null ? fmtStep(budgetPerPrice, 4) : '—')}</td>
+            <td>${cellBtn('budget_currency', i, dash(budgetCurr))}</td>
+            <td class="num">${cellBtn('budget_conv_rt', i, budgetConvRt != null ? fmtStep(budgetConvRt, 4) : '—')}</td>
+            <td class="num ${toneCls}">${cellBtn('budget_cost_per_gmt', i, budgetTotalInr != null ? fmtStep(budgetTotalInr, 4) : '—')}</td>
+            <td class="num">${cellBtn('conv', i, fmtStep(unitConv, 4))}</td>
+            <td>${cellBtn('buom', i, dash(buom))}</td>
+            <td class="num ${toneCls}">${cellBtn('costing_rate', i, costingRate != null ? fmtStep(costingRate, 4) : '—')}</td>
+            <td class="num ${toneCls}">${cellBtn('porate', i, num(poRate, 4))}</td>
+            <td class="num ${toneCls}">${cellBtn('actual_cost', i, actual != null ? num(actual, 4) : '—')}</td>
+            <td class="psc-exiting-status">${cellBtn('status', i, `<span class="pwv-badge ${statusBadgeCls}">${esc(st.label)}</span>`)}</td>
+        </tr>`;
+    }
 
-            return `<tr data-row-idx="${i}">
-                <td>${cellBtn('salordno', i, dash(saleOrder))}</td>
-                <td>${cellBtn('quotation', i, dash(quotation))}</td>
-                <td>${cellBtn('style', i, dash(fgMat))}</td>
-                <td>${cellBtn('fg_material_desc', i, dash(fgMatDesc))}</td>
-                <td class="num">${cellBtn('so_qty', i, qty(fgQty))}</td>
-                <td class="num">${cellBtn('fg_qty_bom', i, qty(fgBom))}</td>
-                <td>${cellBtn('material', i, dash(poMat))}</td>
-                <td>${cellBtn('mat_desc', i, dash(poDesc))}</td>
-                <td>${cellBtn('matgroup', i, dash(poGroup))}</td>
-                <td class="num">${cellBtn('required_qty_bom', i, qty(reqBom))}</td>
-                <td class="num">${cellBtn('consumption', i, num(cons, 4))}</td>
-                <td class="num">${cellBtn('total_req_with_cons', i, qty(totalReq))}</td>
-                <td class="num">${cellBtn('tot_poqty', i, qty(poQty))}</td>
-                <td class="num">${cellBtn('total_so_qty', i, qty(totalSoQty))}</td>
-                <td class="num">${cellBtn('so_wise_qty', i, qty(soWiseQty))}</td>
-                <td class="num">${cellBtn('so_wise_value', i, money(soWiseVal))}</td>
-                <td>${cellBtn('ouom', i, dash(uom))}</td>
-                <td class="num">${cellBtn('porate', i, num(perRate, 4))}</td>
-                <td>${cellBtn('po_currency', i, dash(poCurr))}</td>
-                <td class="num">${cellBtn('budgeted_cons', i, budgetCons != null ? num(budgetCons, 4) : '—')}</td>
-                <td class="num">${cellBtn('budget_per_price', i, budgetPerPrice != null ? fmtStep(budgetPerPrice, 4) : '—')}</td>
-                <td>${cellBtn('budget_currency', i, dash(budgetCurr))}</td>
-                <td class="num">${cellBtn('budget_conv_rt', i, budgetConvRt != null ? fmtStep(budgetConvRt, 4) : '—')}</td>
-                <td class="num">${cellBtn('budget_cost_per_gmt', i, budgetGmt != null ? num(budgetGmt, 4) : '—')}</td>
-                <td class="num">${cellBtn('conv', i, fmtStep(unitConv, 4))}</td>
-                <td>${cellBtn('buom', i, dash(buom))}</td>
-                <td class="num">${cellBtn('costing_rate', i, costingRate != null ? fmtStep(costingRate, 4) : '—')}</td>
-                <td class="num">${cellBtn('porate', i, num(poRate, 4))}</td>
-                <td class="num">${cellBtn('consumption', i, num(bomConversion, 4))}</td>
-                <td class="num">${cellBtn('actual_cost', i, actual != null ? num(actual, 4) : '—')}</td>
-            </tr>`;
-        }).join('') || '<tr class="pwv-empty-row"><td colspan="30">No exiting view data for this PO item.</td></tr>';
+    function renderExitingDataTab(item, rows) {
+        const body = $('pscExitingBody');
+        if (!body) return;
+        const list = Array.isArray(rows) ? rows : [];
+        body.innerHTML = list.length
+            ? list.map((r, i) => buildExitingRowHtml(r, i, item, list)).join('')
+            : '<tr class="pwv-empty-row"><td colspan="30">No exiting view data for this PO item.</td></tr>';
+        if ($('pscExitingModal') && !$('pscExitingModal').hidden) {
+            syncExitingModalTable();
+        }
     }
 
     function fillCoveragePair(barPoId, barBomId, labelPoId, labelBomId, boxId, textId, item) {
@@ -3567,6 +3698,9 @@
         });
         $('pscSapRevertBtn')?.addEventListener('click', () => void sapRevertPo());
         $('pscPortalRevertBtn')?.addEventListener('click', () => void portalRevertPo());
+        $('pscExitingViewBtn')?.addEventListener('click', () => openExitingViewModal());
+        $('pscExitingModalClose')?.addEventListener('click', closeExitingViewModal);
+        $('pscExitingModalBackdrop')?.addEventListener('click', closeExitingViewModal);
         $('pscOpenPdfBtn')?.addEventListener('click', () => openPdfTab());
         $('pscRemarksBtn')?.addEventListener('click', () => openWorkbenchAction('remarks'));
         $('pscEsignBtn')?.addEventListener('click', () => openWorkbenchAction('esign'));
@@ -3642,11 +3776,16 @@
         };
         bindMatchUi();
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && $('pscMatchPop')?.classList.contains('is-open')) {
+            if (e.key !== 'Escape') return;
+            if ($('pscExitingModal') && !$('pscExitingModal').hidden) {
+                closeExitingViewModal();
+                return;
+            }
+            if ($('pscMatchPop')?.classList.contains('is-open')) {
                 closeMatchPicker();
                 return;
             }
-            if (e.key === 'Escape' && $('pscFormulaPop') && !$('pscFormulaPop').hidden) {
+            if ($('pscFormulaPop') && !$('pscFormulaPop').hidden) {
                 closeFormulaPop();
             }
         });
@@ -3656,23 +3795,30 @@
                 setTab(btn.getAttribute('data-tab'));
             });
         });
-        ['pscSoBody', 'pscBomBody', 'pscCostBody', 'pscExitingBody'].forEach((id) => {
-            $(id)?.addEventListener('click', (e) => {
-                const btn = e.target.closest('button.pcw-formula-cell');
-                if (!btn) return;
-                e.preventDefault();
-                e.stopPropagation();
-                const key = btn.getAttribute('data-explain');
-                const idx = Number(btn.getAttribute('data-idx'));
+        const onExitingCellClick = (e) => {
+            const btn = e.target.closest('button.pcw-formula-cell');
+            if (!btn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const key = btn.getAttribute('data-explain');
+            const idx = Number(btn.getAttribute('data-idx'));
+            const inModal = !!btn.closest('#pscExitingModal');
+            let row = null;
+            if (inModal) {
+                row = modalExitingRows[idx] || null;
+            } else {
                 const item = asideItems.find((x) => x.key === activeItemKey);
-                const row = item?.rows?.[idx];
-                if (!key || !row) return;
-                if (btn.classList.contains('is-active') && !$('pscFormulaPop')?.hidden) {
-                    closeFormulaPop();
-                    return;
-                }
-                openFormulaPop(key, row, btn);
-            });
+                row = item?.rows?.[idx] || null;
+            }
+            if (!key || !row) return;
+            if (btn.classList.contains('is-active') && !$('pscFormulaPop')?.hidden) {
+                closeFormulaPop();
+                return;
+            }
+            openFormulaPop(key, row, btn);
+        };
+        ['pscSoBody', 'pscBomBody', 'pscCostBody', 'pscExitingBody', 'pscExitingModalBody'].forEach((id) => {
+            $(id)?.addEventListener('click', onExitingCellClick);
         });
         $('pscMetricRow')?.addEventListener('click', (e) => {
             const card = e.target.closest('button.pwv-metric[data-metric]');

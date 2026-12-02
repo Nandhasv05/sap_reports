@@ -47,6 +47,11 @@ $canPassPoDetail = !empty($canPassPo);
             <header class="pwv-item-head">
                 <div class="pwv-item-head-right">
                     <div class="pwv-item-actions" id="pscItemActions" role="group" aria-label="PO actions">
+                        <button type="button" class="rpt-tb-btn" id="pscExitingViewBtn"
+                                title="Open Exiting view table in a modal" disabled>
+                            <span class="material-icons-round" aria-hidden="true">table_view</span>
+                            <span>View</span>
+                        </button>
                         <button type="button" class="rpt-tb-btn pcw-pdf-btn pcw-pdf-btn-open" id="pscOpenPdfBtn"
                                 title="Open PO PDF in a new tab" disabled>
                             <span class="material-icons-round" aria-hidden="true">open_in_new</span>
@@ -361,8 +366,8 @@ $canPassPoDetail = !empty($canPassPo);
                                     <th>BUOM</th>
                                     <th class="num">COSTING RATE</th>
                                     <th class="num">PO Rate</th>
-                                    <th class="num">BOM Conversion</th>
                                     <th class="num">Actual cost</th>
+                                    <th>Status</th>
                                 </tr>
                             </thead>
                             <tbody id="pscExitingBody"></tbody>

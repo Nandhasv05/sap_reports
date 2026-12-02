@@ -26,6 +26,7 @@ $costingHomeUrl = $poCostingUrl;
 $poSaleCostingUrl = (string) ($poSaleCostingUrl ?? url('posalecosting'));
 $purchaseOrderUrl = (string) ($purchaseOrderUrl ?? url('purchase-order'));
 $listDataUrl = (string) ($listDataUrl ?? url('posalecosting/data'));
+$zcostUrl = (string) ($zcostUrl ?? url('zcost'));
 $activePanel = 'sale';
 ?>
 <div class="rpt-app is-po-sale-costing is-psc-lookup" id="pscPage"
@@ -36,6 +37,7 @@ $activePanel = 'sale';
      data-portal-revert-url="<?= e($portalRevertUrl) ?>"
      data-pdf-url="<?= e($pdfUrl) ?>"
      data-list-url="<?= e($listDataUrl) ?>"
+     data-zcost-url="<?= e($zcostUrl) ?>"
      data-can-pass-po="<?= $canPassPo ? '1' : '0' ?>"
      data-can-validate="<?= $canValidate ? '1' : '0' ?>"
      data-can-sap-revert="<?= $canSapRevert ? '1' : '0' ?>"
@@ -149,6 +151,27 @@ $activePanel = 'sale';
                 </div>
             </div>
         </aside>
+    </div>
+
+    <div class="psc-exiting-modal" id="pscExitingModal" hidden aria-hidden="true">
+        <div class="psc-exiting-modal-backdrop" id="pscExitingModalBackdrop"></div>
+        <div class="psc-exiting-modal-card" role="dialog" aria-modal="true" aria-labelledby="pscExitingModalTitle">
+            <header class="psc-exiting-modal-head">
+                <div>
+                    <span class="psc-exiting-modal-kicker">PO Sale Costing</span>
+                    <strong id="pscExitingModalTitle">Exiting view</strong>
+                </div>
+                <button type="button" class="psc-exiting-modal-close" id="pscExitingModalClose" aria-label="Close">&times;</button>
+            </header>
+            <div class="psc-exiting-modal-body">
+                <div class="pwv-table-wrap psc-exiting-modal-table-wrap">
+                    <table class="pwv-table is-detail psc-exiting-table is-wide" id="pscExitingModalTable">
+                        <thead id="pscExitingModalHead"></thead>
+                        <tbody id="pscExitingModalBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="pcw-formula-pop" id="pscFormulaPop" hidden role="dialog" aria-modal="false" aria-labelledby="pscFormulaTitle">
