@@ -7,28 +7,28 @@
 ?>
 <section class="pcb psc-list" id="pscList" aria-label="Purchase order report" hidden>
     <div class="pcb-kpis" id="pscListKpis">
-        <article class="pcb-kpi is-total">
+        <article class="pcb-kpi is-total is-filter" data-status-filter="" title="Show all POs" role="button" tabindex="0">
             <span class="pcb-kpi-icon material-icons-round">description</span>
             <div class="pcb-kpi-body">
                 <b id="pscKpiTotal">—</b>
                 <small>Total POs</small>
             </div>
         </article>
-        <article class="pcb-kpi is-pass">
+        <article class="pcb-kpi is-pass is-filter" data-status-filter="PASSED" title="Filter: Valid" role="button" tabindex="0">
             <span class="pcb-kpi-icon material-icons-round">check_circle</span>
             <div class="pcb-kpi-body">
                 <b id="pscKpiPassed">—</b>
                 <small id="pscKpiPassedPct">Valid</small>
             </div>
         </article>
-        <article class="pcb-kpi is-review">
+        <article class="pcb-kpi is-review is-filter" data-status-filter="NEED_TO_REVIEW" title="Filter: Need to Review" role="button" tabindex="0">
             <span class="pcb-kpi-icon material-icons-round">rate_review</span>
             <div class="pcb-kpi-body">
                 <b id="pscKpiReview">—</b>
                 <small id="pscKpiReviewPct">Need to Review</small>
             </div>
         </article>
-        <article class="pcb-kpi is-pending">
+        <article class="pcb-kpi is-pending is-filter" data-status-filter="MAPPING_REQUIRED" title="Filter: Mapping Required" role="button" tabindex="0">
             <span class="pcb-kpi-icon material-icons-round">schedule</span>
             <div class="pcb-kpi-body">
                 <b id="pscKpiPending">—</b>
@@ -51,6 +51,24 @@
                 <input type="search" id="pscListSearch" class="rpt-tb-input" placeholder="Quick search PO #, Vendor, Brand…" autocomplete="off" spellcheck="false">
                 <button type="button" id="pscListSearchClear" class="rpt-tb-clear" title="Clear search" aria-label="Clear search" style="display:none;">
                     <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="psc-status-seg" id="pscStatusFilter" role="group" aria-label="Filter by status">
+                <button type="button" class="psc-status-seg-btn is-on" data-status-filter="" title="All statuses">
+                    <span class="material-icons-round" aria-hidden="true">apps</span>
+                    <em>All</em>
+                </button>
+                <button type="button" class="psc-status-seg-btn is-pass" data-status-filter="PASSED" title="Valid">
+                    <span class="material-icons-round" aria-hidden="true">check_circle</span>
+                    <em>Valid</em>
+                </button>
+                <button type="button" class="psc-status-seg-btn is-review" data-status-filter="NEED_TO_REVIEW" title="Need to Review">
+                    <span class="material-icons-round" aria-hidden="true">rate_review</span>
+                    <em>Review</em>
+                </button>
+                <button type="button" class="psc-status-seg-btn is-mapping" data-status-filter="MAPPING_REQUIRED" title="Mapping Required">
+                    <span class="material-icons-round" aria-hidden="true">error</span>
+                    <em>Mapping</em>
                 </button>
             </div>
             <div class="rpt-tb-actions">

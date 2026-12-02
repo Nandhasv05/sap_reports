@@ -245,9 +245,33 @@ $activePanel = 'sale';
         <div class="psc-exiting-modal-backdrop" id="pscExitingModalBackdrop"></div>
         <div class="psc-exiting-modal-card" role="dialog" aria-modal="true" aria-labelledby="pscExitingModalTitle">
             <header class="psc-exiting-modal-head">
-                <div>
-                    <span class="psc-exiting-modal-kicker">PO Sale Costing</span>
-                    <strong id="pscExitingModalTitle">Exiting view</strong>
+                <div class="psc-exiting-modal-head-main">
+                    <div>
+                        <span class="psc-exiting-modal-kicker">PO Sale Costing</span>
+                        <strong id="pscExitingModalTitle">Exiting view</strong>
+                    </div>
+                    <div class="psc-exiting-modal-metrics" id="pscExitingModalMetrics" aria-label="PO header metrics">
+                        <article class="psc-ex-met is-mint">
+                            <span class="psc-ex-met-label">PO Quantity</span>
+                            <strong id="pscExMetPoQty">—</strong>
+                        </article>
+                        <article class="psc-ex-met is-lilac">
+                            <span class="psc-ex-met-label">Total BOM Requirement</span>
+                            <strong id="pscExMetBom">—</strong>
+                        </article>
+                        <article class="psc-ex-met is-coral">
+                            <span class="psc-ex-met-label">Quantity Variance</span>
+                            <strong id="pscExMetVar">—</strong>
+                        </article>
+                        <article class="psc-ex-met is-peach">
+                            <span class="psc-ex-met-label">PO Rate</span>
+                            <strong id="pscExMetPoRate">—</strong>
+                        </article>
+                        <article class="psc-ex-met is-cyan">
+                            <span class="psc-ex-met-label">Avg. Costing Rate</span>
+                            <strong id="pscExMetCostRate">—</strong>
+                        </article>
+                    </div>
                 </div>
                 <button type="button" class="psc-exiting-modal-close" id="pscExitingModalClose" aria-label="Close">&times;</button>
             </header>
@@ -258,6 +282,112 @@ $activePanel = 'sale';
                         <tbody id="pscExitingModalBody"></tbody>
                         <tfoot id="pscExitingModalFoot" hidden></tfoot>
                     </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="psc-exiting-modal psc-overall-modal" id="pscOverallSummaryModal" hidden aria-hidden="true">
+        <div class="psc-exiting-modal-backdrop" id="pscOverallSummaryBackdrop"></div>
+        <div class="psc-exiting-modal-card psc-overall-modal-card" role="dialog" aria-modal="true" aria-labelledby="pscOverallSummaryTitle">
+            <header class="psc-overall-hero">
+                <div class="psc-overall-hero-top">
+                    <div class="psc-overall-hero-copy">
+                        <span class="psc-overall-hero-kicker">PO Sale Costing</span>
+                        <strong id="pscOverallSummaryTitle">Overall Summary</strong>
+                        <p class="psc-overall-hero-sub" id="pscOverallHeroSub">PO rollup · coverage · value mix</p>
+                    </div>
+                    <div class="psc-overall-hero-actions">
+                        <em class="pwv-result-badge" id="pscOverallSummaryBadge">—</em>
+                        <button type="button" class="psc-exiting-modal-close" id="pscOverallSummaryClose" aria-label="Close">&times;</button>
+                    </div>
+                </div>
+                <div class="psc-overall-cover" aria-label="BOM coverage meter">
+                    <div class="psc-overall-cover-meta">
+                        <span>BOM coverage</span>
+                        <strong id="pscOsCoverPct">—</strong>
+                    </div>
+                    <div class="psc-overall-cover-track">
+                        <span class="psc-overall-cover-fill" id="pscOsCoverFill" style="width:0%"></span>
+                    </div>
+                    <div class="psc-overall-cover-ends">
+                        <span>PO <b id="pscOsCoverPo">—</b></span>
+                        <span>BOM <b id="pscOsCoverBom">—</b></span>
+                    </div>
+                </div>
+                <div class="psc-overall-kpi-rail" id="pscOverallSummaryMetrics" aria-label="Overall PO metrics">
+                    <article class="psc-overall-kpi is-qty">
+                        <span class="material-icons-round" aria-hidden="true">shopping_bag</span>
+                        <div>
+                            <span class="psc-overall-kpi-label">PO Qty</span>
+                            <strong id="pscOsMetPoQty">—</strong>
+                        </div>
+                    </article>
+                    <article class="psc-overall-kpi is-bom">
+                        <span class="material-icons-round" aria-hidden="true">precision_manufacturing</span>
+                        <div>
+                            <span class="psc-overall-kpi-label">BOM Req</span>
+                            <strong id="pscOsMetBom">—</strong>
+                        </div>
+                    </article>
+                    <article class="psc-overall-kpi is-var">
+                        <span class="material-icons-round" aria-hidden="true">swap_vert</span>
+                        <div>
+                            <span class="psc-overall-kpi-label">Qty Variance</span>
+                            <strong id="pscOsMetVar">—</strong>
+                        </div>
+                    </article>
+                    <article class="psc-overall-kpi is-rate">
+                        <span class="material-icons-round" aria-hidden="true">sell</span>
+                        <div>
+                            <span class="psc-overall-kpi-label">PO Rate</span>
+                            <strong id="pscOsMetPoRate">—</strong>
+                        </div>
+                    </article>
+                    <article class="psc-overall-kpi is-cost">
+                        <span class="material-icons-round" aria-hidden="true">trending_up</span>
+                        <div>
+                            <span class="psc-overall-kpi-label">Costing Rate</span>
+                            <strong id="pscOsMetCostRate">—</strong>
+                        </div>
+                    </article>
+                </div>
+            </header>
+            <div class="psc-exiting-modal-body psc-overall-modal-body">
+                <div class="psc-overall-status-rail" id="pscOverallStatusRow" aria-label="Status counts"></div>
+                <div class="psc-overall-compare-grid">
+                    <article class="pwv-card psc-summary-card psc-overall-compare-card">
+                        <h3>BOM Coverage</h3>
+                        <p class="psc-overall-compare-hint">Analysis: how much of BOM requirement is covered by PO qty (covered vs shortage/surplus)</p>
+                        <div class="psc-overall-chart-wrap is-donut">
+                            <canvas id="pscOsChartBom" aria-label="BOM coverage doughnut chart"></canvas>
+                        </div>
+                        <ul class="psc-chart-legend" id="pscOsLegendBom"></ul>
+                    </article>
+                    <article class="pwv-card psc-summary-card psc-overall-compare-card">
+                        <h3>zCOST Demand Gap</h3>
+                        <p class="psc-overall-compare-hint">Analysis: PO order qty vs zCOST demand (GROSS × garment qty) — horizontal gap view</p>
+                        <div class="psc-overall-chart-wrap">
+                            <canvas id="pscOsChartZcost" aria-label="zCOST demand gap chart"></canvas>
+                        </div>
+                        <ul class="psc-chart-legend" id="pscOsLegendZcost"></ul>
+                    </article>
+                    <article class="pwv-card psc-summary-card psc-overall-compare-card">
+                        <h3>Sales Value vs Qty</h3>
+                        <p class="psc-overall-compare-hint">Analysis: per sale order — SO-wise qty (bars) vs SO-wise PO value (line)</p>
+                        <div class="psc-overall-chart-wrap">
+                            <canvas id="pscOsChartSales" aria-label="Sales qty vs value mixed chart"></canvas>
+                        </div>
+                        <ul class="psc-chart-legend" id="pscOsLegendSales"></ul>
+                    </article>
+                    <article class="pwv-card psc-summary-card psc-overall-compare-card">
+                        <h3>Quotation Value Share</h3>
+                        <p class="psc-overall-compare-hint">Analysis: share of SO-wise PO value contributed by each quotation</p>
+                        <div class="psc-overall-chart-wrap is-donut">
+                            <canvas id="pscOsChartQuote" aria-label="Quotation value share doughnut chart"></canvas>
+                        </div>
+                        <ul class="psc-chart-legend" id="pscOsLegendQuote"></ul>
+                    </article>
                 </div>
             </div>
         </div>

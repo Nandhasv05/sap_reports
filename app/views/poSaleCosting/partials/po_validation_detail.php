@@ -52,6 +52,11 @@ $canPassPoDetail = !empty($canPassPo);
                             <span class="material-icons-round" aria-hidden="true">table_view</span>
                             <span>Exiting view</span>
                         </button>
+                        <button type="button" class="rpt-tb-btn" id="pscOverallSummaryBtn"
+                                title="Open overall PO summary in a modal" disabled>
+                            <span class="material-icons-round" aria-hidden="true">analytics</span>
+                            <span>Overall Summary</span>
+                        </button>
                         <button type="button" class="rpt-tb-btn pcw-pdf-btn pcw-pdf-btn-open" id="pscOpenPdfBtn"
                                 title="Open PO PDF in a new tab" disabled>
                             <span class="material-icons-round" aria-hidden="true">open_in_new</span>
@@ -331,13 +336,16 @@ $canPassPoDetail = !empty($canPassPo);
                         <table class="pwv-table is-detail psc-exiting-table is-wide">
                             <thead>
                                 <tr>
+                                    <th>PO Number</th>
+                                    <th>PO Date</th>
+                                    <th>PO Item</th>
                                     <th>Sale Order</th>
                                     <th>Quotation</th>
                                     <th>FG Material</th>
                                     <th>FG Material Description</th>
                                     <th class="num">FG Qty</th>
                                     <th class="num">FG QTY (as per BOM)</th>
-                                    <th>PO MATERIAL</th>
+                                    <th>PO Material</th>
                                     <th>PO Material Description</th>
                                     <th>PO Material Group</th>
                                     <th class="num">Component Req. Qty (as per BOM)</th>
@@ -349,6 +357,7 @@ $canPassPoDetail = !empty($canPassPo);
                                     <th class="num">SO Wise PO Value</th>
                                     <th>UOM</th>
                                     <th class="num">Per Rate</th>
+                                    <th class="num">Total Value</th>
                                     <th>PO Currency</th>
                                     <th class="num">Budget Consumption</th>
                                     <th class="num">Budget Per.Price</th>

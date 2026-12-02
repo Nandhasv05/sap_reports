@@ -74,6 +74,7 @@
     let listFetching = false;
     let listLoadedOnce = false;
     let listQuickQ = '';
+    let listStatusFilter = ''; // '', PASSED, NEED_TO_REVIEW, MAPPING_REQUIRED
     let listSortKey = 'po';
     let listSortDir = 'desc';
     let listItemCache = Object.create(null);
@@ -96,6 +97,8 @@
     let formulaAnchor = null;
     /** Chart.js instances for Validation Summary */
     const summaryCharts = { coverage: null, rates: null, cost: null, status: null };
+    /** Chart.js instances for Overall Summary modal */
+    const overallCharts = { bom: null, zcost: null, sales: null, quote: null };
 
     function setLoading(on, message) {
         if (!window.rptLoader) return;
@@ -124,6 +127,8 @@
             source: 'Z_QuotationZCostCom + ZCOSTI',
             desc: 'PASS when ActualCost ≤ RATE (budget per GMT).',
         },
+        pono: { api: 'PurchaseOrder', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'Purchase order number.' },
+        po_date: { api: 'PurchaseOrderDate', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'Purchase order date.' },
         salordno: { api: 'SalesOrderReference', source: 'Z_QuotationZCostCom', desc: 'Sales order number.' },
         style: { api: 'style', source: 'Z_QuotationZCostCom', desc: 'FG Material / style code from sales order.' },
         so_qty: { api: 'SaleOrderQuantity', source: 'Z_QuotationZCostCom', desc: 'Sales order quantity (garment qty).' },
@@ -183,7 +188,11 @@
             source: 'Z_QuotationZCostCom',
             desc: 'PO unit rate (aside Rate) = NetPriceAmount ÷ OrderQuantity.',
         },
-        totvalue: { api: 'NetPriceAmount', source: 'Z_QuotationZCostCom', desc: 'PO line net amount.' },
+        totvalue: {
+            api: 'Per Rate (PO) × SO Wise QTY × CONV',
+            source: 'Derived',
+            desc: 'Total Value (classic TOTVALUE) = Per Rate × SO Wise QTY × CONV.',
+        },
         qty_variance: {
             api: 'OrderQuantity − ReqBOMQuantity',
             source: 'Z_QuotationZCostCom',
@@ -480,9 +489,15 @@
         }
         modalExitingRows = packed.map((p) => p.row);
         const allRows = packed.map((x) => x.row);
+        // Classic block first: SUB-TOTAL → charges → TOTAL, then data rows
         body.innerHTML = packed.length
-            ? packed.map((p, i) => buildExitingRowHtml(p.row, i, p.item, allRows)).join('')
-            : '<tr class="pwv-empty-row"><td colspan="30">No exiting view data for this PO.</td></tr>';
+            ? (() => {
+                const totals = exitingFooterTotals(allRows, null, allRows);
+                const summary = buildExitingSummaryBlockHtml(totals);
+                const data = packed.map((p, i) => buildExitingRowHtml(p.row, i, p.item, allRows)).join('');
+                return summary + data;
+            })()
+            : '<tr class="pwv-empty-row"><td colspan="34">No exiting view data for this PO.</td></tr>';
         // Modal footer: totals across every PO item / SO row
         fillExitingFooter($('pscExitingModalFoot'), allRows, null, allRows);
 
@@ -492,6 +507,70 @@
                 ? `Exiting view · PO ${activePo} · ${n} row${n === 1 ? '' : 's'}`
                 : 'Exiting view';
         }
+        fillExitingModalHeaderMetrics();
+    }
+
+    /** Header metric cards in Exiting view — same values as detail metric row (PO rollup). */
+    function fillExitingModalHeaderMetrics() {
+        const items = Array.isArray(asideItems) ? asideItems : [];
+        const active = items.find((it) => it.key === activeItemKey) || items[0] || null;
+        // Prefer active item (matches detail cards); else roll up all PO items
+        let poQty = 0;
+        let bomQty = 0;
+        let poRate = 0;
+        let costRate = 0;
+        let costN = 0;
+        let uom = '';
+        if (active && items.length <= 1) {
+            poQty = Number(active.po_qty) || 0;
+            bomQty = Number(active.bom_qty) || 0;
+            poRate = Number(active.po_rate) || 0;
+            costRate = Number(active.avg_costing_rate) || 0;
+            costN = costRate > 0 ? 1 : 0;
+            uom = String(active.uom || '').trim();
+        } else if (items.length) {
+            items.forEach((it) => {
+                poQty += Number(it.po_qty) || 0;
+                bomQty += Number(it.bom_qty) || 0;
+                const cr = Number(it.avg_costing_rate) || 0;
+                if (cr > 0) {
+                    costRate += cr;
+                    costN += 1;
+                }
+                if (!uom && it.uom) uom = String(it.uom).trim();
+            });
+            // Weighted PO rate by qty when multiple items
+            let rateAmt = 0;
+            let rateQty = 0;
+            items.forEach((it) => {
+                const q = Number(it.po_qty) || 0;
+                const r = Number(it.po_rate) || 0;
+                if (q > 0 && r > 0) {
+                    rateAmt += r * q;
+                    rateQty += q;
+                }
+            });
+            poRate = rateQty > 0 ? (rateAmt / rateQty) : (Number(active?.po_rate) || 0);
+            costRate = costN > 0 ? (costRate / costN) : 0;
+        } else if (active) {
+            poQty = Number(active.po_qty) || 0;
+            bomQty = Number(active.bom_qty) || 0;
+            poRate = Number(active.po_rate) || 0;
+            costRate = Number(active.avg_costing_rate) || 0;
+            uom = String(active.uom || '').trim();
+        }
+        const qtyVar = Number((poQty - bomQty).toFixed(3));
+        const qtyVarPct = bomQty ? Number(((qtyVar / bomQty) * 100).toFixed(2)) : 0;
+        const unit = uom || '—';
+        const sign = qtyVar > 0 ? '+' : '';
+        if ($('pscExMetPoQty')) $('pscExMetPoQty').textContent = `${qty(poQty)} ${unit}`;
+        if ($('pscExMetBom')) $('pscExMetBom').textContent = `${qty(bomQty)} ${unit}`;
+        if ($('pscExMetVar')) {
+            $('pscExMetVar').textContent = `${sign}${qty(qtyVar)} ${unit} (${sign}${num(qtyVarPct)}%)`;
+            $('pscExMetVar').classList.toggle('is-warn', qtyVar < 0);
+        }
+        if ($('pscExMetPoRate')) $('pscExMetPoRate').textContent = `${money(poRate)} / ${unit}`;
+        if ($('pscExMetCostRate')) $('pscExMetCostRate').textContent = `${money(costRate)} / ${unit}`;
     }
 
     function openExitingViewModal() {
@@ -499,7 +578,7 @@
             toast('Load a purchase order first');
             return;
         }
-        setTab('exiting');
+        // Full exiting table (SUB-TOTAL / charges / TOTAL + rows) — modal only
         syncExitingModalTable();
         const modal = $('pscExitingModal');
         if (!modal) return;
@@ -524,9 +603,562 @@
         closeFormulaPop();
     }
 
+    /** PO-level rollup used by Overall Summary (and header metrics). */
+    function computeOverallPoRollup() {
+        const items = Array.isArray(asideItems) ? asideItems : [];
+        let poQty = 0;
+        let bomQty = 0;
+        let costRateSum = 0;
+        let costN = 0;
+        let rateAmt = 0;
+        let rateQty = 0;
+        let uom = '';
+        let validCount = 0;
+        let mappingCount = 0;
+        let reviewCount = 0;
+        items.forEach((it) => {
+            poQty += Number(it.po_qty) || 0;
+            bomQty += Number(it.bom_qty) || 0;
+            const cr = Number(it.avg_costing_rate) || 0;
+            if (cr > 0) {
+                costRateSum += cr;
+                costN += 1;
+            }
+            const q = Number(it.po_qty) || 0;
+            const r = Number(it.po_rate) || 0;
+            if (q > 0 && r > 0) {
+                rateAmt += r * q;
+                rateQty += q;
+            }
+            if (!uom && it.uom) uom = String(it.uom).trim();
+            const key = it?.status?.key || 'ok';
+            if (key === 'mapping') mappingCount += 1;
+            else if (key === 'warn' || key === 'fail') reviewCount += 1;
+            else validCount += 1;
+        });
+        const poRate = rateQty > 0 ? (rateAmt / rateQty) : 0;
+        const costRate = costN > 0 ? (costRateSum / costN) : 0;
+        const qtyVar = Number((poQty - bomQty).toFixed(3));
+        const qtyVarPct = bomQty ? Number(((qtyVar / bomQty) * 100).toFixed(2)) : 0;
+        let overallKey = 'ok';
+        let overallLabel = 'Valid';
+        let overallCls = 'is-ok';
+        if (mappingCount > 0) {
+            overallKey = 'mapping';
+            overallLabel = 'Mapping Required';
+            overallCls = 'is-mapping';
+        } else if (reviewCount > 0) {
+            overallKey = 'warn';
+            overallLabel = 'Need to Review';
+            overallCls = 'is-warn';
+        }
+        return {
+            items, poQty, bomQty, poRate, costRate, qtyVar, qtyVarPct,
+            uom: uom || 'EA',
+            validCount, mappingCount, reviewCount,
+            overallKey, overallLabel, overallCls,
+        };
+    }
+
+    function overallDiffMeta(left, right) {
+        const a = Number(left) || 0;
+        const b = Number(right) || 0;
+        const diff = Number((a - b).toFixed(3));
+        const pct = b ? Number(((diff / b) * 100).toFixed(2)) : (a ? 100 : 0);
+        const ok = diff >= -0.0001;
+        const sign = diff > 0 ? '+' : '';
+        return {
+            diff,
+            pct,
+            ok,
+            diffTxt: `${sign}${qty(diff)}`,
+            pctTxt: `${sign}${num(pct)}%`,
+            result: ok ? (Math.abs(diff) < 0.0001 ? 'Match' : 'Surplus') : 'Shortage',
+            badgeCls: ok ? (Math.abs(diff) < 0.0001 ? 'is-valid' : 'is-valid') : 'is-fail',
+            warnCls: ok ? '' : 'is-warn-val',
+        };
+    }
+
+    function destroyOverallCharts() {
+        Object.keys(overallCharts).forEach((k) => {
+            if (overallCharts[k]) {
+                try { overallCharts[k].destroy(); } catch (_) { /* ignore */ }
+                overallCharts[k] = null;
+            }
+        });
+    }
+
+    function makeOverallChart(key, canvasId, config) {
+        if (typeof Chart === 'undefined') return null;
+        const canvas = $(canvasId);
+        if (!canvas) return null;
+        if (overallCharts[key]) {
+            try { overallCharts[key].destroy(); } catch (_) { /* ignore */ }
+            overallCharts[key] = null;
+        }
+        overallCharts[key] = new Chart(canvas, config);
+        return overallCharts[key];
+    }
+
+    /** Pack every aside SO-wise row with metrics for Overall Summary compares. */
+    function packOverallCompareRows() {
+        const packed = [];
+        (asideItems || []).forEach((it) => {
+            const rows = Array.isArray(it.rows) ? it.rows : [];
+            const all = rows.length ? rows : [];
+            all.forEach((r) => {
+                const m = computeExitingRowMetrics(r, it, all);
+                const gross = positiveNum(r.gross) ?? positiveNum(r.net) ?? positiveNum(r.budgeted_cons);
+                const zcostQty = (gross != null && Number(m.fgQty) > 0)
+                    ? Number((Number(m.fgQty) * gross).toFixed(4))
+                    : null;
+                packed.push({ item: it, row: r, m, zcostQty, gross });
+            });
+        });
+        if (!packed.length && Array.isArray(validatePayload?.records)) {
+            const all = validatePayload.records.filter((r) => String(r.row_kind || '').toLowerCase() !== 'footer');
+            all.forEach((r) => {
+                const m = computeExitingRowMetrics(r, null, all);
+                const gross = positiveNum(r.gross) ?? positiveNum(r.net) ?? positiveNum(r.budgeted_cons);
+                const zcostQty = (gross != null && Number(m.fgQty) > 0)
+                    ? Number((Number(m.fgQty) * gross).toFixed(4))
+                    : null;
+                packed.push({ item: null, row: r, m, zcostQty, gross });
+            });
+        }
+        return packed;
+    }
+
+    function fillOverallSummaryModal() {
+        const rollup = computeOverallPoRollup();
+        const unit = rollup.uom || '—';
+        const sign = rollup.qtyVar > 0 ? '+' : '';
+        if ($('pscOverallSummaryTitle')) {
+            $('pscOverallSummaryTitle').textContent = activePo
+                ? `Overall Summary · PO ${activePo}`
+                : 'Overall Summary';
+        }
+        if ($('pscOverallSummaryBadge')) {
+            $('pscOverallSummaryBadge').textContent = rollup.overallLabel;
+            $('pscOverallSummaryBadge').className = `pwv-result-badge ${rollup.overallCls}`;
+        }
+        if ($('pscOverallHeroSub')) {
+            $('pscOverallHeroSub').textContent = activePo
+                ? `${rollup.items.length} item${rollup.items.length === 1 ? '' : 's'} · ${unit} · coverage & value mix`
+                : 'PO rollup · coverage · value mix';
+        }
+        if ($('pscOsMetPoQty')) $('pscOsMetPoQty').textContent = `${qty(rollup.poQty)} ${unit}`;
+        if ($('pscOsMetBom')) $('pscOsMetBom').textContent = `${qty(rollup.bomQty)} ${unit}`;
+        if ($('pscOsMetVar')) {
+            $('pscOsMetVar').textContent = `${sign}${qty(rollup.qtyVar)} ${unit} (${sign}${num(rollup.qtyVarPct)}%)`;
+            $('pscOsMetVar').classList.toggle('is-warn', rollup.qtyVar < 0);
+            $('pscOsMetVar')?.closest('.psc-overall-kpi')?.classList.toggle('is-warn', rollup.qtyVar < 0);
+        }
+        if ($('pscOsMetPoRate')) $('pscOsMetPoRate').textContent = `${money(rollup.poRate)} / ${unit}`;
+        if ($('pscOsMetCostRate')) $('pscOsMetCostRate').textContent = `${money(rollup.costRate)} / ${unit}`;
+
+        const coverPctUi = rollup.bomQty > 0
+            ? Math.max(0, Math.min(100, Number(((rollup.poQty / rollup.bomQty) * 100).toFixed(1))))
+            : (rollup.poQty > 0 ? 100 : 0);
+        if ($('pscOsCoverPct')) $('pscOsCoverPct').textContent = `${coverPctUi}%`;
+        if ($('pscOsCoverPo')) $('pscOsCoverPo').textContent = `${qty(rollup.poQty)} ${unit}`;
+        if ($('pscOsCoverBom')) $('pscOsCoverBom').textContent = `${qty(rollup.bomQty)} ${unit}`;
+        if ($('pscOsCoverFill')) {
+            $('pscOsCoverFill').style.width = `${coverPctUi}%`;
+            $('pscOsCoverFill').classList.toggle('is-short', rollup.qtyVar < 0);
+            $('pscOsCoverFill').classList.toggle('is-over', rollup.qtyVar > 0);
+        }
+
+        const summary = chargesSummary || validatePayload?.summary || {};
+        const totValue = summary.total_po_value ?? summary.grand_total ?? summary.sub_total;
+        const itemTotal = Math.max(1, rollup.validCount + rollup.mappingCount + rollup.reviewCount);
+        const validPct = Math.round((rollup.validCount / itemTotal) * 100);
+        const mapPct = Math.round((rollup.mappingCount / itemTotal) * 100);
+        const revPct = Math.max(0, 100 - validPct - mapPct);
+        if ($('pscOverallStatusRow')) {
+            $('pscOverallStatusRow').innerHTML = `
+                <div class="psc-overall-status-mix" aria-hidden="true">
+                    <span class="is-ok" style="width:${validPct}%"></span>
+                    <span class="is-map" style="width:${mapPct}%"></span>
+                    <span class="is-rev" style="width:${revPct}%"></span>
+                </div>
+                <div class="psc-overall-status-pills">
+                    <span class="psc-overall-pill is-ok">
+                        <span class="material-icons-round" aria-hidden="true">check_circle</span>
+                        Valid <b>${rollup.validCount}</b>
+                    </span>
+                    <span class="psc-overall-pill is-map">
+                        <span class="material-icons-round" aria-hidden="true">error</span>
+                        Mapping <b>${rollup.mappingCount}</b>
+                    </span>
+                    <span class="psc-overall-pill is-rev">
+                        <span class="material-icons-round" aria-hidden="true">warning</span>
+                        Review <b>${rollup.reviewCount}</b>
+                    </span>
+                    <span class="psc-overall-pill is-val">
+                        <span class="material-icons-round" aria-hidden="true">payments</span>
+                        Total value <b>${money(totValue)}</b>
+                    </span>
+                </div>`;
+        }
+
+        const packed = packOverallCompareRows();
+        destroyOverallCharts();
+
+        // —— 1) BOM Coverage — doughnut: covered vs gap ——
+        const bomDiff = overallDiffMeta(rollup.poQty, rollup.bomQty);
+        const bomCovered = Math.min(Math.max(0, rollup.poQty), Math.max(0, rollup.bomQty));
+        const bomGap = Math.abs(Number(bomDiff.diff) || 0);
+        const bomTone = bomDiff.ok ? '#22c55e' : '#ef4444';
+        const bomGapLabel = bomDiff.result;
+        const coverPct = rollup.bomQty > 0
+            ? Number(((bomCovered / rollup.bomQty) * 100).toFixed(1))
+            : (rollup.poQty > 0 ? 100 : 0);
+        makeOverallChart('bom', 'pscOsChartBom', {
+            type: 'doughnut',
+            data: {
+                labels: ['Covered by PO', bomGapLabel],
+                datasets: [{
+                    data: [
+                        Math.max(bomCovered, 0.0001),
+                        Math.max(bomGap, 0.0001),
+                    ],
+                    backgroundColor: ['#3b82f6', bomTone],
+                    borderWidth: 0,
+                    hoverOffset: 6,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '66%',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => ` ${ctx.label}: ${Number(ctx.raw || 0).toLocaleString('en-IN')} ${unit}`,
+                        },
+                    },
+                },
+            },
+        });
+        setChartLegend('pscOsLegendBom', [
+            { color: '#22c55e', label: 'PO Qty', value: `${qty(rollup.poQty)} ${unit}` },
+            { color: '#8b5cf6', label: 'BOM Qty', value: `${qty(rollup.bomQty)} ${unit}` },
+            { color: '#3b82f6', label: 'Coverage', value: `${coverPct}%` },
+            {
+                color: bomTone,
+                label: bomGapLabel,
+                value: `${bomDiff.diffTxt} (${bomDiff.pctTxt})`,
+            },
+        ]);
+
+        // —— 2) zCOST Demand Gap — horizontal bar (PO vs zCOST demand) ——
+        let totZ = 0;
+        let zKnown = false;
+        (rollup.items || []).forEach((it) => {
+            const itemPacked = packed.filter((p) => (p.item?.key || String(p.m.poItem || '')) === it.key
+                || String(p.m.poItem || '') === String(it.po_item || ''));
+            itemPacked.forEach((p) => {
+                if (p.zcostQty == null) return;
+                totZ += Number(p.zcostQty) || 0;
+                zKnown = true;
+            });
+        });
+        const zDiff = zKnown ? overallDiffMeta(rollup.poQty, totZ) : null;
+        const zPo = Math.max(0, Number(rollup.poQty) || 0);
+        const zDem = zKnown ? Math.max(0, totZ) : 0;
+        makeOverallChart('zcost', 'pscOsChartZcost', {
+            type: 'bar',
+            data: {
+                labels: ['PO Order Qty', 'zCOST Demand'],
+                datasets: [{
+                    label: 'Qty',
+                    data: [zPo || 0.0001, zDem || 0.0001],
+                    backgroundColor: ['#0ea5e9', '#f59e0b'],
+                    borderRadius: 10,
+                    borderSkipped: false,
+                    maxBarThickness: 42,
+                }],
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => ` ${Number(ctx.raw || 0).toLocaleString('en-IN')} ${unit}`,
+                        },
+                    },
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(148,163,184,.25)' },
+                        ticks: { font: { size: 10 } },
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { font: { weight: '700', size: 11 } },
+                    },
+                },
+            },
+        });
+        setChartLegend('pscOsLegendZcost', [
+            { color: '#0ea5e9', label: 'PO Order Qty', value: `${qty(zPo)} ${unit}` },
+            { color: '#f59e0b', label: 'zCOST Demand', value: zKnown ? `${qty(totZ)} ${unit}` : '—' },
+            {
+                color: zDiff ? (zDiff.ok ? '#22c55e' : '#ef4444') : '#94a3b8',
+                label: zDiff ? `Gap · ${zDiff.result}` : 'No zCOST',
+                value: zDiff ? `${zDiff.diffTxt} (${zDiff.pctTxt})` : '—',
+            },
+        ]);
+
+        // —— 3) Sales Value vs Qty — mixed: SO-wise qty bars + value line ——
+        const salesMap = new Map();
+        packed.forEach((p) => {
+            const so = String(p.m.saleOrder || '').trim() || '—';
+            if (!salesMap.has(so)) {
+                salesMap.set(so, { so, fgQty: 0, soWiseQty: 0, soWiseVal: 0 });
+            }
+            const g = salesMap.get(so);
+            g.fgQty += Number(p.m.fgQty) || 0;
+            g.soWiseQty += Number(p.m.soWiseQty) || 0;
+            g.soWiseVal += Number(p.m.soWiseVal) || 0;
+        });
+        const salesRows = Array.from(salesMap.values());
+        const salesLabels = salesRows.length ? salesRows.map((g) => g.so) : ['—'];
+        const salesSoQty = salesRows.length ? salesRows.map((g) => g.soWiseQty) : [0];
+        const salesFg = salesRows.length ? salesRows.map((g) => g.fgQty) : [0];
+        const salesVal = salesRows.length ? salesRows.map((g) => g.soWiseVal) : [0];
+        const salesValTot = salesRows.reduce((s, g) => s + (Number(g.soWiseVal) || 0), 0);
+        const salesSoQtyTot = salesRows.reduce((s, g) => s + (Number(g.soWiseQty) || 0), 0);
+        const salesFgTot = salesRows.reduce((s, g) => s + (Number(g.fgQty) || 0), 0);
+        const avgValPerUnit = salesSoQtyTot > 0
+            ? Number((salesValTot / salesSoQtyTot).toFixed(4))
+            : 0;
+        makeOverallChart('sales', 'pscOsChartSales', {
+            type: 'bar',
+            data: {
+                labels: salesLabels,
+                datasets: [
+                    {
+                        type: 'bar',
+                        label: 'SO Wise Qty',
+                        data: salesSoQty,
+                        backgroundColor: '#22c55e',
+                        borderRadius: 8,
+                        borderSkipped: false,
+                        maxBarThickness: 36,
+                        yAxisID: 'y',
+                        order: 2,
+                    },
+                    {
+                        type: 'bar',
+                        label: 'FG Qty',
+                        data: salesFg,
+                        backgroundColor: 'rgba(6,182,212,0.45)',
+                        borderRadius: 8,
+                        borderSkipped: false,
+                        maxBarThickness: 36,
+                        yAxisID: 'y',
+                        order: 3,
+                    },
+                    {
+                        type: 'line',
+                        label: 'SO Wise Value',
+                        data: salesVal,
+                        borderColor: '#ea580c',
+                        backgroundColor: '#ea580c',
+                        pointBackgroundColor: '#ea580c',
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        tension: 0.25,
+                        yAxisID: 'y1',
+                        order: 1,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'bottom',
+                        labels: { boxWidth: 12, font: { size: 10, weight: '700' } },
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const v = Number(ctx.raw || 0);
+                                if (ctx.dataset.yAxisID === 'y1') return ` ${ctx.dataset.label}: ${money(v)}`;
+                                return ` ${ctx.dataset.label}: ${v.toLocaleString('en-IN')}`;
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { weight: '700', size: 10 } },
+                    },
+                    y: {
+                        beginAtZero: true,
+                        position: 'left',
+                        title: { display: true, text: 'Qty', font: { size: 10, weight: '700' } },
+                        grid: { color: 'rgba(148,163,184,.25)' },
+                        ticks: { font: { size: 10 } },
+                    },
+                    y1: {
+                        beginAtZero: true,
+                        position: 'right',
+                        title: { display: true, text: 'Value', font: { size: 10, weight: '700' } },
+                        grid: { drawOnChartArea: false },
+                        ticks: {
+                            font: { size: 10 },
+                            callback: (v) => Number(v).toLocaleString('en-IN'),
+                        },
+                    },
+                },
+            },
+        });
+        setChartLegend('pscOsLegendSales', [
+            { color: '#22c55e', label: 'SO Wise Qty', value: qty(salesSoQtyTot) },
+            { color: '#06b6d4', label: 'FG Qty', value: qty(salesFgTot) },
+            { color: '#ea580c', label: 'SO Wise Value', value: money(salesValTot) },
+            { color: '#64748b', label: 'Avg ₹ / unit', value: avgValPerUnit ? money(avgValPerUnit) : '—' },
+        ]);
+
+        // —— 4) Quotation Value Share — doughnut of SO-wise value by quote ——
+        const quoteMap = new Map();
+        packed.forEach((p) => {
+            const q = String(
+                p.m.quotation
+                || p.row.costing_quotation_no
+                || p.row.matched_quotation
+                || ''
+            ).trim() || '—';
+            if (!quoteMap.has(q)) {
+                quoteMap.set(q, { q, soWiseQty: 0, soWiseVal: 0, lines: 0 });
+            }
+            const g = quoteMap.get(q);
+            g.soWiseQty += Number(p.m.soWiseQty) || 0;
+            g.soWiseVal += Number(p.m.soWiseVal) || 0;
+            g.lines += 1;
+        });
+        const quoteRows = Array.from(quoteMap.values()).sort((a, b) => b.soWiseVal - a.soWiseVal);
+        const quoteLabels = quoteRows.length ? quoteRows.map((g) => g.q) : ['—'];
+        const quoteVals = quoteRows.length ? quoteRows.map((g) => Math.max(0, Number(g.soWiseVal) || 0)) : [0];
+        const quoteValTot = quoteVals.reduce((s, v) => s + v, 0);
+        const quoteQtyTot = quoteRows.reduce((s, g) => s + (Number(g.soWiseQty) || 0), 0);
+        const quotePalette = ['#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9', '#84cc16', '#a855f7', '#f97316'];
+        const quoteColors = quoteLabels.map((_, i) => quotePalette[i % quotePalette.length]);
+        makeOverallChart('quote', 'pscOsChartQuote', {
+            type: 'doughnut',
+            data: {
+                labels: quoteLabels,
+                datasets: [{
+                    data: quoteValTot > 0 ? quoteVals.map((v) => Math.max(v, 0.0001)) : [1],
+                    backgroundColor: quoteColors,
+                    borderWidth: 0,
+                    hoverOffset: 6,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '58%',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const v = Number(ctx.raw || 0);
+                                const pct = quoteValTot > 0 ? ((v / quoteValTot) * 100).toFixed(1) : '0';
+                                return ` ${ctx.label}: ${money(v)} (${pct}%)`;
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        const quoteLegend = quoteRows.length
+            ? quoteRows.slice(0, 4).map((g, i) => {
+                const pct = quoteValTot > 0
+                    ? `${((Number(g.soWiseVal) / quoteValTot) * 100).toFixed(1)}%`
+                    : '0%';
+                return {
+                    color: quoteColors[i],
+                    label: g.q,
+                    value: `${money(g.soWiseVal)} · ${pct}`,
+                };
+            })
+            : [{ color: '#94a3b8', label: 'No quotation', value: '—' }];
+        if (quoteRows.length > 4) {
+            quoteLegend.push({
+                color: '#64748b',
+                label: `+${quoteRows.length - 4} more`,
+                value: money(quoteValTot),
+            });
+        } else {
+            quoteLegend.push({
+                color: '#0f766e',
+                label: 'Total Value',
+                value: money(quoteValTot),
+            });
+            quoteLegend.push({
+                color: '#64748b',
+                label: 'SO Wise Qty',
+                value: qty(quoteQtyTot),
+            });
+        }
+        setChartLegend('pscOsLegendQuote', quoteLegend);
+    }
+
+    function openOverallSummaryModal() {
+        if (!activePo) {
+            toast('Load a purchase order first');
+            return;
+        }
+        fillOverallSummaryModal();
+        const modal = $('pscOverallSummaryModal');
+        if (!modal) return;
+        if (modal.parentElement !== document.body) {
+            document.body.appendChild(modal);
+        }
+        modal.hidden = false;
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('psc-overall-modal-open');
+        requestAnimationFrame(() => {
+            modal.classList.add('is-open');
+            Object.values(overallCharts).forEach((ch) => {
+                try { ch?.resize?.(); } catch (_) { /* ignore */ }
+            });
+        });
+    }
+
+    function closeOverallSummaryModal() {
+        const modal = $('pscOverallSummaryModal');
+        if (!modal) return;
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('psc-overall-modal-open');
+        window.setTimeout(() => {
+            if (!modal.classList.contains('is-open')) {
+                modal.hidden = true;
+                destroyOverallCharts();
+            }
+        }, 180);
+    }
+
     function syncItemActions() {
         const inDetail = page.classList.contains('is-psc-detail') && !!activePo;
         const viewBtn = $('pscExitingViewBtn');
+        const overallBtn = $('pscOverallSummaryBtn');
         const pdfBtn = $('pscOpenPdfBtn');
         const remarksBtn = $('pscRemarksBtn');
         const esignBtn = $('pscEsignBtn');
@@ -535,6 +1167,12 @@
             viewBtn.disabled = !inDetail;
             viewBtn.title = inDetail
                 ? 'Open Exiting view (full PO table, all items) in a modal'
+                : 'Load a purchase order first';
+        }
+        if (overallBtn) {
+            overallBtn.disabled = !inDetail;
+            overallBtn.title = inDetail
+                ? 'Open overall PO summary in a modal'
                 : 'Load a purchase order first';
         }
         if (pdfBtn) {
@@ -1128,12 +1766,13 @@
     }
 
     function fillListKpis() {
-        const total = listServerTotal || listFiltered.length;
+        const total = listServerTotal || listRows.length;
         let passed = 0;
         let review = 0;
         let missing = 0;
         let value = Number(listTotals?.total_value ?? 0) || 0;
-        const source = listFiltered.length ? listFiltered : listRows;
+        // KPI status counts always use full loaded page (not status-filtered subset)
+        const source = listRows.length ? listRows : listFiltered;
         const anyCosting = source.some((r) => !!r._validated);
 
         if (anyCosting || listRuntimeRunning) {
@@ -1181,11 +1820,55 @@
         if ($('pscKpiReviewPct')) $('pscKpiReviewPct').textContent = `Need to Review (${pctLabel(review, total)})`;
         if ($('pscKpiPendingPct')) $('pscKpiPendingPct').textContent = `Mapping Required (${pctLabel(missing, total)})`;
         if ($('pscKpiValue')) $('pscKpiValue').textContent = '₹ ' + money(value).replace(/^₹\s*/, '');
+        syncListStatusFilterUi();
+    }
+
+    function listRowMatchesStatusFilter(r, filter) {
+        const f = String(filter || '').toUpperCase().replace(/\s+/g, '_');
+        if (!f) return true;
+        const st = String(r?._validation_status || '').toUpperCase().replace(/\s+/g, '_');
+        if (f === 'PASSED') return st === 'PASSED';
+        if (f === 'NEED_TO_REVIEW' || f === 'NEEDS_REVIEW') {
+            return st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW';
+        }
+        if (f === 'MAPPING_REQUIRED') {
+            return st === 'MAPPING_REQUIRED' || st === 'MISSING_REQUIRED'
+                || st === 'PENDING' || st === 'UNMATCHED';
+        }
+        return st === f;
+    }
+
+    function syncListStatusFilterUi() {
+        const cur = String(listStatusFilter || '');
+        document.querySelectorAll('#pscStatusFilter .psc-status-seg-btn').forEach((btn) => {
+            const key = String(btn.getAttribute('data-status-filter') || '');
+            const on = key === cur;
+            btn.classList.toggle('is-on', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('#pscListKpis .pcb-kpi.is-filter').forEach((card) => {
+            const key = String(card.getAttribute('data-status-filter') || '');
+            // Only highlight when a real status filter is on (not All / Total POs)
+            card.classList.toggle('is-active-filter', !!cur && key === cur);
+        });
+    }
+
+    function setListStatusFilter(next) {
+        listStatusFilter = String(next || '').toUpperCase().replace(/\s+/g, '_');
+        if (listStatusFilter === 'NEEDS_REVIEW') listStatusFilter = 'NEED_TO_REVIEW';
+        if (!['', 'PASSED', 'NEED_TO_REVIEW', 'MAPPING_REQUIRED'].includes(listStatusFilter)) {
+            listStatusFilter = '';
+        }
+        syncListStatusFilterUi();
+        applyListFilter();
     }
 
     function applyListFilter() {
         const q = listQuickQ.trim().toLowerCase();
         let rows = listRows.slice();
+        if (listStatusFilter) {
+            rows = rows.filter((r) => listRowMatchesStatusFilter(r, listStatusFilter));
+        }
         if (q) {
             rows = rows.filter((r) => {
                 const hay = [
@@ -2797,6 +3480,7 @@
                 };
             }
             fillChargesPanel(merged);
+            refreshExitingSummaryCharges();
         } catch (_) {
             if ($('pscChargesStatus')) {
                 $('pscChargesStatus').textContent = 'Unable to refresh charges';
@@ -2804,6 +3488,14 @@
         } finally {
             chargesLoading = false;
             fillChargesPanel(chargesSummary || validatePayload?.summary || {});
+            refreshExitingSummaryCharges();
+        }
+    }
+
+    /** Re-paint classic SUB-TOTAL / charges / TOTAL block after SAP charges load. */
+    function refreshExitingSummaryCharges() {
+        if ($('pscExitingModal') && !$('pscExitingModal').hidden) {
+            syncExitingModalTable();
         }
     }
 
@@ -3594,6 +4286,8 @@
         const budgetTotalInr = budgetCostPerGarmentDisplay(r);
         const unitConv = unitConvDisplay(r);
         const soWiseVal = Number((Number(perRate || 0) * soWiseQty * unitConv).toFixed(2));
+        // Total Value (classic TOTVALUE) = Per Rate × SO Wise Qty × CONV
+        const totValue = soWiseVal;
         const costingRate = costingRateDisplay(r);
         const buom = sanitizeUom(r.buom || r.quoted_uom || uom) || sanitizeUom(uom) || '';
         const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.po_unit_cost);
@@ -3610,9 +4304,23 @@
             r.costing_item_no || r.quotation_item || r.posnr || r.QuotationItem || '000010'
         ).trim();
         const matKey = `${String(r.poitem || r.po_item || '').replace(/\D/g, '')}|${poMat}`;
+        const poNumber = String(
+            r.pono || r.purchase_order || r.po_number
+            || validatePayload?.header?.purchase_order
+            || activePo || ''
+        ).trim();
+        const poDateRaw = r.po_date || r.date
+            || validatePayload?.header?.po_date
+            || validatePayload?.header?.date
+            || '';
+        const poItem = String(r.poitem || r.po_item || r.item || item?.po_item || '')
+            .replace(/\D/g, '')
+            .replace(/^0+/, '') || String(r.poitem || r.po_item || r.item || '').trim();
         return {
+            poNumber, poDate: poDateRaw, poItem,
             fgMat, fgMatDesc, fgQty, fgBom, poMat, poDesc, poGroup, reqBom, cons, totalReq, poQty,
-            peerSoQty: peerSoQty || totalSoQty, soWiseQty, soWiseVal, uom, perRate, poCurr,
+            peerSoQty: peerSoQty || totalSoQty, soWiseQty, soWiseVal, totValue,
+            uom, perRate, poCurr,
             budgetCons, budgetPerPrice, budgetCurr, budgetConvRt, budgetTotalInr, unitConv,
             costingRate, buom, poRate: perRate, actual, saleOrder, quotation, quoteItem, matKey,
         };
@@ -3620,11 +4328,28 @@
 
     function exitingFooterTotals(rows, item, list) {
         const totals = {
-            fgQty: 0, fgBom: 0, compReq: 0, totalReq: 0, poQty: 0,
-            soQty: 0, soWiseQty: 0, soWiseVal: 0, actual: 0, rowCount: 0,
+            fgQty: 0, fgBom: 0, compReq: 0, cons: 0, consN: 0,
+            totalReq: 0, poQty: 0, soQty: 0, soWiseQty: 0, soWiseVal: 0, totValue: 0,
+            perRate: 0, perRateN: 0,
+            budgetCons: 0, budgetConsN: 0,
+            budgetPerPrice: 0, budgetPerPriceN: 0,
+            budgetConvRt: 0, budgetConvRtN: 0,
+            budgetTotalInr: 0, budgetTotalInrN: 0,
+            unitConv: 0, unitConvN: 0,
+            costingRate: 0, costingRateN: 0,
+            poRate: 0, poRateN: 0,
+            actual: 0, actualN: 0,
+            rowCount: 0,
         };
         const poSeen = new Map();
         const soSeen = new Map();
+        const addOpt = (key, nKey, v) => {
+            if (v == null || v === '') return;
+            const n = Number(v);
+            if (!Number.isFinite(n)) return;
+            totals[key] += n;
+            totals[nKey] += 1;
+        };
         (rows || []).forEach((r) => {
             const m = computeExitingRowMetrics(r, item, list);
             totals.rowCount += 1;
@@ -3634,7 +4359,17 @@
             totals.totalReq += Number(m.totalReq) || 0;
             totals.soWiseQty += Number(m.soWiseQty) || 0;
             totals.soWiseVal += Number(m.soWiseVal) || 0;
-            totals.actual += Number(m.actual) || 0;
+            totals.totValue += Number(m.totValue) || 0;
+            addOpt('cons', 'consN', m.cons);
+            addOpt('perRate', 'perRateN', m.perRate);
+            addOpt('budgetCons', 'budgetConsN', m.budgetCons);
+            addOpt('budgetPerPrice', 'budgetPerPriceN', m.budgetPerPrice);
+            addOpt('budgetConvRt', 'budgetConvRtN', m.budgetConvRt);
+            addOpt('budgetTotalInr', 'budgetTotalInrN', m.budgetTotalInr);
+            addOpt('unitConv', 'unitConvN', m.unitConv);
+            addOpt('costingRate', 'costingRateN', m.costingRate);
+            addOpt('poRate', 'poRateN', m.poRate);
+            addOpt('actual', 'actualN', m.actual);
             // PO QTY / Total SO QTY repeat per SO line — count once per PO material
             if (!poSeen.has(m.matKey)) {
                 poSeen.set(m.matKey, Number(m.poQty) || 0);
@@ -3646,35 +4381,41 @@
         return totals;
     }
 
-    /** Full 30-col footer so totals stay visible when scrolled right. */
+    function footNumOrDash(has, value, dig = 4) {
+        return has ? num(value, dig) : '—';
+    }
+
+    /** Full footer (34 cols) so totals stay visible when scrolled right. */
     function exitingFooterHtml(totals) {
         return `<tr class="pwv-table-foot">
-            <th class="psc-ex-foot-label" colspan="4">Total (${totals.rowCount})</th>
+            <th class="psc-ex-foot-label">Total (${totals.rowCount})</th>
+            <th></th><th></th><th></th><th></th><th></th><th></th>
             <th class="num">${qty(totals.fgQty)}</th>
             <th class="num">${qty(totals.fgBom)}</th>
             <th></th>
             <th></th>
             <th></th>
             <th class="num">${qty(totals.compReq)}</th>
-            <th class="num">—</th>
+            <th class="num">${footNumOrDash(totals.consN, totals.cons, 4)}</th>
             <th class="num">${qty(totals.totalReq)}</th>
             <th class="num">${qty(totals.poQty)}</th>
             <th class="num">${qty(totals.soQty)}</th>
             <th class="num">${qty(totals.soWiseQty)}</th>
             <th class="num">${money(totals.soWiseVal)}</th>
             <th></th>
-            <th class="num">—</th>
+            <th class="num">${footNumOrDash(totals.perRateN, totals.perRate, 4)}</th>
+            <th class="num">${money(totals.totValue)}</th>
             <th></th>
-            <th class="num">—</th>
-            <th class="num">—</th>
+            <th class="num">${footNumOrDash(totals.budgetConsN, totals.budgetCons, 4)}</th>
+            <th class="num">${footNumOrDash(totals.budgetPerPriceN, totals.budgetPerPrice, 4)}</th>
             <th></th>
-            <th class="num">—</th>
-            <th class="num">—</th>
-            <th class="num">—</th>
+            <th class="num">${footNumOrDash(totals.budgetConvRtN, totals.budgetConvRt, 4)}</th>
+            <th class="num">${footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4)}</th>
+            <th class="num">${footNumOrDash(totals.unitConvN, totals.unitConv, 4)}</th>
             <th></th>
-            <th class="num">—</th>
-            <th class="num">—</th>
-            <th class="num">${num(totals.actual, 4)}</th>
+            <th class="num">${footNumOrDash(totals.costingRateN, totals.costingRate, 4)}</th>
+            <th class="num">${footNumOrDash(totals.poRateN, totals.poRate, 4)}</th>
+            <th class="num">${footNumOrDash(totals.actualN, totals.actual, 4)}</th>
             <th></th>
         </tr>`;
     }
@@ -3692,6 +4433,122 @@
         footEl.innerHTML = exitingFooterHtml(totals);
     }
 
+    /** PO additional charges for classic Exiting summary (Other / MOQ / Freight / Screen / Bank). */
+    function exitingChargesForSummary() {
+        const s = chargesSummary || validatePayload?.summary || {};
+        const c = (s.charges && typeof s.charges === 'object') ? s.charges : emptyCharges();
+        return {
+            other: Number(c.other) || 0,
+            moq: Number(c.moq) || 0,
+            freight: Number(c.freight) || 0,
+            screen: Number(c.screen) || 0,
+            bank: Number(c.bank) || 0,
+        };
+    }
+
+    function exitingChargeMoneyCell(amount) {
+        const n = Number(amount) || 0;
+        if (Math.abs(n) < 0.0001) return '';
+        return money(n);
+    }
+
+    /** Classic TEMPFIN top block: SUB-TOTAL → charges → TOTAL (then data rows). */
+    function buildExitingSummaryBlockHtml(totals) {
+        if (!totals || !totals.rowCount) return '';
+        const ch = exitingChargesForSummary();
+        const chargesSum = round2(ch.other + ch.moq + ch.freight + ch.screen + ch.bank);
+        const grandVal = round2((Number(totals.soWiseVal) || 0) + chargesSum);
+
+        // Label sits in PO Number column only; next 6 text cols stay empty before FG Qty
+        const leadEmpty = '<td></td><td></td><td></td><td></td><td></td><td></td>';
+        const sumCells = (opts = {}) => {
+            const withNums = opts.withNums !== false;
+            const valueOverride = opts.valueOverride;
+            const soWiseValTxt = valueOverride != null
+                ? money(valueOverride)
+                : (withNums ? money(totals.soWiseVal) : '');
+            return `
+                ${leadEmpty}
+                <td class="num">${withNums ? qty(totals.fgQty) : ''}</td>
+                <td class="num">${withNums ? qty(totals.fgBom) : ''}</td>
+                <td></td><td></td><td></td>
+                <td class="num">${withNums ? qty(totals.compReq) : ''}</td>
+                <td class="num">${withNums ? footNumOrDash(totals.consN, totals.cons, 4) : ''}</td>
+                <td class="num">${withNums ? qty(totals.totalReq) : ''}</td>
+                <td class="num">${withNums ? qty(totals.poQty) : ''}</td>
+                <td class="num">${withNums ? qty(totals.soQty) : ''}</td>
+                <td class="num">${withNums ? qty(totals.soWiseQty) : ''}</td>
+                <td class="num">${soWiseValTxt}</td>
+                <td></td>
+                <td class="num">${withNums ? footNumOrDash(totals.perRateN, totals.perRate, 4) : ''}</td>
+                <td class="num">${withNums ? money(valueOverride != null ? valueOverride : totals.totValue) : ''}</td>
+                <td></td>
+                <td class="num">${withNums ? footNumOrDash(totals.budgetConsN, totals.budgetCons, 4) : ''}</td>
+                <td class="num">${withNums ? footNumOrDash(totals.budgetPerPriceN, totals.budgetPerPrice, 4) : ''}</td>
+                <td></td>
+                <td class="num">${withNums ? footNumOrDash(totals.budgetConvRtN, totals.budgetConvRt, 4) : ''}</td>
+                <td class="num">${withNums ? footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4) : ''}</td>
+                <td class="num">${withNums ? footNumOrDash(totals.unitConvN, totals.unitConv, 4) : ''}</td>
+                <td></td>
+                <td class="num">${withNums ? footNumOrDash(totals.costingRateN, totals.costingRate, 4) : ''}</td>
+                <td class="num">${withNums ? footNumOrDash(totals.poRateN, totals.poRate, 4) : ''}</td>
+                <td class="num">${withNums ? footNumOrDash(totals.actualN, totals.actual, 4) : ''}</td>
+                <td></td>`;
+        };
+
+        const chargeRowHtml = (label, amount) => {
+            const amt = Number(amount) || 0;
+            const valCell = exitingChargeMoneyCell(amt);
+            return `<tr class="psc-ex-sum-row is-charge">
+                <th class="psc-ex-sum-label">${esc(label)}</th>
+                ${leadEmpty}
+                <td class="num"></td><td class="num"></td>
+                <td></td><td></td><td></td>
+                <td class="num"></td><td class="num"></td><td class="num"></td>
+                <td class="num"></td><td class="num"></td><td class="num"></td>
+                <td class="num">${valCell}</td>
+                <td></td><td class="num"></td>
+                <td class="num">${valCell}</td>
+                <td></td>
+                <td class="num"></td><td class="num"></td><td></td>
+                <td class="num"></td><td class="num"></td><td class="num"></td>
+                <td></td><td class="num"></td><td class="num"></td><td class="num"></td>
+                <td></td>
+            </tr>`;
+        };
+
+        return `
+            <tr class="psc-ex-sum-row is-subtotal">
+                <th class="psc-ex-sum-label">SUB-TOTAL</th>
+                ${sumCells({ withNums: true })}
+            </tr>
+            ${chargeRowHtml('Other Charges', ch.other)}
+            ${chargeRowHtml('MOQ Charges', ch.moq)}
+            ${chargeRowHtml('Freight Charges', ch.freight)}
+            ${chargeRowHtml('Screen Charges', ch.screen)}
+            ${chargeRowHtml('Bank Charges', ch.bank)}
+            <tr class="psc-ex-sum-row is-total">
+                <th class="psc-ex-sum-label">TOTAL</th>
+                ${sumCells({ withNums: true, valueOverride: grandVal })}
+            </tr>`;
+    }
+
+    /**
+     * @param {{ includeSummary?: boolean }} [opts]
+     * Sale Order Wise Validation tab → data rows only (no SUB-TOTAL / charges block).
+     * Exiting view modal → includeSummary true.
+     */
+    function buildExitingBodyHtml(rows, item, list, opts = {}) {
+        const listRows = Array.isArray(rows) ? rows : [];
+        if (!listRows.length) {
+            return '<tr class="pwv-empty-row"><td colspan="34">No exiting view data for this PO item.</td></tr>';
+        }
+        const data = listRows.map((r, i) => buildExitingRowHtml(r, i, item, list)).join('');
+        if (!opts.includeSummary) return data;
+        const totals = exitingFooterTotals(listRows, item, list);
+        return buildExitingSummaryBlockHtml(totals) + data;
+    }
+
     function buildExitingRowHtml(r, i, item, list) {
         const m = computeExitingRowMetrics(r, item, list);
         r._total_so_qty = m.peerSoQty;
@@ -3707,6 +4564,9 @@
             : (st.key === 'mapping' ? 'is-tone-mapping' : 'is-tone-review');
 
         return `<tr data-row-idx="${i}" class="psc-exiting-row ${toneCls}">
+            <td>${cellBtn('pono', i, dash(m.poNumber))}</td>
+            <td>${cellBtn('po_date', i, dash(fmtDate(m.poDate) || m.poDate))}</td>
+            <td>${cellBtn('poitem', i, dash(m.poItem))}</td>
             <td>${cellBtn('salordno', i, dash(m.saleOrder))}</td>
             <td>${quotationLinkHtml(m.quotation, m.quoteItem)}</td>
             <td>${cellBtn('style', i, dash(m.fgMat))}</td>
@@ -3725,6 +4585,7 @@
             <td class="num">${cellBtn('so_wise_value', i, money(m.soWiseVal))}</td>
             <td>${cellBtn('ouom', i, dash(m.uom))}</td>
             <td class="num">${cellBtn('porate', i, num(m.perRate, 4))}</td>
+            <td class="num">${cellBtn('totvalue', i, money(m.totValue))}</td>
             <td>${cellBtn('po_currency', i, dash(m.poCurr))}</td>
             <td class="num">${cellBtn('budgeted_cons', i, m.budgetCons != null ? num(m.budgetCons, 4) : '—')}</td>
             <td class="num">${cellBtn('budget_per_price', i, m.budgetPerPrice != null ? fmtStep(m.budgetPerPrice, 4) : '—')}</td>
@@ -3744,9 +4605,8 @@
         const body = $('pscExitingBody');
         if (!body) return;
         const list = Array.isArray(rows) ? rows : [];
-        body.innerHTML = list.length
-            ? list.map((r, i) => buildExitingRowHtml(r, i, item, list)).join('')
-            : '<tr class="pwv-empty-row"><td colspan="30">No exiting view data for this PO item.</td></tr>';
+        // Tab: hide SUB-TOTAL / charges / TOTAL block — keep data rows + footer only
+        body.innerHTML = buildExitingBodyHtml(list, item, list, { includeSummary: false });
         fillExitingFooter($('pscExitingFoot'), list, item, list);
         if ($('pscExitingModal') && !$('pscExitingModal').hidden) {
             syncExitingModalTable();
@@ -4149,8 +5009,9 @@
     }
 
     function setTab(tab) {
-        // Former "Sales Order wise Validation" tab removed — map to exiting table
-        activeTab = (!tab || tab === 'so') ? 'exiting' : tab;
+        let next = tab || 'exiting';
+        if (next === 'so') next = 'exiting';
+        activeTab = next;
         document.querySelectorAll('#pscDetail .pwv-tab').forEach((btn) => {
             const on = btn.getAttribute('data-tab') === activeTab;
             btn.classList.toggle('is-on', on);
@@ -4160,15 +5021,15 @@
             const on = panel.getAttribute('data-panel') === activeTab;
             panel.hidden = !on;
             panel.classList.toggle('is-on', on);
+            if (on) panel.removeAttribute('aria-hidden');
+            else panel.setAttribute('aria-hidden', 'true');
         });
-        // Summary / Exiting Data — hide bottom Coverage + Checks block
         const lower = document.querySelector('#pscDetail .pwv-lower-grid');
         if (lower) lower.hidden = activeTab === 'summary' || activeTab === 'exiting';
         page.classList.toggle('is-psc-summary-tab', activeTab === 'summary' || activeTab === 'exiting');
         if (activeTab === 'charges' && activePo) {
             void loadChargesFromSap(activePo);
         }
-        // Charts were created while the summary panel was hidden — force resize
         if (activeTab === 'summary') {
             requestAnimationFrame(() => {
                 Object.values(summaryCharts).forEach((ch) => {
@@ -4782,6 +5643,26 @@
             if (clear) clear.style.display = 'none';
             applyListFilter();
         });
+        $('pscStatusFilter')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('.psc-status-seg-btn');
+            if (!btn) return;
+            setListStatusFilter(btn.getAttribute('data-status-filter') || '');
+        });
+        $('pscListKpis')?.addEventListener('click', (e) => {
+            const card = e.target.closest('.pcb-kpi.is-filter');
+            if (!card) return;
+            const next = String(card.getAttribute('data-status-filter') || '');
+            // Click same active card again → clear filter
+            setListStatusFilter(listStatusFilter === next ? '' : next);
+        });
+        $('pscListKpis')?.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const card = e.target.closest('.pcb-kpi.is-filter');
+            if (!card) return;
+            e.preventDefault();
+            const next = String(card.getAttribute('data-status-filter') || '');
+            setListStatusFilter(listStatusFilter === next ? '' : next);
+        });
         $('pscListBody')?.addEventListener('click', (e) => {
             const remarksBtn = e.target.closest('button.pcb-remarks-btn');
             if (remarksBtn) {
@@ -4877,6 +5758,9 @@
         $('pscExitingViewBtn')?.addEventListener('click', () => openExitingViewModal());
         $('pscExitingModalClose')?.addEventListener('click', closeExitingViewModal);
         $('pscExitingModalBackdrop')?.addEventListener('click', closeExitingViewModal);
+        $('pscOverallSummaryBtn')?.addEventListener('click', () => openOverallSummaryModal());
+        $('pscOverallSummaryClose')?.addEventListener('click', closeOverallSummaryModal);
+        $('pscOverallSummaryBackdrop')?.addEventListener('click', closeOverallSummaryModal);
         $('pscOpenPdfBtn')?.addEventListener('click', () => openPdfTab());
         $('pscRemarksBtn')?.addEventListener('click', () => openWorkbenchAction('remarks'));
         $('pscEsignBtn')?.addEventListener('click', () => openWorkbenchAction('esign'));
@@ -4953,6 +5837,10 @@
         bindMatchUi();
         document.addEventListener('keydown', (e) => {
             if (e.key !== 'Escape') return;
+            if ($('pscOverallSummaryModal') && !$('pscOverallSummaryModal').hidden) {
+                closeOverallSummaryModal();
+                return;
+            }
             if ($('pscExitingModal') && !$('pscExitingModal').hidden) {
                 closeExitingViewModal();
                 return;
