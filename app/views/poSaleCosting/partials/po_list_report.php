@@ -59,10 +59,6 @@
                     <span class="psc-list-runtime-spin" aria-hidden="true"></span>
                     <span id="pscListRuntimeText">Validating…</span>
                 </span>
-                <button type="button" class="rpt-tb-btn" id="pscListChangeFilters" title="Change filters">
-                    <span class="material-icons-round" style="font-size:16px;">tune</span>
-                    <span>Filters</span>
-                </button>
                 <button type="button" class="rpt-tb-btn rpt-tb-btn-excel" id="pscListExcelBtn" title="Download Excel / CSV">
                     <i class="fas fa-file-excel"></i>
                     <span>Excel</span>

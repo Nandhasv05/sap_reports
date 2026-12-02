@@ -550,8 +550,9 @@ class PoCostValidationService
                 'material_type'      => implode(', ', array_keys($r['material_types'])),
                 'mat_category'       => $matCategory,
                 'plant'              => implode(', ', array_keys($r['plants'])),
+                // Stub until client /validate — do NOT claim Mapping Required here
                 'status_bucket'      => 'not_started',
-                'validation_status'  => 'MAPPING_REQUIRED',
+                'validation_status'  => 'PENDING',
             ];
         }
 

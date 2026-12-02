@@ -48,9 +48,9 @@ $canPassPoDetail = !empty($canPassPo);
                 <div class="pwv-item-head-right">
                     <div class="pwv-item-actions" id="pscItemActions" role="group" aria-label="PO actions">
                         <button type="button" class="rpt-tb-btn" id="pscExitingViewBtn"
-                                title="Open Exiting view table in a modal" disabled>
+                                title="Open Exiting view (full PO table) in a modal" disabled>
                             <span class="material-icons-round" aria-hidden="true">table_view</span>
-                            <span>View</span>
+                            <span>Exiting view</span>
                         </button>
                         <button type="button" class="rpt-tb-btn pcw-pdf-btn pcw-pdf-btn-open" id="pscOpenPdfBtn"
                                 title="Open PO PDF in a new tab" disabled>
@@ -116,8 +116,7 @@ $canPassPoDetail = !empty($canPassPo);
             </div>
 
             <div class="pwv-tabs" role="tablist">
-                <button type="button" class="pwv-tab is-on" role="tab" aria-selected="true" data-tab="exiting">Exiting view</button>
-                <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="so">Sales Order wise Validation</button>
+                <button type="button" class="pwv-tab is-on" role="tab" aria-selected="true" data-tab="exiting">Sale Order Wise Validation</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="bom">BOM Details</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="costing">Costing Details</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="charges">Additional Charges</button>
@@ -205,13 +204,15 @@ $canPassPoDetail = !empty($canPassPo);
                 </div>
                 <div class="pwv-tab-panel" data-panel="costing" role="tabpanel" hidden>
                     <div class="pwv-table-wrap">
-                        <table class="pwv-table is-detail">
+                        <table class="pwv-table is-detail psc-costing-map-table">
                             <thead>
                                 <tr>
                                     <th>#</th>
                                     <th>Quotation</th>
                                     <th>Section</th>
-                                    <th>Description</th>
+                                    <th title="PO MaterialDesc — source for mapping">PO Material Desc</th>
+                                    <th title="Match key used to link PO desc → zCOST MAKTX (e.g. QR LABEL)">Mapped By</th>
+                                    <th title="zCOST MAKTX — costing matrix description">Costing Matrix</th>
                                     <th>Budget Cons.</th>
                                     <th>Budget Rate</th>
                                     <th>Actual Cost</th>
@@ -221,7 +222,7 @@ $canPassPoDetail = !empty($canPassPo);
                             <tbody id="pscCostBody"></tbody>
                             <tfoot id="pscCostFoot" hidden>
                                 <tr class="pwv-table-foot">
-                                    <th colspan="4">Total</th>
+                                    <th colspan="6">Total</th>
                                     <th id="pscCostTotCons">—</th>
                                     <th>—</th>
                                     <th id="pscCostTotActual">—</th>
@@ -274,7 +275,37 @@ $canPassPoDetail = !empty($canPassPo);
                             <em class="pwv-result-badge is-ok" id="pscSummaryBadge">—</em>
                         </div>
                         <div class="psc-summary-metrics" id="pscSummaryMetrics"></div>
-                        <div class="psc-summary-grid is-three">
+                        <div class="psc-summary-charts" id="pscSummaryCharts">
+                            <article class="pwv-card psc-summary-card psc-chart-card">
+                                <h3>PO Coverage</h3>
+                                <div class="psc-chart-wrap">
+                                    <canvas id="pscChartCoverage" aria-label="PO vs BOM coverage chart"></canvas>
+                                </div>
+                                <ul class="psc-chart-legend" id="pscChartCoverageLegend"></ul>
+                            </article>
+                            <article class="pwv-card psc-summary-card psc-chart-card">
+                                <h3>PO Rate vs Costing Rate</h3>
+                                <div class="psc-chart-wrap">
+                                    <canvas id="pscChartRates" aria-label="PO rate vs costing rate chart"></canvas>
+                                </div>
+                                <ul class="psc-chart-legend" id="pscChartRatesLegend"></ul>
+                            </article>
+                            <article class="pwv-card psc-summary-card psc-chart-card">
+                                <h3>Actual vs Budget</h3>
+                                <div class="psc-chart-wrap">
+                                    <canvas id="pscChartCost" aria-label="Actual vs budget cost chart"></canvas>
+                                </div>
+                                <ul class="psc-chart-legend" id="pscChartCostLegend"></ul>
+                            </article>
+                            <article class="pwv-card psc-summary-card psc-chart-card">
+                                <h3>Line Status Mix</h3>
+                                <div class="psc-chart-wrap">
+                                    <canvas id="pscChartStatus" aria-label="Validation status mix chart"></canvas>
+                                </div>
+                                <ul class="psc-chart-legend" id="pscChartStatusLegend"></ul>
+                            </article>
+                        </div>
+                        <div class="psc-summary-grid is-four">
                             <article class="pwv-card psc-summary-card">
                                 <h3>Checks</h3>
                                 <ul class="pwv-checks" id="pscSummaryChecks"></ul>
@@ -284,52 +315,14 @@ $canPassPoDetail = !empty($canPassPo);
                                 <dl class="psc-summary-dl" id="pscSummaryCosting"></dl>
                             </article>
                             <article class="pwv-card psc-summary-card">
-                                <h3>PO Coverage</h3>
-                                <div class="pwv-coverage psc-summary-coverage">
-                                    <div class="pwv-bar-row">
-                                        <span>PO Quantity</span>
-                                        <div class="pwv-bar-track"><div class="pwv-bar is-po" id="pscSumBarPo" style="width:0%"></div></div>
-                                        <em id="pscSumBarPoLabel">0</em>
-                                    </div>
-                                    <div class="pwv-bar-row">
-                                        <span>BOM Requirement</span>
-                                        <div class="pwv-bar-track"><div class="pwv-bar is-bom" id="pscSumBarBom" style="width:0%"></div></div>
-                                        <em id="pscSumBarBomLabel">0</em>
-                                    </div>
-                                    <div class="pwv-shortage" id="pscSumShortageBox" hidden>
-                                        <strong>Shortage</strong>
-                                        <span id="pscSumShortageText">—</span>
-                                    </div>
-                                </div>
+                                <h3>PO Data vs Costing Data</h3>
+                                <dl class="psc-summary-dl" id="pscSummaryCompare"></dl>
                             </article>
-                        </div>
-                        <div class="pwv-table-wrap psc-summary-table">
-                            <table class="pwv-table is-detail">
-                                <thead>
-                                    <tr>
-                                        <th>#</th>
-                                        <th>Sales Order</th>
-                                        <th>Garment Qty</th>
-                                        <th>BOM Req</th>
-                                        <th>Actual Cost</th>
-                                        <th>Budget</th>
-                                        <th>Status</th>
-                                        <th>Result</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="pscSummaryBody"></tbody>
-                                <tfoot id="pscSummaryFoot" hidden>
-                                    <tr class="pwv-table-foot">
-                                        <th colspan="2">Total</th>
-                                        <th id="pscSumTotGarment">—</th>
-                                        <th id="pscSumTotBom">—</th>
-                                        <th id="pscSumTotActual">—</th>
-                                        <th id="pscSumTotBudget">—</th>
-                                        <th></th>
-                                        <th></th>
-                                    </tr>
-                                </tfoot>
-                            </table>
+                            <article class="pwv-card psc-summary-card">
+                                <h3>Quantity &amp; Cost Summary</h3>
+                                <dl class="psc-summary-dl" id="pscSummaryQty"></dl>
+                                <dl class="psc-summary-dl psc-summary-dl-gap" id="pscSummaryCostRollup"></dl>
+                            </article>
                         </div>
                     </div>
                 </div>

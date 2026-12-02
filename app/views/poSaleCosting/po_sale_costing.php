@@ -202,4 +202,5 @@ $activePanel = 'sale';
     <div class="pwv-toast" id="pscToast" hidden role="status" aria-live="polite"></div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="<?= e(asset('js/po-sale-costing.js')) ?>?v=<?= filemtime(sap_reports_public_file('js/po-sale-costing.js')) ?: time() ?>"></script>

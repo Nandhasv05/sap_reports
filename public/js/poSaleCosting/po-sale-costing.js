@@ -94,6 +94,8 @@
     let matchRow = null;
     let matchPickKey = '';
     let formulaAnchor = null;
+    /** Chart.js instances for Validation Summary */
+    const summaryCharts = { coverage: null, rates: null, cost: null, status: null };
 
     function setLoading(on, message) {
         if (!window.rptLoader) return;
@@ -399,7 +401,7 @@
         if (viewBtn) {
             viewBtn.disabled = !inDetail;
             viewBtn.title = inDetail
-                ? 'Open full PO Exiting view (all items) in a modal'
+                ? 'Open Exiting view (full PO table, all items) in a modal'
                 : 'Load a purchase order first';
         }
         if (pdfBtn) {
@@ -561,15 +563,59 @@
         return String($('pscLkBrand')?.value || listBrand || '').trim();
     }
 
+    const COST_STATUS_STORE = 'pcwCostListStatus:v1';
+
+    function poStatusKey(po) {
+        return String(po || '').replace(/\D/g, '').replace(/^0+/, '') || String(po || '');
+    }
+
+    function readCostStatusStore() {
+        try {
+            const raw = localStorage.getItem(COST_STATUS_STORE);
+            const obj = raw ? JSON.parse(raw) : {};
+            return (obj && typeof obj === 'object') ? obj : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function writeCostStatusForPo(po, payload) {
+        const key = poStatusKey(po);
+        if (!key || !payload) return;
+        try {
+            const all = readCostStatusStore();
+            all[key] = { ...payload, at: Date.now() };
+            localStorage.setItem(COST_STATUS_STORE, JSON.stringify(all));
+        } catch (_) { /* ignore quota */ }
+    }
+
+    function storedCostStatus(po) {
+        const key = poStatusKey(po);
+        if (!key) return null;
+        const row = readCostStatusStore()[key];
+        if (!row || !row.status) return null;
+        return row;
+    }
+
+    /*
+     * Fallback when costing validate has not run yet.
+     * List API stubs every PO as MAPPING_REQUIRED / not_started — that is NOT a real
+     * costing result. Keep those as PENDING until /validate (or detail open) runs.
+     */
     function workflowListStatus(rec) {
         const bucket = String(rec?.status_bucket || '').toLowerCase();
         if (bucket === 'completed') return 'PASSED';
         if (bucket === 'in_review' || bucket === 'rejected') return 'NEED_TO_REVIEW';
-        if (bucket === 'not_started' || bucket === 'pending') return 'MAPPING_REQUIRED';
-        const raw = String(rec?.validation_status || rec?.workflow_stage || '').toLowerCase();
-        if (raw.includes('validated') || raw.includes('completed') || raw === 'passed') return 'PASSED';
+        if (bucket === 'not_started' || bucket === 'pending') return 'PENDING';
+        const raw = String(rec?.validation_status || rec?.workflow_stage || '').toLowerCase().trim();
+        if (raw === 'mapping required' || raw === 'mapping_required' || raw === 'pending' || raw === 'not started') {
+            return 'PENDING';
+        }
+        if (raw.includes('validated') || raw.includes('completed') || raw === 'passed' || raw === 'valid') {
+            return 'PASSED';
+        }
         if (raw.includes('review') || raw.includes('rejected')) return 'NEED_TO_REVIEW';
-        return 'MAPPING_REQUIRED';
+        return 'PENDING';
     }
 
     function materialTypeLabel(rec) {
@@ -603,19 +649,23 @@
                 Validating…
             </span>`;
         }
-        const s = String(st || 'MAPPING_REQUIRED').toUpperCase().replace(/\s+/g, '_');
+        const s = String(st || 'PENDING').toUpperCase().replace(/\s+/g, '_');
         let cls = 'is-pending';
-        let label = 'MAPPING REQUIRED';
+        let label = 'PENDING';
         if (s === 'PASSED') {
             cls = 'is-pass';
             label = 'Valid';
         } else if (s === 'NEED_TO_REVIEW' || s === 'NEEDS_REVIEW') {
             cls = 'is-review';
             label = 'NEED TO REVIEW';
+        } else if (s === 'MAPPING_REQUIRED' || s === 'MISSING_REQUIRED' || s === 'UNMATCHED') {
+            cls = 'is-pending';
+            label = 'MAPPING REQUIRED';
         }
         return `<span class="pcb-badge ${cls}">${esc(label)}</span>`;
     }
 
+    /** Same RESULT buckets as detail KPIs / rowStatusDisplay (not a loose maktx heuristic). */
     function costingListStatusFromRecords(records) {
         let passed = 0;
         let mapping = 0;
@@ -623,52 +673,13 @@
         let detail = 0;
         (records || []).forEach((r) => {
             if (!r || r.is_footer || r._footer) return;
+            if (String(r.row_kind || '').toLowerCase() === 'footer') return;
             detail += 1;
-            const st = String(r?.status || '').toUpperCase().replace(/\s+/g, '_');
-            const hasLink = !!(r.manual_match || r.matched_line_key || r.cost_item || r.maktx || r.costing_item_no || r.zcost_item);
-            const unmatched = !hasLink && (
-                st === 'NOT_MATCHED'
-                || st === 'UNMATCHED'
-                || !!r.needs_manual_match
-                || !!r.family_mismatch
-                || /no matching|no linked|not matched|mapping required/i.test(String(r?.validation_result || ''))
-            );
-            if (unmatched || st === 'NOT_MATCHED') {
-                mapping += 1;
-                return;
-            }
-            const budget = Number(r.budget_cost_per_gmt ?? r.expected_unit_cost ?? r.budget_inr);
-            const actual = Number(r.actual_cost ?? r.po_unit_cost ?? r.porate ?? r.net_price);
-            if (Number.isFinite(budget) && budget > 0 && Number.isFinite(actual) && actual > 0) {
-                if (actual > budget + 0.005) {
-                    review += 1;
-                    return;
-                }
-                passed += 1;
-                return;
-            }
-            if (Number.isFinite(budget) && budget > 0 && (!Number.isFinite(actual) || actual <= 0)) {
-                review += 1;
-                return;
-            }
-            if (
-                st === 'NEEDS_REVIEW'
-                || st === 'NOT_VALIDATED'
-                || st === 'EXCEPTION'
-                || st === 'FAIL'
-                || st === 'AMBIGUOUS'
-                || st === 'AMBIGUOUS_MATCH'
-                || !!r.cost_mismatch
-            ) {
-                review += 1;
-                return;
-            }
-            if (st === 'PASS') {
-                passed += 1;
-                return;
-            }
-            if (hasLink) review += 1;
-            else mapping += 1;
+            syncRowActualAndStatus(r);
+            const st = rowStatusDisplay(r);
+            if (st.key === 'mapping') mapping += 1;
+            else if (st.key === 'warn') review += 1;
+            else passed += 1;
         });
         if (!detail) return { status: 'MAPPING_REQUIRED', passed: 0, mapping: 0, review: 0 };
         if (mapping > 0) return { status: 'MAPPING_REQUIRED', passed, mapping, review };
@@ -679,24 +690,37 @@
 
     function normalizeListRow(rec) {
         const po = String(rec.purchase_order || '');
-        const cached = listItemCache[po] || listItemCache[po.replace(/^0+/, '')] || null;
+        const cached = listItemCache[po] || listItemCache[po.replace(/^0+/, '')] || listItemCache[poStatusKey(po)] || null;
         const items = Number(rec.items_count || 0) || 0;
         let st = workflowListStatus(rec);
         let passed = 0;
         let exceptions = 0;
         let pending = 0;
-        if (cached && Array.isArray(cached.records)) {
+        const hasCache = !!(cached && Array.isArray(cached.records) && cached.records.length);
+        const stored = storedCostStatus(po);
+        if (hasCache) {
             const rollup = costingListStatusFromRecords(cached.records);
             st = rollup.status;
             passed = rollup.passed;
             exceptions = rollup.review;
             pending = rollup.mapping;
+            writeCostStatusForPo(po, {
+                status: rollup.status,
+                passed: rollup.passed,
+                review: rollup.review,
+                mapping: rollup.mapping,
+            });
+        } else if (stored && stored.status) {
+            st = String(stored.status).toUpperCase().replace(/\s+/g, '_');
+            passed = Number(stored.passed || 0) || (st === 'PASSED' ? (items || 1) : 0);
+            exceptions = Number(stored.review || 0) || (st === 'NEED_TO_REVIEW' ? (items || 1) : 0);
+            pending = Number(stored.mapping || 0) || (st === 'MAPPING_REQUIRED' ? (items || 1) : 0);
+            if (st === 'PENDING') pending = items || 1;
         } else if (st === 'PASSED') {
             passed = items || 1;
         } else if (st === 'NEED_TO_REVIEW') {
             exceptions = items || 1;
         } else {
-            // MAPPING_REQUIRED from list enrichment — no extra validate call
             pending = items || 1;
         }
         const totvalue = Number(rec.total_value ?? rec.totvalue ?? rec.net_value ?? 0) || 0;
@@ -708,7 +732,7 @@
             _passed: passed,
             _exceptions: exceptions,
             _pending: pending,
-            _validated: !!cached,
+            _validated: hasCache || !!(stored && stored.status),
             items_count: items,
             total_value: totvalue,
             totvalue,
@@ -734,9 +758,12 @@
                 const st = String(r._validation_status || '');
                 if (st === 'PASSED') passed += 1;
                 else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review += 1;
-                else missing += 1;
+                else if (st === 'MAPPING_REQUIRED' || st === 'MISSING_REQUIRED') missing += 1;
+                // PENDING / validating — exclude from Mapping Required until costing says so
             });
-            if (total > source.length) missing += Math.max(0, total - source.length);
+            if (total > source.length) {
+                // Unloaded pages stay pending, not Mapping Required
+            }
         } else {
             const hasWorkflowTotals = listTotals
                 && (listTotals.validation_enriched
@@ -748,19 +775,14 @@
                 passed = Number(listTotals.status_completed || listTotals.status_validated || 0) || 0;
                 review = (Number(listTotals.status_in_review || 0) || 0)
                     + (Number(listTotals.status_rejected || 0) || 0);
-                missing = (Number(listTotals.status_not_started || 0) || 0)
-                    + (Number(listTotals.status_pending || 0) || 0);
-                const accounted = passed + review + missing;
-                if (accounted === 0 && total > 0) missing = total;
-                else if (accounted < total) missing += (total - accounted);
+                missing = Number(listTotals.status_mapping || listTotals.status_unmatched || 0) || 0;
             } else {
                 source.forEach((r) => {
                     const st = String(r._validation_status || '');
                     if (st === 'PASSED') passed += 1;
                     else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review += 1;
-                    else missing += 1;
+                    else if (st === 'MAPPING_REQUIRED' || st === 'MISSING_REQUIRED') missing += 1;
                 });
-                if (total > source.length) missing += Math.max(0, total - source.length);
             }
         }
         if (!listTotals) {
@@ -913,6 +935,58 @@
         }
     }
 
+    /** Align list cache with detail: remap QR, clear stale mapping flags, sync PASS/REVIEW. */
+    function prepareValidateRecords(data) {
+        const payload = data && typeof data === 'object' ? data : {};
+        const records = Array.isArray(payload.records) ? payload.records : [];
+        applySavedManualMappings(
+            Array.isArray(payload.manual_mappings) ? payload.manual_mappings : [],
+            records
+        );
+        fixQrLabelBudgetFields(records);
+        records.forEach((r) => {
+            if (!r || String(r.row_kind || '').toLowerCase() === 'footer') return;
+            if (hasCostingLink(r)) {
+                r.needs_manual_match = false;
+                r.family_mismatch = false;
+                r._zcost_pending = false;
+            } else {
+                r.needs_manual_match = true;
+                r._zcost_pending = true;
+                if (!r.status || /pass|valid|needs_review|ambiguous/i.test(String(r.status))) {
+                    r.status = 'NOT_MATCHED';
+                }
+                if (!r.validation_result || /^pass\b|need to review/i.test(String(r.validation_result))) {
+                    r.validation_result = 'Mapping Required — no linked zCOST line / quotation';
+                }
+            }
+            syncRowActualAndStatus(r);
+        });
+        payload.records = records;
+        return payload;
+    }
+
+    function cacheListValidateResult(po, data) {
+        const poKey = String(po || '');
+        if (!poKey || !data) return null;
+        const bare = poKey.replace(/^0+/, '') || poKey;
+        const digitKey = poStatusKey(poKey);
+        const prepared = prepareValidateRecords(data);
+        listItemCache[poKey] = prepared;
+        if (bare !== poKey) listItemCache[bare] = prepared;
+        if (digitKey && digitKey !== poKey && digitKey !== bare) listItemCache[digitKey] = prepared;
+        const rollup = costingListStatusFromRecords(prepared.records || []);
+        writeCostStatusForPo(poKey, {
+            status: rollup.status,
+            passed: rollup.passed,
+            review: rollup.review,
+            mapping: rollup.mapping,
+        });
+        syncListRow(poKey);
+        if (bare !== poKey) syncListRow(bare);
+        return prepared;
+    }
+
     async function validateListOne(po) {
         const poKey = String(po || '');
         const bare = poKey.replace(/^0+/, '') || poKey;
@@ -939,10 +1013,7 @@
         if (!res.ok || !json || json.success === false) {
             throw new Error(json?.message || json?.error || `Validate failed for ${poKey}`);
         }
-        const data = json.data || json;
-        listItemCache[poKey] = data;
-        if (bare !== poKey) listItemCache[bare] = data;
-        return data;
+        return cacheListValidateResult(poKey, json.data || json);
     }
 
     function enqueueListValidation(pos = []) {
@@ -1070,9 +1141,20 @@
             listQuickQ = String($('pscListSearch')?.value || '');
             applyListFilter();
             setUrlPo('', { list: true });
-            // One list API only. Status/KPIs come from stored listRows — no per-PO validate storm.
             setLoading(false);
             listFetching = false;
+            // Background validate for rows still pending (uses localStorage + cache when already known)
+            const needValidate = listRows
+                .map((r) => String(r.purchase_order || ''))
+                .filter((po) => {
+                    if (!po) return false;
+                    if (listItemCache[po] || listItemCache[po.replace(/^0+/, '')] || listItemCache[poStatusKey(po)]) {
+                        return false;
+                    }
+                    const stored = storedCostStatus(po);
+                    return !(stored && stored.status && stored.status !== 'PENDING');
+                });
+            if (needValidate.length) enqueueListValidation(needValidate);
         } catch (err) {
             listRows = [];
             listFiltered = [];
@@ -1278,6 +1360,46 @@
             if (fromLine != null) return fromLine;
         }
         return positiveNum(r?.total_inr) ?? positiveNum(r?.budget_inr) ?? positiveNum(r?.cost_total_inr);
+    }
+
+    /**
+     * Match key shown in Costing Details:
+     * PO MaterialDesc "…QR LABEL/…" → zCOST MAKTX "QR LABEL:SIZE WASH CARE" → "QR LABEL"
+     */
+    function costingMapKey(poDesc, costMaktx, r) {
+        const po = String(poDesc || '').toUpperCase();
+        const cost = String(costMaktx || '').toUpperCase();
+        const mat = String(r?.material || '').toUpperCase();
+        const blob = `${po} ${mat}`;
+        if (/\bQR\s*LABEL\b|\bQRL\b|30QRL/.test(blob) && /\bQR\s*LABEL\b|\bQRL\b/.test(cost)) {
+            return 'QR LABEL';
+        }
+        if (/\bHANG\s*TAG\b|\bHANGTAG\b|\bLHT\b/.test(blob) && /\bHANG\s*TAG\b|\bHANGTAG\b/.test(cost)) {
+            return 'HANGTAG';
+        }
+        if (/\bCARE\b|\bLCC\b|WASH\s*CARE/.test(blob) && /\bCARE\b|WASH\s*CARE/.test(cost)) {
+            return 'CARE LABEL';
+        }
+        if (/\bSIZE\b|\bSIZ\b|30SIZ/.test(blob) && /\bSIZE\b/.test(cost)) {
+            return 'SIZE LABEL';
+        }
+        if (/\bBRAND\b/.test(blob) && /\bBRAND\b/.test(cost)) {
+            return 'BRAND LABEL';
+        }
+        if (/\bMAIN\b|\bLML\b/.test(blob) && /\bMAIN\b/.test(cost)) {
+            return 'MAIN LABEL';
+        }
+        // Shared token between PO desc and costing MAKTX (e.g. style / model codes)
+        const poToks = po.split(/[^A-Z0-9]+/).filter((t) => t.length >= 3);
+        const costToks = new Set(cost.split(/[^A-Z0-9]+/).filter((t) => t.length >= 3));
+        const hit = poToks.find((t) => costToks.has(t)
+            && !['THE', 'AND', 'FOR', 'WITH', 'WHITE', 'BLACK', 'LABEL', 'LABELS'].includes(t));
+        if (hit) return hit;
+        if (cost) {
+            const head = cost.split(/[:/|,]/)[0].trim();
+            return head || 'MAKTX';
+        }
+        return '';
     }
 
     /** COSTING RATE = PURP × CONVR (Excel). */
@@ -1748,36 +1870,16 @@
             : [];
         costLines = allLines.length ? allLines : modeLines;
         const records = Array.isArray(validatePayload.records) ? validatePayload.records : [];
-        applySavedManualMappings(
-            Array.isArray(validatePayload.manual_mappings) ? validatePayload.manual_mappings : [],
-            records
-        );
-        // QR LABEL → force QR line TOTALINR (never leave FLAT PACKED 15 on the row)
-        fixQrLabelBudgetFields(records);
-        // Align Mapping Required with workbench when Costing Data is empty
-        records.forEach((r) => {
-            if (hasCostingLink(r)) {
-                r.needs_manual_match = false;
-                r.family_mismatch = false;
-                r._zcost_pending = false;
-            } else {
-                r.needs_manual_match = true;
-                r._zcost_pending = true;
-                if (!r.status || /pass|valid|needs_review|ambiguous/i.test(String(r.status))) {
-                    r.status = 'NOT_MATCHED';
-                }
-                if (!r.validation_result || /^pass\b|need to review/i.test(String(r.validation_result))) {
-                    r.validation_result = 'Mapping Required — no linked zCOST line / quotation';
-                }
-            }
-            syncRowActualAndStatus(r);
-        });
-        validatePayload.records = records;
+        prepareValidateRecords(validatePayload);
+        const prepared = Array.isArray(validatePayload.records) ? validatePayload.records : records;
         chargesSummary = validatePayload.summary
             ? { ...validatePayload.summary, _fromSap: false }
             : null;
-        asideItems = buildAsideItems(records);
-        return records;
+        asideItems = buildAsideItems(prepared);
+        // Keep bulk list System Validation in sync with detail (Valid vs Mapping Required)
+        const poForCache = digits(activePo || validatePayload.header?.purchase_order || '');
+        if (poForCache) cacheListValidateResult(poForCache, validatePayload);
+        return prepared;
     }
 
     function emptyPoHint(poNum) {
@@ -2185,7 +2287,7 @@
                     : `<tr class="pwv-empty-row"><td colspan="${cols}">No item data.</td></tr>`;
             }
         });
-        ['pscSoFoot', 'pscBomFoot', 'pscCostFoot', 'pscSummaryFoot', 'pscChargesFoot', 'pscExitingFoot', 'pscExitingModalFoot'].forEach((id) => {
+        ['pscSoFoot', 'pscBomFoot', 'pscCostFoot', 'pscChargesFoot', 'pscExitingFoot', 'pscExitingModalFoot'].forEach((id) => {
             if ($(id)) $(id).hidden = true;
         });
         renderCoverage(null);
@@ -2827,22 +2929,32 @@
             let totCons = 0;
             let totActual = 0;
             costBody.innerHTML = rows.map((r, i) => {
-                const budgetCons = Number(r.budgeted_cons || 0) || 0;
-                // ACTUAL_COST = PO Rate × CONSUMPTION (derived when PO cons missing)
+                const budgetCons = positiveNum(r.gross) ?? positiveNum(r.net)
+                    ?? (Number(r.budgeted_cons || 0) || 0);
                 const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? 0;
-                totCons += budgetCons;
+                const poDesc = String(
+                    r.mat_desc || r.material_desc || r.description || item?.name || ''
+                ).trim();
+                const costMaktx = String(r.maktx || r.cost_description || '').trim();
+                const mapKey = costingMapKey(poDesc, costMaktx, r);
+                // Budget Rate in this tab = PURP (same as Budget Per.Price), not TOTALINR÷GROSS
+                const budgetRate = budgetPerPriceDisplay(r)
+                    ?? nVal(r.budget_cost_per_gmt) ?? nVal(r.expected_unit_cost);
+                totCons += Number(budgetCons) || 0;
                 totActual += Number(actual) || 0;
                 return `<tr data-row-idx="${i}">
                 <td>${i + 1}</td>
                 <td>${cellBtn('costing_quotation_no', i, dash(r.costing_quotation_no || r.quotation || r.vbeln))}</td>
                 <td>${cellBtn('zsection', i, dash(r.zsection || r.cost_section))}</td>
-                <td>${cellBtn('maktx', i, dash(r.maktx || r.cost_description || r.material_desc))}</td>
-                <td>${cellBtn('budgeted_cons', i, num(budgetCons, 4))}</td>
-                <td>${cellBtn('budget_cost_per_gmt', i, num(r.budget_cost_per_gmt || r.expected_unit_cost || r.rate, 2))}</td>
-                <td>${cellBtn('actual_cost', i, num(actual, 4))}</td>
-                <td>${cellBtn('variance_pct', i, num(r.variance_pct, 2), Number(r.variance_pct) < 0 ? 'pwv-met-warn' : '')}</td>
+                <td title="${esc(poDesc)}">${cellBtn('mat_desc', i, dash(poDesc))}</td>
+                <td><span class="psc-map-key">${esc(mapKey || '—')}</span></td>
+                <td title="${esc(costMaktx)}">${cellBtn('maktx', i, dash(costMaktx))}</td>
+                <td class="num">${cellBtn('budgeted_cons', i, num(budgetCons, 4))}</td>
+                <td class="num">${cellBtn('budget_per_price', i, budgetRate != null ? fmtStep(budgetRate, 4) : '—')}</td>
+                <td class="num">${cellBtn('actual_cost', i, num(actual, 4))}</td>
+                <td class="num">${cellBtn('variance_pct', i, num(r.variance_pct, 2), Number(r.variance_pct) < 0 ? 'pwv-met-warn' : '')}</td>
             </tr>`;
-            }).join('') || '<tr class="pwv-empty-row"><td colspan="8">No costing details.</td></tr>';
+            }).join('') || '<tr class="pwv-empty-row"><td colspan="10">No costing details.</td></tr>';
             if (costFoot) {
                 costFoot.hidden = !rows.length;
                 if ($('pscCostTotCons')) $('pscCostTotCons').textContent = rows.length ? num(totCons, 4) : '—';
@@ -3106,11 +3218,192 @@
     }
 
     function renderCoverage(item) {
-        // Bottom widgets (other tabs)
         fillCoveragePair('pscBarPo', 'pscBarBom', 'pscBarPoLabel', 'pscBarBomLabel', 'pscShortageBox', 'pscShortageText', item);
-        // Summary-local coverage (Validation Summary tab)
-        fillCoveragePair('pscSumBarPo', 'pscSumBarBom', 'pscSumBarPoLabel', 'pscSumBarBomLabel', 'pscSumShortageBox', 'pscSumShortageText', item);
         renderValidationSummary(item);
+    }
+
+    function destroySummaryCharts() {
+        Object.keys(summaryCharts).forEach((k) => {
+            if (summaryCharts[k]) {
+                try { summaryCharts[k].destroy(); } catch (_) { /* ignore */ }
+                summaryCharts[k] = null;
+            }
+        });
+    }
+
+    function setChartLegend(id, items) {
+        const el = $(id);
+        if (!el) return;
+        el.innerHTML = (items || []).map((it) => `
+            <li>
+                <i style="background:${esc(it.color)}"></i>
+                <span>${esc(it.label)}</span>
+                <b>${esc(it.value)}</b>
+            </li>
+        `).join('');
+    }
+
+    function makeSummaryChart(key, canvasId, config) {
+        if (typeof Chart === 'undefined') return null;
+        const canvas = $(canvasId);
+        if (!canvas) return null;
+        if (summaryCharts[key]) {
+            try { summaryCharts[key].destroy(); } catch (_) { /* ignore */ }
+            summaryCharts[key] = null;
+        }
+        summaryCharts[key] = new Chart(canvas, config);
+        return summaryCharts[key];
+    }
+
+    function renderSummaryCharts(item, rollup) {
+        destroySummaryCharts();
+        if (!item || typeof Chart === 'undefined') {
+            setChartLegend('pscChartCoverageLegend', []);
+            setChartLegend('pscChartRatesLegend', []);
+            setChartLegend('pscChartCostLegend', []);
+            setChartLegend('pscChartStatusLegend', []);
+            return;
+        }
+        const poQty = Math.max(0, Number(item.po_qty) || 0);
+        const bomQty = Math.max(0, Number(item.bom_qty) || 0);
+        const varQty = Number(item.qty_var) || 0;
+        const surplus = Math.max(0, varQty);
+        const shortage = Math.max(0, -varQty);
+        const uom = String(item.uom || 'EA');
+        const covered = Math.min(poQty, bomQty);
+        const coverageTone = varQty < 0 ? '#f59e0b' : '#22c55e';
+
+        makeSummaryChart('coverage', 'pscChartCoverage', {
+            type: 'doughnut',
+            data: {
+                labels: ['Covered (BOM)', varQty < 0 ? 'Shortage' : 'Surplus'],
+                datasets: [{
+                    data: [
+                        Math.max(covered, 0.0001),
+                        Math.max(varQty < 0 ? shortage : surplus, 0.0001),
+                    ],
+                    backgroundColor: ['#3b82f6', coverageTone],
+                    borderWidth: 0,
+                    hoverOffset: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => ` ${ctx.label}: ${Number(ctx.raw || 0).toLocaleString('en-IN')}`,
+                        },
+                    },
+                },
+            },
+        });
+        setChartLegend('pscChartCoverageLegend', [
+            { color: '#3b82f6', label: 'PO Qty', value: `${qty(poQty)} ${uom}` },
+            { color: '#8b5cf6', label: 'BOM Req', value: `${qty(bomQty)} ${uom}` },
+            { color: coverageTone, label: varQty < 0 ? 'Shortage' : 'Surplus', value: `${qty(Math.abs(varQty))} ${uom}` },
+        ]);
+
+        const poRate = Math.max(0, Number(item.po_rate) || 0);
+        const costRate = Math.max(0, Number(item.avg_costing_rate) || 0);
+        makeSummaryChart('rates', 'pscChartRates', {
+            type: 'bar',
+            data: {
+                labels: ['PO Rate', 'Costing Rate'],
+                datasets: [{
+                    data: [poRate, costRate],
+                    backgroundColor: ['#0ea5e9', '#a855f7'],
+                    borderRadius: 10,
+                    borderSkipped: false,
+                    maxBarThickness: 42,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { font: { weight: '700', size: 11 } } },
+                    y: { beginAtZero: true, grid: { color: 'rgba(148,163,184,.25)' }, ticks: { font: { size: 10 } } },
+                },
+            },
+        });
+        setChartLegend('pscChartRatesLegend', [
+            { color: '#0ea5e9', label: 'PO Rate', value: money(poRate) },
+            { color: '#a855f7', label: 'Costing Rate', value: money(costRate) },
+            {
+                color: poRate <= costRate + 0.005 ? '#22c55e' : '#ef4444',
+                label: 'Diff',
+                value: num(poRate - costRate, 4),
+            },
+        ]);
+
+        const actual = Math.max(0, Number(rollup?.totActual) || 0);
+        const budget = Math.max(0, Number(rollup?.totBudget) || 0);
+        makeSummaryChart('cost', 'pscChartCost', {
+            type: 'bar',
+            data: {
+                labels: ['Actual', 'Budget'],
+                datasets: [{
+                    data: [actual || 0.0001, budget || 0.0001],
+                    backgroundColor: ['#06b6d4', '#6366f1'],
+                    borderRadius: 10,
+                    borderSkipped: false,
+                    maxBarThickness: 42,
+                }],
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { beginAtZero: true, grid: { color: 'rgba(148,163,184,.25)' }, ticks: { font: { size: 10 } } },
+                    y: { grid: { display: false }, ticks: { font: { weight: '700', size: 11 } } },
+                },
+            },
+        });
+        setChartLegend('pscChartCostLegend', [
+            { color: '#06b6d4', label: 'Σ Actual', value: num(actual, 4) },
+            { color: '#6366f1', label: 'Σ Budget', value: num(budget, 4) },
+            {
+                color: actual <= budget + 0.005 ? '#22c55e' : '#ef4444',
+                label: 'Variance',
+                value: budget > 0 ? `${(((actual - budget) / budget) * 100).toFixed(2)}%` : '—',
+            },
+        ]);
+
+        const passN = Number(rollup?.passN) || 0;
+        const warnN = Number(rollup?.warnN) || 0;
+        const mapN = Number(rollup?.mapN) || 0;
+        const statusData = [passN, warnN, mapN];
+        const statusSum = statusData.reduce((a, b) => a + b, 0);
+        makeSummaryChart('status', 'pscChartStatus', {
+            type: 'doughnut',
+            data: {
+                labels: ['Valid', 'Need Review', 'Mapping'],
+                datasets: [{
+                    data: statusSum > 0 ? statusData : [1, 0, 0],
+                    backgroundColor: ['#22c55e', '#f59e0b', '#f43f5e'],
+                    borderWidth: 0,
+                    hoverOffset: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: { legend: { display: false } },
+            },
+        });
+        setChartLegend('pscChartStatusLegend', [
+            { color: '#22c55e', label: 'Valid', value: String(passN) },
+            { color: '#f59e0b', label: 'Need Review', value: String(warnN) },
+            { color: '#f43f5e', label: 'Mapping', value: String(mapN) },
+        ]);
     }
 
     function buildItemChecks(item) {
@@ -3152,6 +3445,7 @@
     }
 
     function renderValidationSummary(item) {
+        const clearDl = (id) => { if ($(id)) $(id).innerHTML = ''; };
         if (!item) {
             if ($('pscSummaryTitle')) $('pscSummaryTitle').textContent = 'Select a PO item';
             if ($('pscSummaryMeta')) $('pscSummaryMeta').textContent = 'Material · UOM';
@@ -3160,12 +3454,12 @@
                 $('pscSummaryBadge').className = 'pwv-result-badge';
             }
             if ($('pscSummaryMetrics')) $('pscSummaryMetrics').innerHTML = '';
-            if ($('pscSummaryCosting')) $('pscSummaryCosting').innerHTML = '';
-            if ($('pscSummaryBody')) {
-                $('pscSummaryBody').innerHTML = '<tr class="pwv-empty-row"><td colspan="8">Select a PO item to view validation summary.</td></tr>';
-            }
-            if ($('pscSummaryFoot')) $('pscSummaryFoot').hidden = true;
+            clearDl('pscSummaryCosting');
+            clearDl('pscSummaryCompare');
+            clearDl('pscSummaryQty');
+            clearDl('pscSummaryCostRollup');
             if ($('pscSummaryChecks')) $('pscSummaryChecks').innerHTML = '';
+            renderSummaryCharts(null);
             return;
         }
 
@@ -3181,8 +3475,7 @@
         }
 
         const qtyLabel = item.qty_var < 0 ? 'Shortage' : (item.qty_var > 0 ? 'Surplus' : 'Balanced');
-        const qtyTone = item.qty_var < 0 ? 'is-warn' : (item.qty_var > 0 ? 'is-ok' : 'is-ok');
-        // Status lives on the hero badge — no separate Overall metric tile
+        const qtyTone = item.qty_var < 0 ? 'is-warn' : 'is-ok';
         if ($('pscSummaryMetrics')) {
             $('pscSummaryMetrics').innerHTML = `
                 <article class="psc-sum-metric"><span>PO Qty</span><strong>${qty(item.po_qty)} ${esc(item.uom)}</strong></article>
@@ -3193,74 +3486,102 @@
             `;
         }
 
-        const first = (item.rows || [])[0] || {};
+        const rows = item.rows || [];
+        const first = rows[0] || {};
         const budget = budgetForCompare(first);
         const actual = actualForCompare(first);
         const quote = first.costing_quotation_no || first.quotation || first.vbeln || '—';
         const zcost = first.zcost_item || first.cost_item || first.costing_item_no || '—';
         const section = first.zsection || first.cost_section || first.matgroup || '—';
         const mappedDesc = first.maktx || first.cost_description || '—';
-        const variance = (budget > 0 && actual > 0)
-            ? `${(((actual - budget) / budget) * 100).toFixed(2)}%`
-            : '—';
+        const poDesc = String(first.mat_desc || first.material_desc || first.description || item.name || '').trim();
+        const mapKey = costingMapKey(poDesc, mappedDesc, first);
+        const variancePct = (budget > 0 && actual != null && actual > 0)
+            ? Number((((actual - budget) / budget) * 100).toFixed(2))
+            : null;
+        const varianceTxt = variancePct == null ? '—' : `${variancePct}%`;
+
         if ($('pscSummaryCosting')) {
             $('pscSummaryCosting').innerHTML = `
                 <div><dt>Quotation</dt><dd>${esc(quote)}</dd></div>
                 <div><dt>zCOST Item</dt><dd>${esc(zcost)}</dd></div>
                 <div><dt>Section</dt><dd>${esc(section)}</dd></div>
-                <div><dt>Costing Desc</dt><dd>${esc(mappedDesc)}</dd></div>
+                <div><dt>Costing Desc</dt><dd title="${esc(mappedDesc)}">${esc(mappedDesc)}</dd></div>
+                <div><dt>Mapped By</dt><dd><span class="psc-map-key">${esc(mapKey || '—')}</span></dd></div>
+                <div><dt>Mapping</dt><dd>${itemNeedsMap(item) ? 'Required' : 'Linked'}</dd></div>
                 <div><dt>Actual Cost</dt><dd>${actual != null ? num(actual, 4) : '—'}</dd></div>
                 <div><dt>Budget (TOTALINR)</dt><dd>${budget != null ? num(budget, 4) : '—'}</dd></div>
-                <div><dt>Variance</dt><dd>${esc(variance)}</dd></div>
-                <div><dt>Mapping</dt><dd>${itemNeedsMap(item) ? 'Required' : 'Linked'}</dd></div>
             `;
         }
 
-        const rows = item.rows || [];
-        const summaryFoot = $('pscSummaryFoot');
-        if ($('pscSummaryBody')) {
-            let totGarment = 0;
-            let totBom = 0;
-            let totActual = 0;
-            let totBudget = 0;
-            $('pscSummaryBody').innerHTML = rows.map((r, i) => {
-                const rst = rowStatusDisplay(r);
-                const b = budgetForCompare(r);
-                const a = actualForCompare(r);
-                const garment = Number(r.so_qty || r.prwise_so_qty || r.sale_order_quantity || 0) || 0;
-                const bomReq = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
-                totGarment += garment;
-                totBom += bomReq;
-                if (a != null) totActual += Number(a) || 0;
-                if (b != null) totBudget += Number(b) || 0;
-                const result = String(r.validation_result || rst.label || '—');
-                return `<tr>
-                    <td>${i + 1}</td>
-                    <td>${esc(r.salordno || r.sales_order || '—')}</td>
-                    <td>${qty(garment)}</td>
-                    <td>${qty(bomReq)}</td>
-                    <td>${a != null ? num(a, 4) : '—'}</td>
-                    <td>${b != null ? num(b, 4) : '—'}</td>
-                    <td><span class="pwv-badge ${rst.cls === 'is-ok' ? 'is-valid' : rst.cls}">${esc(rst.label)}</span></td>
-                    <td title="${esc(result)}">${esc(result.length > 48 ? `${result.slice(0, 48)}…` : result)}</td>
-                </tr>`;
-            }).join('') || '<tr class="pwv-empty-row"><td colspan="8">No SO lines for this item.</td></tr>';
-            if (summaryFoot) {
-                summaryFoot.hidden = !rows.length;
-                if ($('pscSumTotGarment')) $('pscSumTotGarment').textContent = rows.length ? qty(totGarment) : '—';
-                if ($('pscSumTotBom')) $('pscSumTotBom').textContent = rows.length ? qty(totBom) : '—';
-                if ($('pscSumTotActual')) $('pscSumTotActual').textContent = rows.length ? num(totActual, 4) : '—';
-                if ($('pscSumTotBudget')) $('pscSumTotBudget').textContent = rows.length ? num(totBudget, 4) : '—';
-            }
-        } else if (summaryFoot) {
-            summaryFoot.hidden = true;
+        // PO Data vs Costing Data — summary compare only (no line table)
+        const poRate = Number(item.po_rate || 0) || 0;
+        const costRate = Number(item.avg_costing_rate || 0) || 0;
+        const rateDiff = (poRate > 0 || costRate > 0) ? Number((poRate - costRate).toFixed(4)) : null;
+        const rateDiffPct = (costRate > 0)
+            ? Number((((poRate - costRate) / costRate) * 100).toFixed(2))
+            : null;
+        const rateOk = rateDiff == null || rateDiff <= 0.005;
+        const qtyOk = Number(item.qty_var || 0) >= 0;
+        if ($('pscSummaryCompare')) {
+            $('pscSummaryCompare').innerHTML = `
+                <div><dt>PO Material Desc</dt><dd title="${esc(poDesc)}">${esc(poDesc || '—')}</dd></div>
+                <div><dt>Costing Matrix</dt><dd title="${esc(mappedDesc)}">${esc(mappedDesc || '—')}</dd></div>
+                <div><dt>PO Rate</dt><dd>${money(poRate)}</dd></div>
+                <div><dt>Costing Rate (PURP)</dt><dd>${money(costRate)}</dd></div>
+                <div><dt>Rate Diff (PO − Cost)</dt><dd class="${rateOk ? '' : 'is-warn-val'}">${rateDiff != null ? num(rateDiff, 4) : '—'}${rateDiffPct != null ? ` (${rateDiffPct}%)` : ''}</dd></div>
+                <div><dt>Actual vs Budget</dt><dd class="${(variancePct == null || variancePct <= 0) ? '' : 'is-warn-val'}">${actual != null ? num(actual, 4) : '—'} / ${budget != null ? num(budget, 4) : '—'} (${esc(varianceTxt)})</dd></div>
+                <div><dt>PO Qty vs BOM</dt><dd class="${qtyOk ? '' : 'is-warn-val'}">${qty(item.po_qty)} / ${qty(item.bom_qty)} (${qtyLabel})</dd></div>
+                <div><dt>Result</dt><dd>${esc(st.label)}</dd></div>
+            `;
         }
 
+        let totGarment = 0;
+        let totBom = 0;
+        let totActual = 0;
+        let totBudget = 0;
+        let passN = 0;
+        let warnN = 0;
+        let mapN = 0;
+        rows.forEach((r) => {
+            const rst = rowStatusDisplay(r);
+            const b = budgetForCompare(r);
+            const a = actualForCompare(r);
+            totGarment += Number(r.so_qty || r.prwise_so_qty || r.sale_order_quantity || 0) || 0;
+            totBom += Number(r.reqqty || r.req_bom_quantity || 0) || 0;
+            if (a != null) totActual += Number(a) || 0;
+            if (b != null) totBudget += Number(b) || 0;
+            if (rst.key === 'ok') passN += 1;
+            else if (rst.key === 'mapping') mapN += 1;
+            else warnN += 1;
+        });
+        const soCount = rows.length;
+        if ($('pscSummaryQty')) {
+            $('pscSummaryQty').innerHTML = `
+                <div><dt>SO Lines</dt><dd>${soCount}</dd></div>
+                <div><dt>Total Garment Qty</dt><dd>${qty(totGarment)}</dd></div>
+                <div><dt>Total BOM Req</dt><dd>${qty(totBom)}</dd></div>
+                <div><dt>Valid / Review / Mapping</dt><dd>${passN} / ${warnN} / ${mapN}</dd></div>
+            `;
+        }
+        if ($('pscSummaryCostRollup')) {
+            $('pscSummaryCostRollup').innerHTML = `
+                <div><dt>Σ Actual Cost</dt><dd>${soCount ? num(totActual, 4) : '—'}</dd></div>
+                <div><dt>Σ Budget (TOTALINR)</dt><dd>${soCount ? num(totBudget, 4) : '—'}</dd></div>
+                <div><dt>Rate Status</dt><dd class="${rateOk ? '' : 'is-warn-val'}">${rateOk ? 'Within budget' : 'Over costing rate'}</dd></div>
+                <div><dt>Overall</dt><dd>${esc(st.label)}</dd></div>
+            `;
+        }
+
+        renderSummaryCharts(item, {
+            totActual, totBudget, passN, warnN, mapN,
+        });
         renderChecks(item);
     }
 
     function setTab(tab) {
-        activeTab = tab || 'exiting';
+        // Former "Sales Order wise Validation" tab removed — map to exiting table
+        activeTab = (!tab || tab === 'so') ? 'exiting' : tab;
         document.querySelectorAll('#pscDetail .pwv-tab').forEach((btn) => {
             const on = btn.getAttribute('data-tab') === activeTab;
             btn.classList.toggle('is-on', on);
@@ -3277,6 +3598,14 @@
         page.classList.toggle('is-psc-summary-tab', activeTab === 'summary' || activeTab === 'exiting');
         if (activeTab === 'charges' && activePo) {
             void loadChargesFromSap(activePo);
+        }
+        // Charts were created while the summary panel was hidden — force resize
+        if (activeTab === 'summary') {
+            requestAnimationFrame(() => {
+                Object.values(summaryCharts).forEach((ch) => {
+                    try { ch?.resize?.(); } catch (_) { /* ignore */ }
+                });
+            });
         }
     }
 
@@ -3328,6 +3657,7 @@
     }
 
     function backToSearch() {
+        const leavingPo = String(activePo || '');
         activePo = '';
         validatePayload = null;
         costLines = [];
@@ -3335,9 +3665,14 @@
         activeItemKey = '';
         closeMatchPicker();
         if (listLoadedOnce) {
+            if (leavingPo) {
+                syncListRow(leavingPo);
+                const bare = leavingPo.replace(/^0+/, '') || leavingPo;
+                if (bare !== leavingPo) syncListRow(bare);
+            }
             setUrlPo('', { list: true });
             showList();
-            renderListTable();
+            applyListFilter();
             return;
         }
         setUrlPo('');
