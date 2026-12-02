@@ -1715,6 +1715,50 @@ class PoCostValidationService
         $score = (int) $matchResult['score'];
         $matchFlags = $matchResult['flags'];
 
+        // Hard override: QR LABEL PO must use QR LABEL zCOST TOTALINR (never FLAT PACKED 15)
+        $poQrBlob = strtoupper($description . ' ' . $material);
+        $poIsQr = (bool) preg_match('/\bQR\s*LABEL\b|\bQRL\b|30QRL/', $poQrBlob);
+        if ($poIsQr) {
+            $matchDesc = strtoupper(trim((string) ($match['description'] ?? $match['maktx'] ?? '')));
+            $matchIsQr = (bool) preg_match('/\bQR\s*LABEL\b|\bQRL\b/', $matchDesc);
+            if (!$matchIsQr) {
+                $qrPick = null;
+                $qrScore = -1;
+                foreach ($costLines as $cl) {
+                    $clDesc = strtoupper(trim((string) ($cl['description'] ?? $cl['maktx'] ?? '')));
+                    if (!preg_match('/\bQR\s*LABEL\b|\bQRL\b/', $clDesc)) {
+                        continue;
+                    }
+                    $s = 100;
+                    $clQuote = $this->displayNumber((string) ($cl['quotation_no'] ?? $cl['sales_order'] ?? ''));
+                    if ($clQuote !== '' && (
+                        in_array($clQuote, $itemQuotations, true) || in_array($clQuote, $sos, true)
+                    )) {
+                        $s += 50;
+                    }
+                    $ti = (float) ($cl['total_inr'] ?? 0);
+                    if ($ti > 0) {
+                        $s += 5;
+                    }
+                    if ($s > $qrScore) {
+                        $qrScore = $s;
+                        $qrPick = $cl;
+                    }
+                }
+                if ($qrPick !== null) {
+                    $match = $qrPick;
+                    $score = max($score, self::MATCH_SCORE_PASS);
+                    $matchFlags['description'] = true;
+                    $matchFlags['document'] = !empty($matchFlags['document'])
+                        || in_array(
+                            $this->displayNumber((string) ($qrPick['quotation_no'] ?? '')),
+                            $itemQuotations,
+                            true
+                        );
+                }
+            }
+        }
+
         // Prefer Total in INR ÷ Gross (same as zCOST sheet budget-per-GMT)
         $expected = null;
         if ($match) {
@@ -1903,7 +1947,12 @@ class PoCostValidationService
         }
 
         $budgetCostPerGmt = $expected;
-        $budgetInr = (float) ($match['total_inr'] ?? ($match['rate'] ?? $expected));
+        // Budget Cost Per Garment / budget_inr = matched-line TOTALINR only (never RATE / expected)
+        $budgetInr = null;
+        if ($match && isset($match['total_inr']) && $match['total_inr'] !== null
+            && (float) $match['total_inr'] > 0) {
+            $budgetInr = (float) $match['total_inr'];
+        }
         $budgetCurrency = (string) ($match['currency'] ?? ($item['currency'] ?? 'INR'));
         $poCurrency = (string) ($item['currency'] ?? 'INR');
         $ouom = strtoupper(trim((string) ($item['ouom'] ?? $item['unit'] ?? '')));
@@ -1911,14 +1960,6 @@ class PoCostValidationService
         $buomRaw = $this->sanitizeUom((string) ($item['buom'] ?? ''));
         // Prefer TEMPFIN/PO BUOM or OUOM; zCOST often has no real UOM (do not use WID_SIZ numbers).
         $buom = $buomRaw !== '' ? $buomRaw : ($ouom !== '' ? $ouom : ($matchUom !== '' ? $matchUom : 'EA'));
-        $consForActual = ($consumption !== null && $consumption > 0) ? $consumption : 1.0;
-        // If PO cons was missing and somehow equals zCOST GROSS, do not inflate ACTUAL
-        if ($gross !== null && $gross > 1.05 && abs($consForActual - $gross) < 0.0001
-            && $poConsumption <= 0) {
-            $consForActual = 1.0;
-        }
-        $matDescUpper = strtoupper(trim((string) ($description ?? '')));
-        $matGroupUpper = strtoupper(trim($materialGroup));
         $poCurrUpper = strtoupper(trim($poCurrency) ?: 'INR');
         // Classic: BUDGET_CONV_RT = FX (Curr Rate / CONVR); CONV = TEMPFIN unit factor (not in ZCOST CDS).
         // ZCOST has CONVR only — never invent a CONV column from the OData payload.
@@ -1938,37 +1979,21 @@ class PoCostValidationService
             $unitConv = 1.0;
             $hasRealConv = false;
         }
-        // Portal PORATE is already INR. Never auto × Curr Rate just because PO_CURRENCY is USD.
-        $needsFx = !empty($item['porate_needs_fx']) && empty($item['porate_already_inr']);
-        $baseRate = ($needsFx && $poCurrUpper !== 'INR') ? ($poRate * $budgetConvRt) : $poRate;
-        $midActual = $baseRate * $unitConv * $consForActual;
-        // Buttons priced per gross (144). UoM may be GRO or EA with per-GRO PORATE
-        // (PO 4000008635: 90/26/19.5 on EA → ÷144).
-        $isButtonLike = (
-            str_contains($matGroupUpper, 'BUTTON')
-            || str_contains($matGroupUpper, 'SEMI DULL')
-            || str_contains($matGroupUpper, 'HOOK')
-            || str_contains($matGroupUpper, 'PEARL BTN')
-            || str_contains($matGroupUpper, 'BADGE')
-            || str_contains($matGroupUpper, 'WASHER')
-            || str_contains($matDescUpper, 'BTN')
-            || str_contains($matDescUpper, 'BUTTON')
-            || str_contains($matDescUpper, 'PLASTIC')
-            || str_contains($matDescUpper, 'WASHER')
-            || str_contains($matDescUpper, 'SNAP')
-            || str_contains($matDescUpper, 'SHANK')
-            || str_contains($matDescUpper, 'BADGE')
-        );
-        $isGro = ($ouom === 'GRO' || $buom === 'GRO');
-        $isEa = ($ouom === 'EA' || $buom === 'EA' || $ouom === 'PCS' || $buom === 'PCS');
-        if ($isButtonLike && $isGro) {
-            $actualCost = round(round($midActual, 0) / 144.0, 4);
-        } elseif ($isButtonLike && $isEa && $midActual > 1.5) {
-            $actualCost = round(round($midActual, 0) / 144.0, 4);
-        } elseif ($ouom === 'KG' || $buom === 'KG') {
-            $actualCost = round($midActual / 500.0, 4);
+        // Actual Cost:
+        //   BUOM EA  → PO Total Value ÷ PO Qty
+        //   BUOM GRS/GRO → (PO Total Value ÷ PO Qty) ÷ 144
+        $unitFromPo = ($totPoQty > 0 && $totValue > 0.0001)
+            ? ($totValue / $totPoQty)
+            : (($poRate > 0) ? $poRate : 0.0);
+        $buomUpper = strtoupper(trim($buom));
+        $isGrs = ($buomUpper === 'GRS' || $buomUpper === 'GRO' || $buomUpper === 'GR'
+            || $ouom === 'GRS' || $ouom === 'GRO' || $ouom === 'GR');
+        if ($unitFromPo > 0 && $isGrs) {
+            $actualCost = round($unitFromPo / 144.0, 4);
+        } elseif ($unitFromPo > 0) {
+            $actualCost = round($unitFromPo, 4);
         } else {
-            $actualCost = round($midActual, 4);
+            $actualCost = null;
         }
 
         // Re-evaluate PASS/EXCEPTION against INR actual (not raw PORATE)
@@ -2047,6 +2072,8 @@ class PoCostValidationService
                 : null,
             'budget_inr'          => $budgetInr,
             'cost_total_inr'      => $budgetInr,
+            // Same as TOTALINR — used by Exiting RESULT compare (never RATE)
+            'budget_cost_per_piece' => $budgetInr,
             'budget_currency'     => $budgetCurrency,
             'budget_conv_rt'      => $budgetConvRt,
             // null when ZCOST-only (no TEMPFIN CONV) — UI must not pretend API returned 1
@@ -2335,7 +2362,8 @@ class PoCostValidationService
                 $score += 50;
             }
 
-            // QR LABEL affinity: PO "QR LABEL" / 30QRL ↔ zCOST "QR LABEL:…" (never Brand LBL)
+            // QR LABEL affinity: PO "QR LABEL" / 30QRL ↔ zCOST "QR LABEL:…" only
+            // (never Brand LBL / FLAT PACKED / packing filler — those wrongly showed TOTALINR 15)
             $poHasQr = (bool) preg_match(
                 '/\bQR\s*LABEL\b|\bQRL\b|30QRL/',
                 strtoupper($description . ' ' . $material)
@@ -2344,10 +2372,16 @@ class PoCostValidationService
                 '/\bQR\s*LABEL\b|\bQRL\b/',
                 strtoupper($lineDesc . ' ' . $lineItem)
             );
+            if ($poHasQr && !$lineHasQr) {
+                continue;
+            }
             if ($poHasQr && $lineHasQr) {
                 $score += 80;
-            } elseif ($poHasQr && !$lineHasQr) {
-                $score -= 40;
+            }
+            // Label PO with a known kind must not latch onto Packing/Special filler (e.g. FLAT PACKED)
+            if ($poFamily === 'LABEL' && $poKind !== '' && $lineKind === ''
+                && in_array($section, ['Packing', 'Special', 'Fabric'], true)) {
+                continue;
             }
 
             // Trim / Model Code Matching (e.g. T-LML2554, T-LSL3450, T-LHT3596, T-BST3537, T-LCC3558)

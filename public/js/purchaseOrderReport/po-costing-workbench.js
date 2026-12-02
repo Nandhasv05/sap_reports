@@ -5531,11 +5531,16 @@
         if (poFamily && lineFamily && poFamily === lineFamily) score += 40;
         if (poDesc && costDesc && (poDesc.includes(costDesc.slice(0, 20)) || costDesc.includes(poDesc.slice(0, 20)))) score += 30;
         if (poCostTokensOverlap(poText, lineText)) score += 50;
-        // QR LABEL affinity: PO "QR LABEL" / 30QRL ↔ zCOST "QR LABEL:…" (never Brand LBL)
+        // QR LABEL affinity: PO "QR LABEL" / 30QRL ↔ zCOST "QR LABEL:…" only
+        // (hard-reject FLAT PACKED / Brand LBL — those wrongly showed TOTALINR 15)
         const poHasQr = /\bQR\s*LABEL\b|\bQRL\b|30QRL/.test(poText);
         const lineHasQr = /\bQR\s*LABEL\b|\bQRL\b/.test(lineText);
+        if (poHasQr && !lineHasQr) return -1;
         if (poHasQr && lineHasQr) score += 80;
-        else if (poHasQr && !lineHasQr) score -= 40;
+        if (poFamily === 'LABEL' && poKind && !lineKind) {
+            const sec = String(line.section || line.zsection || '').toUpperCase();
+            if (/PACK|SPECIAL|FABRIC/.test(sec)) return -1;
+        }
         if (nVal(line.budget_per_gmt ?? line.rate ?? line.total_inr) > 0) score += 5;
         return score;
     }

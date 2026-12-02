@@ -1959,6 +1959,28 @@ body.psc-exiting-modal-open {
 .psc-exiting-table.is-wide {
     min-width: 2200px;
 }
+.psc-exiting-table tfoot th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Keep Total row pinned while scrolling the wide exiting table */
+.psc-exiting-table tfoot th {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    box-shadow: 0 -1px 0 #cbd5e1;
+}
+
+.psc-exiting-table tfoot th.psc-ex-foot-label {
+    position: sticky;
+    left: 0;
+    bottom: 0;
+    z-index: 4;
+    background: #e0e7ff;
+    min-width: 7rem;
+}
+
 .psc-exiting-table th.num,
 .psc-exiting-table td.num {
     text-align: right;

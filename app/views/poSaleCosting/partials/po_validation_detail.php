@@ -371,6 +371,7 @@ $canPassPoDetail = !empty($canPassPo);
                                 </tr>
                             </thead>
                             <tbody id="pscExitingBody"></tbody>
+                            <tfoot id="pscExitingFoot" hidden></tfoot>
                         </table>
                     </div>
                 </div>

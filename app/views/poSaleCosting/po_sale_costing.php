@@ -168,6 +168,7 @@ $activePanel = 'sale';
                     <table class="pwv-table is-detail psc-exiting-table is-wide" id="pscExitingModalTable">
                         <thead id="pscExitingModalHead"></thead>
                         <tbody id="pscExitingModalBody"></tbody>
+                        <tfoot id="pscExitingModalFoot" hidden></tfoot>
                     </table>
                 </div>
             </div>
