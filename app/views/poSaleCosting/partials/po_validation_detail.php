@@ -45,10 +45,6 @@ $canPassPoDetail = !empty($canPassPo);
 
         <div class="pwv-main pwv-main-card" id="pscMainPanel">
             <header class="pwv-item-head">
-                <div>
-                    <h2 id="pscItemTitle">PO Item Validation</h2>
-                    <p class="pwv-item-meta" id="pscItemMeta">Material Code: — | UOM: —</p>
-                </div>
                 <div class="pwv-item-head-right">
                     <div class="pwv-item-actions" id="pscItemActions" role="group" aria-label="PO actions">
                         <button type="button" class="rpt-tb-btn pcw-pdf-btn pcw-pdf-btn-open" id="pscOpenPdfBtn"
@@ -115,12 +111,12 @@ $canPassPoDetail = !empty($canPassPo);
             </div>
 
             <div class="pwv-tabs" role="tablist">
+                <button type="button" class="pwv-tab is-on" role="tab" aria-selected="true" data-tab="exiting">Exiting view</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="so">Sales Order wise Validation</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="bom">BOM Details</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="costing">Costing Details</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="charges">Additional Charges</button>
                 <button type="button" class="pwv-tab" role="tab" aria-selected="false" data-tab="summary">Validation Summary</button>
-                <button type="button" class="pwv-tab is-on" role="tab" aria-selected="true" data-tab="exiting">Exiting Data</button>
             </div>
 
             <div class="pwv-tab-panels">

@@ -1667,8 +1667,6 @@
                 ).trim();
                 const hint = emptyPoHint(activePo);
                 toast(apiErr && !/no items|not found|empty/i.test(apiErr) ? apiErr : hint, 6000);
-                const meta = $('pscItemMeta');
-                if (meta) meta.textContent = hint;
             }
         } catch (err) {
             toast(err.message || 'Unable to open PO');
@@ -1836,24 +1834,6 @@
                             ${asideBtn('material', `<strong>${esc(it.material || '—')}</strong>`)}
                             ${asideBtn('mat_desc', `<small>${esc(it.name || '')}</small>`)}
                         </div>
-                        <dl class="pwv-aside-meta">
-                            <div>
-                                <dt>PO Qty</dt>
-                                <dd>${asideBtn('tot_poqty', qty(it.po_qty))}</dd>
-                            </div>
-                            <div>
-                                <dt>UOM</dt>
-                                <dd>${asideBtn('ouom', esc(it.uom || '—'))}</dd>
-                            </div>
-                            <div>
-                                <dt>Net Price</dt>
-                                <dd>${asideBtn('totvalue', money(it.net_price))}</dd>
-                            </div>
-                            <div>
-                                <dt>Curr</dt>
-                                <dd>${asideBtn('po_currency', esc(it.currency || 'INR'))}</dd>
-                            </div>
-                        </dl>
                     </div>
                 `;
                 }).join('');
@@ -2009,11 +1989,7 @@
     }
 
     function renderEmptyItem() {
-        if ($('pscItemTitle')) $('pscItemTitle').textContent = 'PO Item Validation';
-        const hint = activePo ? emptyPoHint(activePo) : 'Material Code: — | UOM: —';
-        if ($('pscItemMeta')) {
-            $('pscItemMeta').textContent = hint;
-        }
+        const hint = activePo ? emptyPoHint(activePo) : 'No item data.';
         if ($('pscItemStatus')) {
             $('pscItemStatus').textContent = 'No Data';
             $('pscItemStatus').className = 'pwv-result-badge is-warn';
@@ -2047,10 +2023,6 @@
         if (!item) {
             renderEmptyItem();
             return;
-        }
-        if ($('pscItemTitle')) $('pscItemTitle').textContent = `PO Item Validation - ${item.name}`;
-        if ($('pscItemMeta')) {
-            $('pscItemMeta').textContent = `Material Code: ${item.material || item.po_item || '—'} | UOM: ${item.uom || 'EA'}`;
         }
         if ($('pscItemStatus')) {
             const st = item.status || { key: 'ok', cls: 'is-ok', label: 'Valid' };
@@ -2794,7 +2766,7 @@
                 <td class="num">${cellBtn('consumption', i, num(bomConversion, 4))}</td>
                 <td class="num">${cellBtn('actual_cost', i, actual != null ? num(actual, 4) : '—')}</td>
             </tr>`;
-        }).join('') || '<tr class="pwv-empty-row"><td colspan="30">No exiting data for this PO item.</td></tr>';
+        }).join('') || '<tr class="pwv-empty-row"><td colspan="30">No exiting view data for this PO item.</td></tr>';
     }
 
     function fillCoveragePair(barPoId, barBomId, labelPoId, labelBomId, boxId, textId, item) {
@@ -2985,7 +2957,7 @@
     }
 
     function setTab(tab) {
-        activeTab = tab || 'so';
+        activeTab = tab || 'exiting';
         document.querySelectorAll('#pscDetail .pwv-tab').forEach((btn) => {
             const on = btn.getAttribute('data-tab') === activeTab;
             btn.classList.toggle('is-on', on);
