@@ -372,10 +372,10 @@ class PoCostValidationService
         $brands = SapPurchaseOrderService::normalizeBrands($filters['brand'] ?? $filters['brand_name'] ?? '');
         $brand = $brands[0] ?? '';
 
-        $pageSize = (int) ($filters['page_size'] ?? $filters['limit'] ?? 25);
+        $pageSize = (int) ($filters['page_size'] ?? $filters['limit'] ?? 20);
         $page = (int) ($filters['page'] ?? 1);
         if ($pageSize < 1) {
-            $pageSize = 25;
+            $pageSize = 20;
         }
         if ($pageSize > 100) {
             $pageSize = 100;

@@ -68,7 +68,7 @@
     let listFiltered = [];
     let listTotals = null;
     let listPage = 1;
-    let listPageSize = 25;
+    let listPageSize = 20;
     let listServerTotal = 0;
     let listPageCount = 1;
     let listFetching = false;
@@ -526,6 +526,95 @@
         ].join('');
     }
 
+    /** Reorder table cells that carry data-col-id (keeps leading colspan cells first). */
+    function applyDataColOrder(table, order) {
+        if (!table || !Array.isArray(order) || !order.length) return;
+        table.querySelectorAll('thead tr, tbody tr, tfoot tr').forEach((tr) => {
+            if (tr.classList.contains('pwv-empty-row')) return;
+            const children = Array.from(tr.children);
+            const byId = Object.create(null);
+            const leading = [];
+            const trailing = [];
+            let seenKeyed = false;
+            children.forEach((cell) => {
+                const key = cell.getAttribute('data-col-id');
+                if (key) {
+                    byId[key] = cell;
+                    seenKeyed = true;
+                } else if (!seenKeyed) {
+                    leading.push(cell);
+                } else {
+                    trailing.push(cell);
+                }
+            });
+            if (!Object.keys(byId).length) return;
+            const frag = document.createDocumentFragment();
+            leading.forEach((c) => frag.appendChild(c));
+            order.forEach((id) => {
+                if (byId[id]) frag.appendChild(byId[id]);
+            });
+            trailing.forEach((c) => frag.appendChild(c));
+            tr.appendChild(frag);
+        });
+    }
+
+    function bindColMgrListDrag(root, {
+        itemSelector = '[data-col-item]',
+        idOf = (el) => el.getAttribute('data-col-item'),
+        onMove,
+    } = {}) {
+        if (!root || typeof onMove !== 'function') return;
+        let dragFrom = null;
+        const clearMarks = () => root.querySelectorAll('.is-drag-over, .is-dragging')
+            .forEach((el) => el.classList.remove('is-drag-over', 'is-dragging'));
+        root.addEventListener('dragstart', (e) => {
+            const item = e.target.closest?.(itemSelector);
+            const id = item ? idOf(item) : null;
+            if (!id) return;
+            dragFrom = id;
+            item.classList.add('is-dragging');
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                try { e.dataTransfer.setData('text/plain', id); } catch (_) { /* ignore */ }
+            }
+        });
+        root.addEventListener('dragover', (e) => {
+            const item = e.target.closest?.(itemSelector);
+            if (dragFrom === null || !item) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            root.querySelectorAll('.is-drag-over').forEach((el) => {
+                if (el !== item) el.classList.remove('is-drag-over');
+            });
+            if (idOf(item) !== dragFrom) item.classList.add('is-drag-over');
+        });
+        root.addEventListener('drop', (e) => {
+            const item = e.target.closest?.(itemSelector);
+            if (dragFrom === null || !item) return;
+            e.preventDefault();
+            const from = dragFrom;
+            const to = idOf(item);
+            dragFrom = null;
+            clearMarks();
+            if (from && to && from !== to) onMove(from, to);
+        });
+        root.addEventListener('dragend', () => {
+            dragFrom = null;
+            clearMarks();
+        });
+    }
+
+    function moveIdInOrder(order, from, target) {
+        if (!from || from === target) return order.slice();
+        const next = order.filter((id) => id !== from);
+        const fromPos = order.indexOf(from);
+        const toPos = next.indexOf(target);
+        if (fromPos < 0 || toPos < 0) return order.slice();
+        const insertAt = fromPos <= order.indexOf(target) ? toPos + 1 : toPos;
+        next.splice(insertAt, 0, from);
+        return next;
+    }
+
     /** Sale Order Wise / Exiting view columns — hide/save + filters */
     const EXITING_COLS = [
         { id: 'pono', label: 'PO Number' },
@@ -563,8 +652,34 @@
         { id: 'status', label: 'Status' },
     ];
     const EXITING_COL_STORAGE = 'psc_exiting_hidden_cols_v1';
+    const EXITING_COL_ORDER_STORAGE = 'psc_exiting_col_order_v1';
     let exitingHiddenCols = [];
+    let exitingColOrder = EXITING_COLS.map((c) => c.id);
     let exitingFiltersOpen = false;
+
+    function exitingDefaultOrder() {
+        return EXITING_COLS.map((c) => c.id);
+    }
+
+    function normalizeExitingOrder(ids) {
+        const known = new Set(EXITING_COLS.map((c) => c.id));
+        const seen = new Set();
+        const next = [];
+        (Array.isArray(ids) ? ids : []).forEach((id) => {
+            if (!known.has(id) || seen.has(id)) return;
+            seen.add(id);
+            next.push(id);
+        });
+        EXITING_COLS.forEach((c) => {
+            if (!seen.has(c.id)) next.push(c.id);
+        });
+        return next;
+    }
+
+    function getExitingOrderedCols() {
+        const byId = Object.fromEntries(EXITING_COLS.map((c) => [c.id, c]));
+        return exitingColOrder.map((id) => byId[id]).filter(Boolean);
+    }
 
     function loadExitingHiddenCols() {
         try {
@@ -576,6 +691,50 @@
             exitingHiddenCols = [];
         }
         return exitingHiddenCols;
+    }
+
+    function loadExitingColOrder() {
+        try {
+            const raw = localStorage.getItem(EXITING_COL_ORDER_STORAGE);
+            const arr = raw ? JSON.parse(raw) : null;
+            exitingColOrder = normalizeExitingOrder(arr);
+        } catch (_) {
+            exitingColOrder = exitingDefaultOrder();
+        }
+        return exitingColOrder;
+    }
+
+    function saveExitingColOrder(ids) {
+        exitingColOrder = normalizeExitingOrder(ids);
+        try {
+            localStorage.setItem(EXITING_COL_ORDER_STORAGE, JSON.stringify(exitingColOrder));
+        } catch (_) { /* ignore */ }
+        const head = $('pscExitingHead');
+        if (head) {
+            // Preserve filter input values while rebuilding head
+            const prevFilters = Object.create(null);
+            head.querySelectorAll('.psc-exiting-filter-input').forEach((input) => {
+                const id = input.getAttribute('data-col-id');
+                if (id) prevFilters[id] = input.value;
+            });
+            head.innerHTML = buildExitingHeadHtml();
+            head.querySelectorAll('.psc-exiting-filter-input').forEach((input) => {
+                const id = input.getAttribute('data-col-id');
+                if (id && prevFilters[id] != null) input.value = prevFilters[id];
+            });
+        }
+        applyExitingColOrder();
+        flashExitingColSave();
+        renderExitingColMenus();
+        if ($('pscExitingModal') && !$('pscExitingModal').hidden) {
+            syncExitingModalTable();
+        }
+    }
+
+    function applyExitingColOrder() {
+        const order = exitingColOrder.length ? exitingColOrder : loadExitingColOrder();
+        applyDataColOrder($('pscExitingTable'), order);
+        applyDataColOrder($('pscExitingModalTable'), order);
     }
 
     function saveExitingHiddenCols(ids) {
@@ -624,30 +783,32 @@
 
     function tagExitingTableColumns(table) {
         if (!table) return;
+        const defaultIds = exitingDefaultOrder();
         table.querySelectorAll('thead tr, tbody tr, tfoot tr').forEach((tr) => {
             if (tr.classList.contains('psc-exiting-filter-row')) return;
             const cells = Array.from(tr.children);
             if (cells.length === 1 && cells[0].hasAttribute('colspan')) return;
-            if (cells.length !== EXITING_COLS.length) return;
+            if (cells.length !== defaultIds.length) return;
             cells.forEach((cell, i) => {
                 if (!cell.hasAttribute('data-col-id')) {
-                    cell.setAttribute('data-col-id', EXITING_COLS[i].id);
+                    cell.setAttribute('data-col-id', defaultIds[i]);
                 }
             });
         });
+        applyExitingColOrder();
         applyExitingColHidden();
         applyExitingRowFilters(table);
     }
 
     function buildExitingHeaderRowHtml() {
-        return `<tr class="rpt-header-row">${EXITING_COLS.map((c) => (
+        return `<tr class="rpt-header-row">${getExitingOrderedCols().map((c) => (
             `<th class="${c.numeric ? 'num' : ''}" data-col-id="${esc(c.id)}">${esc(c.label)}</th>`
         )).join('')}</tr>`;
     }
 
     function buildExitingFilterRowHtml() {
         return `<tr class="rpt-filter-row psc-exiting-filter-row"${exitingFiltersOpen ? '' : ' hidden'}>${
-            EXITING_COLS.map((c) => `
+            getExitingOrderedCols().map((c) => `
                 <th data-col-id="${esc(c.id)}">
                     <div class="rpt-col-input-wrap">
                         <input type="search" class="rpt-col-input psc-exiting-filter-input"
@@ -668,20 +829,34 @@
 
     function renderExitingColMenus() {
         const hidden = new Set(exitingHiddenCols);
+        const order = exitingColOrder.length ? exitingColOrder : exitingDefaultOrder();
+        const byId = Object.fromEntries(EXITING_COLS.map((c) => [c.id, c]));
         const html = `
             <div class="rpt-colmgr-head">
                 <span class="rpt-cat-dd-header">Manage columns</span>
                 <span class="rpt-colmgr-count">${EXITING_COLS.length - hidden.size} of ${EXITING_COLS.length} shown</span>
             </div>
-            <p class="rpt-colmgr-hint">Uncheck to hide. Preferences are saved in this browser.</p>
-            <ul class="rpt-colmgr-list">${EXITING_COLS.map((c) => `
-                <li class="rpt-colmgr-item${hidden.has(c.id) ? ' is-hidden' : ''}" data-col-item="${esc(c.id)}">
+            <p class="rpt-colmgr-hint">Drag or use arrows to reorder. Uncheck to hide. Saved in this browser.</p>
+            <ul class="rpt-colmgr-list">${order.map((id, idx) => {
+                const c = byId[id];
+                if (!c) return '';
+                return `
+                <li class="rpt-colmgr-item${hidden.has(c.id) ? ' is-hidden' : ''}" data-col-item="${esc(c.id)}" draggable="true">
+                    <span class="material-icons-round rpt-colmgr-grip" title="Drag to reorder">drag_indicator</span>
                     <label class="rpt-colmgr-label">
                         <input type="checkbox" data-exiting-col-toggle="${esc(c.id)}"${hidden.has(c.id) ? '' : ' checked'}>
                         <span>${esc(c.label)}</span>
                     </label>
-                </li>
-            `).join('')}</ul>
+                    <span class="rpt-colmgr-move">
+                        <button type="button" data-exiting-col-move="-1" aria-label="Move up"${idx === 0 ? ' disabled' : ''}>
+                            <span class="material-icons-round">keyboard_arrow_up</span>
+                        </button>
+                        <button type="button" data-exiting-col-move="1" aria-label="Move down"${idx === order.length - 1 ? ' disabled' : ''}>
+                            <span class="material-icons-round">keyboard_arrow_down</span>
+                        </button>
+                    </span>
+                </li>`;
+            }).join('')}</ul>
             <div class="rpt-cat-dd-divider"></div>
             <button type="button" class="rpt-cat-dd-item" data-exiting-col-reset>
                 <span class="material-icons-round">restart_alt</span>
@@ -764,7 +939,9 @@
 
     function bindExitingColumnUi() {
         loadExitingHiddenCols();
+        loadExitingColOrder();
         applyExitingColHidden();
+        applyExitingColOrder();
         renderExitingColMenus();
 
         const filterRow = $('pscExitingFilterRow');
@@ -871,8 +1048,35 @@
                 e.preventDefault();
                 e.stopPropagation();
                 saveExitingHiddenCols([]);
+                saveExitingColOrder(exitingDefaultOrder());
+                // Rebuild static header/filter rows for main + modal tables
+                const head = $('pscExitingHead');
+                if (head) head.innerHTML = buildExitingHeadHtml();
                 closeAllColMenus();
+                return;
             }
+            const moveBtn = e.target.closest?.('[data-exiting-col-move]');
+            if (!moveBtn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const item = moveBtn.closest('[data-col-item]');
+            const id = item?.getAttribute('data-col-item');
+            const dir = parseInt(moveBtn.getAttribute('data-exiting-col-move'), 10);
+            if (!id || !dir) return;
+            const order = exitingColOrder.slice();
+            const idx = order.indexOf(id);
+            const swapWith = order[idx + dir];
+            if (idx < 0 || !swapWith) return;
+            saveExitingColOrder(moveIdInOrder(order, id, swapWith));
+        });
+
+        ['pscExitingColMenu', 'pscExitingModalColMenu'].forEach((menuId) => {
+            const menu = $(menuId);
+            if (!menu || menu.dataset.colDragBound === '1') return;
+            menu.dataset.colDragBound = '1';
+            bindColMgrListDrag(menu, {
+                onMove: (from, to) => saveExitingColOrder(moveIdInOrder(exitingColOrder, from, to)),
+            });
         });
 
         $('pscExitingFilterBtn')?.addEventListener('click', () => setExitingFiltersOpen(!exitingFiltersOpen));
@@ -896,6 +1100,548 @@
             applyExitingRowFilters(input.closest('table'));
             input.focus();
         });
+    }
+
+    /** Shared Columns / Filters UI for BOM, Costing, and Additional Charges tabs. */
+    function createTabColManager(cfg) {
+        const cols = cfg.cols || [];
+        const known = new Set(cols.map((c) => c.id));
+        const defaultOrder = cols.map((c) => c.id);
+        const orderStorageKey = cfg.orderStorageKey || `${cfg.storageKey}_order`;
+        const state = {
+            hidden: [],
+            order: defaultOrder.slice(),
+            filtersOpen: false,
+        };
+        const tableEl = () => $(cfg.tableId);
+        const q = (sel, root) => (root || document).querySelector(sel);
+        const qa = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+        function normalizeOrder(ids) {
+            const seen = new Set();
+            const next = [];
+            (Array.isArray(ids) ? ids : []).forEach((id) => {
+                if (!known.has(id) || seen.has(id)) return;
+                seen.add(id);
+                next.push(id);
+            });
+            cols.forEach((c) => {
+                if (!seen.has(c.id)) next.push(c.id);
+            });
+            return next;
+        }
+
+        function orderedCols() {
+            const byId = Object.fromEntries(cols.map((c) => [c.id, c]));
+            return state.order.map((id) => byId[id]).filter(Boolean);
+        }
+
+        function loadHidden() {
+            try {
+                const raw = localStorage.getItem(cfg.storageKey);
+                const arr = raw ? JSON.parse(raw) : [];
+                state.hidden = Array.isArray(arr) ? arr.filter((id) => known.has(id)) : [];
+            } catch (_) {
+                state.hidden = [];
+            }
+            return state.hidden;
+        }
+
+        function loadOrder() {
+            try {
+                const raw = localStorage.getItem(orderStorageKey);
+                const arr = raw ? JSON.parse(raw) : null;
+                state.order = normalizeOrder(arr);
+            } catch (_) {
+                state.order = defaultOrder.slice();
+            }
+            return state.order;
+        }
+
+        function applyOrder() {
+            applyDataColOrder(tableEl(), state.order);
+        }
+
+        function applyHidden() {
+            let style = $(cfg.styleId);
+            if (!style) {
+                style = document.createElement('style');
+                style.id = cfg.styleId;
+                document.head.appendChild(style);
+            }
+            const hidden = state.hidden.length ? state.hidden : loadHidden();
+            style.textContent = hidden
+                .map((id) => `${cfg.tableSelector} [data-col-id="${id}"]{display:none !important;}`)
+                .join('\n');
+            $(cfg.colBtnId)?.classList.toggle('is-active', hidden.length > 0 || state.order.join(',') !== defaultOrder.join(','));
+        }
+
+        function flashSave() {
+            const el = $(cfg.saveId);
+            if (!el) return;
+            el.hidden = false;
+            el.textContent = 'Saved';
+            el.classList.add('is-saved');
+            window.setTimeout(() => {
+                if (el.textContent === 'Saved') {
+                    el.hidden = true;
+                    el.classList.remove('is-saved');
+                    el.textContent = '';
+                }
+            }, 1600);
+        }
+
+        function saveHidden(ids) {
+            state.hidden = (ids || []).filter((id) => known.has(id));
+            try {
+                localStorage.setItem(cfg.storageKey, JSON.stringify(state.hidden));
+            } catch (_) { /* ignore */ }
+            applyHidden();
+            flashSave();
+            renderMenu();
+        }
+
+        function saveOrder(ids) {
+            state.order = normalizeOrder(ids);
+            try {
+                localStorage.setItem(orderStorageKey, JSON.stringify(state.order));
+            } catch (_) { /* ignore */ }
+            rebuildHeaderAndFilter();
+            applyOrder();
+            applyHidden();
+            flashSave();
+            renderMenu();
+        }
+
+        function rebuildHeaderAndFilter() {
+            const head = $(cfg.headId);
+            if (!head) return;
+            const headerRow = head.querySelector('tr.rpt-header-row') || head.querySelector('tr:not(.rpt-filter-row)');
+            if (headerRow && !headerRow.classList.contains(cfg.filterRowClass)) {
+                const byId = Object.create(null);
+                Array.from(headerRow.children).forEach((th) => {
+                    const id = th.getAttribute('data-col-id');
+                    if (id) byId[id] = th;
+                });
+                if (Object.keys(byId).length) {
+                    const frag = document.createDocumentFragment();
+                    state.order.forEach((id) => {
+                        if (byId[id]) frag.appendChild(byId[id]);
+                    });
+                    headerRow.appendChild(frag);
+                }
+            }
+            const filterRow = head.querySelector(`.${cfg.filterRowClass}`);
+            if (filterRow) filterRow.remove();
+            ensureFilterRow();
+        }
+
+        function renderMenu() {
+            const menu = $(cfg.menuId);
+            if (!menu) return;
+            const hidden = new Set(state.hidden);
+            const order = state.order;
+            const byId = Object.fromEntries(cols.map((c) => [c.id, c]));
+            menu.innerHTML = `
+                <div class="rpt-colmgr-head">
+                    <span class="rpt-cat-dd-header">Manage columns</span>
+                    <span class="rpt-colmgr-count">${cols.length - hidden.size} of ${cols.length} shown</span>
+                </div>
+                <p class="rpt-colmgr-hint">Drag or use arrows to reorder. Uncheck to hide. Saved in this browser.</p>
+                <ul class="rpt-colmgr-list">${order.map((id, idx) => {
+                    const c = byId[id];
+                    if (!c) return '';
+                    return `
+                    <li class="rpt-colmgr-item${hidden.has(c.id) ? ' is-hidden' : ''}" data-col-item="${esc(c.id)}" draggable="true">
+                        <span class="material-icons-round rpt-colmgr-grip" title="Drag to reorder">drag_indicator</span>
+                        <label class="rpt-colmgr-label">
+                            <input type="checkbox" data-tab-col-toggle="${esc(cfg.key)}" data-col-id="${esc(c.id)}"${hidden.has(c.id) ? '' : ' checked'}>
+                            <span>${esc(c.label)}</span>
+                        </label>
+                        <span class="rpt-colmgr-move">
+                            <button type="button" data-tab-col-move="${esc(cfg.key)}" data-dir="-1" aria-label="Move up"${idx === 0 ? ' disabled' : ''}>
+                                <span class="material-icons-round">keyboard_arrow_up</span>
+                            </button>
+                            <button type="button" data-tab-col-move="${esc(cfg.key)}" data-dir="1" aria-label="Move down"${idx === order.length - 1 ? ' disabled' : ''}>
+                                <span class="material-icons-round">keyboard_arrow_down</span>
+                            </button>
+                        </span>
+                    </li>`;
+                }).join('')}</ul>
+                <div class="rpt-cat-dd-divider"></div>
+                <button type="button" class="rpt-cat-dd-item" data-tab-col-reset="${esc(cfg.key)}">
+                    <span class="material-icons-round">restart_alt</span>
+                    <span class="rpt-cat-dd-item-text">Reset to default</span>
+                </button>`;
+        }
+
+        function ensureFilterRow() {
+            const head = $(cfg.headId);
+            if (!head) return;
+            let row = head.querySelector(`.${cfg.filterRowClass}`);
+            if (!row) {
+                const wrap = document.createElement('tbody');
+                wrap.innerHTML = `<tr class="rpt-filter-row psc-exiting-filter-row ${cfg.filterRowClass}"${state.filtersOpen ? '' : ' hidden'}>${
+                    orderedCols().map((c) => `
+                        <th data-col-id="${esc(c.id)}">
+                            <div class="rpt-col-input-wrap">
+                                <input type="search" class="rpt-col-input ${cfg.filterInputClass}"
+                                    data-col-id="${esc(c.id)}"
+                                    placeholder="Filter…"
+                                    autocomplete="off"
+                                    ${c.numeric ? 'data-numeric' : ''}>
+                                <button type="button" class="rpt-col-clear ${cfg.filterClearClass}" title="Clear" aria-label="Clear filter" hidden>&times;</button>
+                            </div>
+                        </th>
+                    `).join('')
+                }</tr>`;
+                row = wrap.firstElementChild;
+                if (row) head.appendChild(row);
+            } else {
+                row.hidden = !state.filtersOpen;
+            }
+        }
+
+        function filterValues() {
+            const table = tableEl();
+            const map = Object.create(null);
+            table?.querySelectorAll(`.${cfg.filterInputClass}`).forEach((input) => {
+                const id = input.getAttribute('data-col-id');
+                const v = String(input.value || '').trim().toLowerCase();
+                if (id && v) map[id] = v;
+                input.closest('.rpt-col-input-wrap')
+                    ?.querySelector(`.${cfg.filterClearClass}`)
+                    ?.toggleAttribute('hidden', !String(input.value || '').trim());
+            });
+            return map;
+        }
+
+        function syncFilterBadge() {
+            const n = Object.keys(filterValues()).length;
+            const badge = $(cfg.filterBadgeId);
+            const clearBtn = $(cfg.clearFiltersId);
+            if (badge) {
+                badge.hidden = n === 0;
+                badge.textContent = String(n);
+            }
+            if (clearBtn) clearBtn.hidden = n === 0;
+        }
+
+        function applyRowFilters() {
+            const table = tableEl();
+            if (!table) return;
+            const filters = filterValues();
+            const active = Object.keys(filters).length > 0;
+            table.querySelectorAll('tbody tr').forEach((tr) => {
+                if (tr.classList.contains('pwv-empty-row')) {
+                    tr.hidden = false;
+                    return;
+                }
+                if (!active) {
+                    tr.hidden = false;
+                    return;
+                }
+                let ok = true;
+                Object.keys(filters).forEach((colId) => {
+                    if (!ok) return;
+                    const cell = tr.querySelector(`[data-col-id="${colId}"]`);
+                    const text = String(cell?.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    if (!text.includes(filters[colId])) ok = false;
+                });
+                tr.hidden = !ok;
+            });
+            syncFilterBadge();
+        }
+
+        function clearFilters() {
+            qa(`.${cfg.filterInputClass}`).forEach((input) => { input.value = ''; });
+            applyRowFilters();
+            syncFilterBadge();
+        }
+
+        function setFiltersOpen(open) {
+            state.filtersOpen = !!open;
+            qa(`.${cfg.filterRowClass}`).forEach((row) => { row.hidden = !state.filtersOpen; });
+            $(cfg.filterBtnId)?.classList.toggle('is-active', state.filtersOpen);
+            if (!state.filtersOpen) clearFilters();
+            else syncFilterBadge();
+        }
+
+        function tagTable() {
+            const table = tableEl();
+            if (!table) return;
+            ensureFilterRow();
+            table.querySelectorAll('tbody tr').forEach((tr) => {
+                if (tr.classList.contains('pwv-empty-row')) return;
+                const cells = Array.from(tr.children);
+                if (cells.length !== cols.length) return;
+                cells.forEach((cell, i) => {
+                    if (!cell.hasAttribute('data-col-id')) {
+                        cell.setAttribute('data-col-id', cols[i].id);
+                    }
+                });
+            });
+            applyOrder();
+            applyHidden();
+            applyRowFilters();
+        }
+
+        function closeMenu() {
+            const dd = $(cfg.dropdownId);
+            const menu = $(cfg.menuId);
+            dd?.classList.remove('is-open');
+            if (!menu) return;
+            menu.classList.remove('is-ported');
+            menu.style.cssText = '';
+            if (dd && menu.parentElement !== dd) dd.appendChild(menu);
+        }
+
+        function positionMenu(btn, menu) {
+            const rect = btn.getBoundingClientRect();
+            const width = Math.min(320, Math.max(260, rect.width + 160));
+            let left = rect.left;
+            const maxLeft = window.innerWidth - width - 12;
+            if (left > maxLeft) left = Math.max(12, maxLeft);
+            if (left < 12) left = 12;
+            const top = rect.bottom + 6;
+            const maxH = Math.min(380, window.innerHeight - top - 16);
+            menu.style.cssText = [
+                'position:fixed',
+                `top:${Math.round(top)}px`,
+                `left:${Math.round(left)}px`,
+                `width:${Math.round(width)}px`,
+                `max-height:${Math.round(maxH)}px`,
+                'right:auto',
+                'display:block',
+                'z-index:10050',
+            ].join(';');
+            menu.classList.add('is-ported');
+        }
+
+        function bind() {
+            loadHidden();
+            loadOrder();
+            applyHidden();
+            applyOrder();
+            renderMenu();
+            ensureFilterRow();
+
+            $(cfg.colBtnId)?.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const btn = $(cfg.colBtnId);
+                const dropdown = $(cfg.dropdownId);
+                const menu = $(cfg.menuId);
+                if (!btn || !dropdown || !menu) return;
+                const willOpen = !dropdown.classList.contains('is-open');
+                if (typeof cfg.onBeforeOpen === 'function') cfg.onBeforeOpen();
+                closeMenu();
+                if (willOpen) {
+                    renderMenu();
+                    document.body.appendChild(menu);
+                    positionMenu(btn, menu);
+                    dropdown.classList.add('is-open');
+                }
+            });
+
+            $(cfg.filterBtnId)?.addEventListener('click', () => setFiltersOpen(!state.filtersOpen));
+            $(cfg.clearFiltersId)?.addEventListener('click', () => clearFilters());
+
+            document.addEventListener('change', (e) => {
+                const cb = e.target.closest?.(`input[data-tab-col-toggle="${cfg.key}"]`);
+                if (!cb) return;
+                e.stopPropagation();
+                const id = cb.getAttribute('data-col-id');
+                const next = state.hidden.filter((x) => x !== id);
+                if (!cb.checked) next.push(id);
+                if (next.length >= cols.length) {
+                    cb.checked = true;
+                    toast('Keep at least one column visible');
+                    return;
+                }
+                saveHidden(next);
+            });
+
+            document.addEventListener('click', (e) => {
+                if (e.target.closest?.(`[data-tab-col-reset="${cfg.key}"]`)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    saveHidden([]);
+                    saveOrder(defaultOrder.slice());
+                    closeMenu();
+                    return;
+                }
+                const moveBtn = e.target.closest?.(`[data-tab-col-move="${cfg.key}"]`);
+                if (!moveBtn) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const item = moveBtn.closest('[data-col-item]');
+                const id = item?.getAttribute('data-col-item');
+                const dir = parseInt(moveBtn.getAttribute('data-dir'), 10);
+                if (!id || !dir) return;
+                const idx = state.order.indexOf(id);
+                const swapWith = state.order[idx + dir];
+                if (idx < 0 || !swapWith) return;
+                saveOrder(moveIdInOrder(state.order, id, swapWith));
+            });
+
+            const menu = $(cfg.menuId);
+            if (menu && menu.dataset.colDragBound !== '1') {
+                menu.dataset.colDragBound = '1';
+                bindColMgrListDrag(menu, {
+                    onMove: (from, to) => saveOrder(moveIdInOrder(state.order, from, to)),
+                });
+            }
+
+            document.addEventListener('click', (e) => {
+                if (e.target.closest(`#${cfg.dropdownId}`)
+                    || e.target.closest(`#${cfg.menuId}`)
+                    || e.target.closest('.psc-exiting-col-menu')) return;
+                closeMenu();
+            });
+
+            document.addEventListener('input', (e) => {
+                const input = e.target.closest?.(`.${cfg.filterInputClass}`);
+                if (!input) return;
+                applyRowFilters();
+            });
+            document.addEventListener('click', (e) => {
+                const clear = e.target.closest?.(`.${cfg.filterClearClass}`);
+                if (!clear) return;
+                const wrap = clear.closest('.rpt-col-input-wrap');
+                const input = wrap?.querySelector(`.${cfg.filterInputClass}`);
+                if (!input) return;
+                input.value = '';
+                applyRowFilters();
+                input.focus();
+            });
+
+            window.addEventListener('resize', () => closeMenu());
+            window.addEventListener('scroll', (e) => {
+                if (!q(`#${cfg.dropdownId}.is-open`)) return;
+                if (e.target?.closest?.(`#${cfg.menuId}`) || e.target?.closest?.('.psc-exiting-col-menu')) return;
+                closeMenu();
+            }, true);
+        }
+
+        return { bind, tagTable, applyHidden, applyRowFilters, applyOrder, closeMenu };
+    }
+
+    const BOM_COLS = [
+        { id: 'sno', label: '#' },
+        { id: 'salordno', label: 'Sales Order' },
+        { id: 'material', label: 'Material' },
+        { id: 'fg_order_qty', label: 'FG Order QTY', numeric: true },
+        { id: 'fg_qty_bom', label: 'FG QTY (BOM)', numeric: true },
+        { id: 'required_qty_bom', label: 'Required QTY (BOM)', numeric: true },
+        { id: 'consumption', label: 'CONSUMPTION', numeric: true },
+        { id: 'total_req_with_cons', label: 'Total Req.Qty with Consumption', numeric: true },
+        { id: 'total_so_qty', label: 'Total SO QTY', numeric: true },
+        { id: 'so_wise_qty', label: 'SO Wise QTY', numeric: true },
+        { id: 'so_wise_value', label: 'SO Wise Value', numeric: true },
+        { id: 'waste', label: 'Waste %', numeric: true },
+        { id: 'ouom', label: 'UOM' },
+    ];
+    const COST_COLS = [
+        { id: 'sno', label: '#' },
+        { id: 'quotation', label: 'Quotation' },
+        { id: 'section', label: 'Section' },
+        { id: 'po_mat_desc', label: 'PO Material Desc' },
+        { id: 'mapped_by', label: 'Mapped By' },
+        { id: 'costing_matrix', label: 'Costing Matrix' },
+        { id: 'budget_cons', label: 'Budget Cons.', numeric: true },
+        { id: 'budget_rate', label: 'Budget Rate', numeric: true },
+        { id: 'actual_cost', label: 'Actual Cost', numeric: true },
+        { id: 'variance_pct', label: 'Variance %', numeric: true },
+    ];
+    const CHARGES_COLS = [
+        { id: 'sub', label: 'Subtotal', numeric: true },
+        { id: 'discount', label: 'Discount', numeric: true },
+        { id: 'freight', label: 'Freight', numeric: true },
+        { id: 'moq', label: 'MOQ', numeric: true },
+        { id: 'other', label: 'Other', numeric: true },
+        { id: 'screen', label: 'Screen', numeric: true },
+        { id: 'bank', label: 'Bank', numeric: true },
+        { id: 'sgst', label: 'SGST', numeric: true },
+        { id: 'cgst', label: 'CGST', numeric: true },
+        { id: 'igst', label: 'IGST', numeric: true },
+        { id: 'total', label: 'Total P.O Value', numeric: true },
+    ];
+
+    const closeAllTabColMenus = () => {
+        bomColUi?.closeMenu?.();
+        costColUi?.closeMenu?.();
+        chargesColUi?.closeMenu?.();
+    };
+
+    const bomColUi = createTabColManager({
+        key: 'bom',
+        cols: BOM_COLS,
+        storageKey: 'psc_bom_hidden_cols_v1',
+        orderStorageKey: 'psc_bom_col_order_v1',
+        styleId: 'pscBomColStyle',
+        tableId: 'pscBomTable',
+        tableSelector: '.psc-bom-table',
+        headId: 'pscBomHead',
+        colBtnId: 'pscBomColBtn',
+        filterBtnId: 'pscBomFilterBtn',
+        clearFiltersId: 'pscBomClearFiltersBtn',
+        filterBadgeId: 'pscBomFilterBadge',
+        saveId: 'pscBomColSave',
+        dropdownId: 'pscBomColDropdown',
+        menuId: 'pscBomColMenu',
+        filterRowClass: 'psc-bom-filter-row',
+        filterInputClass: 'psc-bom-filter-input',
+        filterClearClass: 'psc-bom-filter-clear',
+        onBeforeOpen: closeAllTabColMenus,
+    });
+    const costColUi = createTabColManager({
+        key: 'cost',
+        cols: COST_COLS,
+        storageKey: 'psc_cost_hidden_cols_v1',
+        orderStorageKey: 'psc_cost_col_order_v1',
+        styleId: 'pscCostColStyle',
+        tableId: 'pscCostTable',
+        tableSelector: '.psc-costing-map-table',
+        headId: 'pscCostHead',
+        colBtnId: 'pscCostColBtn',
+        filterBtnId: 'pscCostFilterBtn',
+        clearFiltersId: 'pscCostClearFiltersBtn',
+        filterBadgeId: 'pscCostFilterBadge',
+        saveId: 'pscCostColSave',
+        dropdownId: 'pscCostColDropdown',
+        menuId: 'pscCostColMenu',
+        filterRowClass: 'psc-cost-filter-row',
+        filterInputClass: 'psc-cost-filter-input',
+        filterClearClass: 'psc-cost-filter-clear',
+        onBeforeOpen: closeAllTabColMenus,
+    });
+    const chargesColUi = createTabColManager({
+        key: 'charges',
+        cols: CHARGES_COLS,
+        storageKey: 'psc_charges_hidden_cols_v1',
+        orderStorageKey: 'psc_charges_col_order_v1',
+        styleId: 'pscChargesColStyle',
+        tableId: 'pscChargesTable',
+        tableSelector: '.psc-charges-table',
+        headId: 'pscChargesHead',
+        colBtnId: 'pscChargesColBtn',
+        filterBtnId: 'pscChargesFilterBtn',
+        clearFiltersId: 'pscChargesClearFiltersBtn',
+        filterBadgeId: 'pscChargesFilterBadge',
+        saveId: 'pscChargesColSave',
+        dropdownId: 'pscChargesColDropdown',
+        menuId: 'pscChargesColMenu',
+        filterRowClass: 'psc-charges-filter-row',
+        filterInputClass: 'psc-charges-filter-input',
+        filterClearClass: 'psc-charges-filter-clear',
+        onBeforeOpen: closeAllTabColMenus,
+    });
+
+    function bindTabColumnUis() {
+        bomColUi.bind();
+        costColUi.bind();
+        chargesColUi.bind();
     }
 
     function syncExitingModalTable() {
@@ -3829,7 +4575,7 @@
                 c.kind === 'tax' && active ? 'is-tax' : '',
                 c.kind === 'total' ? 'is-total' : '',
             ].filter(Boolean).join(' ');
-            return `<td class="${cls}" data-charge="${esc(c.key)}">${moneyPlain(c.amount)}</td>`;
+            return `<td class="${cls}" data-col-id="${esc(c.key)}" data-charge="${esc(c.key)}">${moneyPlain(c.amount)}</td>`;
         }).join('')}</tr>`;
 
         const chargesFoot = $('pscChargesFoot');
@@ -3846,6 +4592,7 @@
                     ? `Source: ${s.charges_source || s.source || 'to_Cond / to_GST'}`
                     : 'No additional charges on this PO');
         }
+        chargesColUi.tagTable();
     }
 
     async function loadChargesFromSap(po, { force = false } = {}) {
@@ -4581,19 +5328,19 @@
                 totSoWiseVal += soWiseVal;
 
                 return `<tr data-row-idx="${i}">
-                <td>${i + 1}</td>
-                <td>${cellBtn('salordno', i, esc(r.salordno || r.sales_order || '—'))}</td>
-                <td>${cellBtn('material', i, dash(r.material || item.material))}</td>
-                <td>${cellBtn('fg_order_qty', i, qty(fgOrder))}</td>
-                <td>${cellBtn('fg_qty_bom', i, qty(fgBom))}</td>
-                <td>${cellBtn('required_qty_bom', i, qty(reqBom))}</td>
-                <td>${cellBtn('consumption', i, num(cons, 4))}</td>
-                <td>${cellBtn('total_req_with_cons', i, qty(totalReqWithCons))}</td>
-                <td>${cellBtn('total_so_qty', i, qty(totalSoQty))}</td>
-                <td>${cellBtn('so_wise_qty', i, qty(soWiseQty))}</td>
-                <td>${cellBtn('so_wise_value', i, money(soWiseVal))}</td>
-                <td>${cellBtn('waste', i, num(r.waste || r.wastage, 2))}</td>
-                <td>${cellBtn('ouom', i, dash(r.ouom || r.buom || item.uom))}</td>
+                <td data-col-id="sno">${i + 1}</td>
+                <td data-col-id="salordno">${cellBtn('salordno', i, esc(r.salordno || r.sales_order || '—'))}</td>
+                <td data-col-id="material">${cellBtn('material', i, dash(r.material || item.material))}</td>
+                <td data-col-id="fg_order_qty">${cellBtn('fg_order_qty', i, qty(fgOrder))}</td>
+                <td data-col-id="fg_qty_bom">${cellBtn('fg_qty_bom', i, qty(fgBom))}</td>
+                <td data-col-id="required_qty_bom">${cellBtn('required_qty_bom', i, qty(reqBom))}</td>
+                <td data-col-id="consumption">${cellBtn('consumption', i, num(cons, 4))}</td>
+                <td data-col-id="total_req_with_cons">${cellBtn('total_req_with_cons', i, qty(totalReqWithCons))}</td>
+                <td data-col-id="total_so_qty">${cellBtn('total_so_qty', i, qty(totalSoQty))}</td>
+                <td data-col-id="so_wise_qty">${cellBtn('so_wise_qty', i, qty(soWiseQty))}</td>
+                <td data-col-id="so_wise_value">${cellBtn('so_wise_value', i, money(soWiseVal))}</td>
+                <td data-col-id="waste">${cellBtn('waste', i, num(r.waste || r.wastage, 2))}</td>
+                <td data-col-id="ouom">${cellBtn('ouom', i, dash(r.ouom || r.buom || item.uom))}</td>
             </tr>`;
             }).join('') || '<tr class="pwv-empty-row"><td colspan="13">No BOM details.</td></tr>';
             if (bomFoot) {
@@ -4606,6 +5353,7 @@
                 if ($('pscBomTotSoWiseQty')) $('pscBomTotSoWiseQty').textContent = rows.length ? qty(totSoWiseQty) : '—';
                 if ($('pscBomTotSoWiseVal')) $('pscBomTotSoWiseVal').textContent = rows.length ? money(totSoWiseVal) : '—';
             }
+            bomColUi.tagTable();
         } else if (bomFoot) {
             bomFoot.hidden = true;
         }
@@ -4632,16 +5380,16 @@
                 totCons += Number(budgetCons) || 0;
                 totActual += Number(actual) || 0;
                 return `<tr data-row-idx="${i}">
-                <td>${i + 1}</td>
-                <td>${cellBtn('costing_quotation_no', i, dash(r.costing_quotation_no || r.quotation || r.vbeln))}</td>
-                <td>${cellBtn('zsection', i, dash(r.zsection || r.cost_section))}</td>
-                <td title="${esc(poDesc)}">${cellBtn('mat_desc', i, dash(poDesc))}</td>
-                <td><span class="psc-map-key">${esc(mapKey || '—')}</span></td>
-                <td title="${esc(costMaktx)}">${cellBtn('maktx', i, dash(costMaktx))}</td>
-                <td class="num">${cellBtn('budgeted_cons', i, num(budgetCons, 4))}</td>
-                <td class="num">${cellBtn('budget_per_price', i, budgetRate != null ? fmtStep(budgetRate, 4) : '—')}</td>
-                <td class="num">${cellBtn('actual_cost', i, num(actual, 4))}</td>
-                <td class="num">${cellBtn('variance_pct', i, num(r.variance_pct, 2), Number(r.variance_pct) < 0 ? 'pwv-met-warn' : '')}</td>
+                <td data-col-id="sno">${i + 1}</td>
+                <td data-col-id="quotation">${cellBtn('costing_quotation_no', i, dash(r.costing_quotation_no || r.quotation || r.vbeln))}</td>
+                <td data-col-id="section">${cellBtn('zsection', i, dash(r.zsection || r.cost_section))}</td>
+                <td data-col-id="po_mat_desc" title="${esc(poDesc)}">${cellBtn('mat_desc', i, dash(poDesc))}</td>
+                <td data-col-id="mapped_by"><span class="psc-map-key">${esc(mapKey || '—')}</span></td>
+                <td data-col-id="costing_matrix" title="${esc(costMaktx)}">${cellBtn('maktx', i, dash(costMaktx))}</td>
+                <td class="num" data-col-id="budget_cons">${cellBtn('budgeted_cons', i, num(budgetCons, 4))}</td>
+                <td class="num" data-col-id="budget_rate">${cellBtn('budget_per_price', i, budgetRate != null ? fmtStep(budgetRate, 4) : '—')}</td>
+                <td class="num" data-col-id="actual_cost">${cellBtn('actual_cost', i, num(actual, 4))}</td>
+                <td class="num" data-col-id="variance_pct">${cellBtn('variance_pct', i, num(r.variance_pct, 2), Number(r.variance_pct) < 0 ? 'pwv-met-warn' : '')}</td>
             </tr>`;
             }).join('') || '<tr class="pwv-empty-row"><td colspan="10">No costing details.</td></tr>';
             if (costFoot) {
@@ -4649,6 +5397,7 @@
                 if ($('pscCostTotCons')) $('pscCostTotCons').textContent = rows.length ? num(totCons, 4) : '—';
                 if ($('pscCostTotActual')) $('pscCostTotActual').textContent = rows.length ? num(totActual, 2) : '—';
             }
+            costColUi.tagTable();
         } else if (costFoot) {
             costFoot.hidden = true;
         }
@@ -4991,41 +5740,43 @@
             ? 'is-tone-ok'
             : (st.key === 'mapping' ? 'is-tone-mapping' : 'is-tone-review');
 
-        return `<tr data-row-idx="${i}" class="psc-exiting-row ${toneCls}">
-            <td>${cellBtn('pono', i, dash(m.poNumber))}</td>
-            <td>${cellBtn('po_date', i, dash(fmtDate(m.poDate) || m.poDate))}</td>
-            <td>${cellBtn('poitem', i, dash(m.poItem))}</td>
-            <td>${cellBtn('salordno', i, dash(m.saleOrder))}</td>
-            <td>${quotationLinkHtml(m.quotation, m.quoteItem)}</td>
-            <td>${cellBtn('style', i, dash(m.fgMat))}</td>
-            <td>${cellBtn('fg_material_desc', i, dash(m.fgMatDesc))}</td>
-            <td class="num">${cellBtn('so_qty', i, qty(m.fgQty))}</td>
-            <td class="num">${cellBtn('fg_qty_bom', i, qty(m.fgBom))}</td>
-            <td>${cellBtn('material', i, dash(m.poMat))}</td>
-            <td>${cellBtn('mat_desc', i, dash(m.poDesc))}</td>
-            <td>${cellBtn('matgroup', i, dash(m.poGroup))}</td>
-            <td class="num">${cellBtn('required_qty_bom', i, qty(m.reqBom))}</td>
-            <td class="num">${cellBtn('consumption', i, num(m.cons, 4))}</td>
-            <td class="num">${cellBtn('total_req_with_cons', i, qty(m.totalReq))}</td>
-            <td class="num">${cellBtn('tot_poqty', i, qty(m.poQty))}</td>
-            <td class="num">${cellBtn('total_so_qty', i, qty(m.peerSoQty))}</td>
-            <td class="num">${cellBtn('so_wise_qty', i, qty(m.soWiseQty))}</td>
-            <td class="num">${cellBtn('so_wise_value', i, money(m.soWiseVal))}</td>
-            <td>${cellBtn('ouom', i, dash(m.uom))}</td>
-            <td class="num">${cellBtn('porate', i, num(m.perRate, 4))}</td>
-            <td class="num">${cellBtn('totvalue', i, money(m.totValue))}</td>
-            <td>${cellBtn('po_currency', i, dash(m.poCurr))}</td>
-            <td class="num">${cellBtn('budgeted_cons', i, m.budgetCons != null ? num(m.budgetCons, 4) : '—')}</td>
-            <td class="num">${cellBtn('budget_per_price', i, m.budgetPerPrice != null ? fmtStep(m.budgetPerPrice, 4) : '—')}</td>
-            <td>${cellBtn('budget_currency', i, dash(m.budgetCurr))}</td>
-            <td class="num">${cellBtn('budget_conv_rt', i, m.budgetConvRt != null ? fmtStep(m.budgetConvRt, 4) : '—')}</td>
-            <td class="num ${toneCls}">${cellBtn('budget_cost_per_gmt', i, m.budgetTotalInr != null ? fmtStep(m.budgetTotalInr, 4) : '—')}</td>
-            <td class="num">${cellBtn('conv', i, fmtStep(m.unitConv, 4))}</td>
-            <td>${cellBtn('buom', i, dash(m.buom))}</td>
-            <td class="num ${toneCls}">${cellBtn('porate', i, num(m.poRate, 4))}</td>
-            <td class="num ${toneCls}">${cellBtn('actual_cost', i, m.actual != null ? num(m.actual, 4) : '—')}</td>
-            <td class="psc-exiting-status">${cellBtn('status', i, `<span class="pwv-badge ${statusBadgeCls}">${esc(st.label)}</span>`)}</td>
-        </tr>`;
+        const cells = {
+            pono: `<td data-col-id="pono">${cellBtn('pono', i, dash(m.poNumber))}</td>`,
+            po_date: `<td data-col-id="po_date">${cellBtn('po_date', i, dash(fmtDate(m.poDate) || m.poDate))}</td>`,
+            poitem: `<td data-col-id="poitem">${cellBtn('poitem', i, dash(m.poItem))}</td>`,
+            salordno: `<td data-col-id="salordno">${cellBtn('salordno', i, dash(m.saleOrder))}</td>`,
+            quotation: `<td data-col-id="quotation">${quotationLinkHtml(m.quotation, m.quoteItem)}</td>`,
+            style: `<td data-col-id="style">${cellBtn('style', i, dash(m.fgMat))}</td>`,
+            fg_material_desc: `<td data-col-id="fg_material_desc">${cellBtn('fg_material_desc', i, dash(m.fgMatDesc))}</td>`,
+            so_qty: `<td class="num" data-col-id="so_qty">${cellBtn('so_qty', i, qty(m.fgQty))}</td>`,
+            fg_qty_bom: `<td class="num" data-col-id="fg_qty_bom">${cellBtn('fg_qty_bom', i, qty(m.fgBom))}</td>`,
+            material: `<td data-col-id="material">${cellBtn('material', i, dash(m.poMat))}</td>`,
+            mat_desc: `<td data-col-id="mat_desc">${cellBtn('mat_desc', i, dash(m.poDesc))}</td>`,
+            matgroup: `<td data-col-id="matgroup">${cellBtn('matgroup', i, dash(m.poGroup))}</td>`,
+            required_qty_bom: `<td class="num" data-col-id="required_qty_bom">${cellBtn('required_qty_bom', i, qty(m.reqBom))}</td>`,
+            consumption: `<td class="num" data-col-id="consumption">${cellBtn('consumption', i, num(m.cons, 4))}</td>`,
+            total_req_with_cons: `<td class="num" data-col-id="total_req_with_cons">${cellBtn('total_req_with_cons', i, qty(m.totalReq))}</td>`,
+            tot_poqty: `<td class="num" data-col-id="tot_poqty">${cellBtn('tot_poqty', i, qty(m.poQty))}</td>`,
+            total_so_qty: `<td class="num" data-col-id="total_so_qty">${cellBtn('total_so_qty', i, qty(m.peerSoQty))}</td>`,
+            so_wise_qty: `<td class="num" data-col-id="so_wise_qty">${cellBtn('so_wise_qty', i, qty(m.soWiseQty))}</td>`,
+            so_wise_value: `<td class="num" data-col-id="so_wise_value">${cellBtn('so_wise_value', i, money(m.soWiseVal))}</td>`,
+            ouom: `<td data-col-id="ouom">${cellBtn('ouom', i, dash(m.uom))}</td>`,
+            per_rate: `<td class="num" data-col-id="per_rate">${cellBtn('porate', i, num(m.perRate, 4))}</td>`,
+            totvalue: `<td class="num" data-col-id="totvalue">${cellBtn('totvalue', i, money(m.totValue))}</td>`,
+            po_currency: `<td data-col-id="po_currency">${cellBtn('po_currency', i, dash(m.poCurr))}</td>`,
+            budgeted_cons: `<td class="num" data-col-id="budgeted_cons">${cellBtn('budgeted_cons', i, m.budgetCons != null ? num(m.budgetCons, 4) : '—')}</td>`,
+            budget_per_price: `<td class="num" data-col-id="budget_per_price">${cellBtn('budget_per_price', i, m.budgetPerPrice != null ? fmtStep(m.budgetPerPrice, 4) : '—')}</td>`,
+            budget_currency: `<td data-col-id="budget_currency">${cellBtn('budget_currency', i, dash(m.budgetCurr))}</td>`,
+            budget_conv_rt: `<td class="num" data-col-id="budget_conv_rt">${cellBtn('budget_conv_rt', i, m.budgetConvRt != null ? fmtStep(m.budgetConvRt, 4) : '—')}</td>`,
+            budget_cost_per_gmt: `<td class="num ${toneCls}" data-col-id="budget_cost_per_gmt">${cellBtn('budget_cost_per_gmt', i, m.budgetTotalInr != null ? fmtStep(m.budgetTotalInr, 4) : '—')}</td>`,
+            conv: `<td class="num" data-col-id="conv">${cellBtn('conv', i, fmtStep(m.unitConv, 4))}</td>`,
+            buom: `<td data-col-id="buom">${cellBtn('buom', i, dash(m.buom))}</td>`,
+            porate: `<td class="num ${toneCls}" data-col-id="porate">${cellBtn('porate', i, num(m.poRate, 4))}</td>`,
+            actual_cost: `<td class="num ${toneCls}" data-col-id="actual_cost">${cellBtn('actual_cost', i, m.actual != null ? num(m.actual, 4) : '—')}</td>`,
+            status: `<td class="psc-exiting-status" data-col-id="status">${cellBtn('status', i, `<span class="pwv-badge ${statusBadgeCls}">${esc(st.label)}</span>`)}</td>`,
+        };
+        const ordered = getExitingOrderedCols().map((c) => cells[c.id] || '').join('');
+        return `<tr data-row-idx="${i}" class="psc-exiting-row ${toneCls}">${ordered}</tr>`;
     }
 
     function renderExitingDataTab(item, rows) {
@@ -5453,8 +6204,8 @@
             else panel.setAttribute('aria-hidden', 'true');
         });
         const lower = document.querySelector('#pscDetail .pwv-lower-grid');
-        if (lower) lower.hidden = activeTab === 'summary' || activeTab === 'exiting';
-        page.classList.toggle('is-psc-summary-tab', activeTab === 'summary' || activeTab === 'exiting');
+        if (lower) lower.hidden = activeTab !== 'summary';
+        page.classList.toggle('is-psc-summary-tab', activeTab === 'summary');
         if (activeTab === 'charges' && activePo) {
             void loadChargesFromSap(activePo);
         }
@@ -5709,7 +6460,6 @@
     function syncChangeMapButton(item) {
         const btn = $('pscChangeMapBtn');
         const label = $('pscChangeMapBtnLabel');
-        const hint = $('pscChangeMapHint');
         if (!btn) return;
         const canMap = !!(item && (item.rows || []).length);
         btn.hidden = !canMap;
@@ -5720,12 +6470,6 @@
             ? 'Open costing rows — select one and save mapping'
             : 'Wrong mapping? Open again, select another costing row, and save';
         btn.classList.toggle('is-need-map', needs);
-        if (hint) {
-            hint.hidden = !canMap;
-            hint.textContent = needs
-                ? 'Mapping required — select a costing row and save.'
-                : 'Wrong mapping? Change it here, then save again.';
-        }
     }
 
     function openActiveItemMapping() {
@@ -6453,6 +7197,7 @@
 
         $('pscPassBtn')?.addEventListener('click', () => void passPo());
         bindExitingColumnUi();
+        bindTabColumnUis();
 
         window.addEventListener('message', onExternalPoApproved);
         window.addEventListener('storage', (e) => {

@@ -1204,6 +1204,9 @@
 }
 
 /* Always one row of 5 KPI cards on desktop / tablet */
+.pwv-metric-row {
+    padding-top: 4px;
+}
 .pwv-metric-row,
 .pwv-metric-row.is-six {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1453,27 +1456,85 @@ button.pwv-metric.is-active {
 .pwv-item-head {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
+    gap: 12px 16px;
+    flex-wrap: nowrap;
+    padding-bottom: 12px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid #000;
+}
+.pwv-item-head-left {
+    min-width: 0;
+    flex: 0 1 auto;
+}
+.pwv-item-heading {
+    display: inline-flex;
+    align-items: center;
     gap: 12px;
-    flex-wrap: wrap;
+    min-width: 0;
+}
+.pwv-item-heading-ico {
+    flex: 0 0 auto;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: inline-grid;
+    place-items: center;
+    background: linear-gradient(145deg, #4f46e5, #7c3aed);
+    box-shadow: 0 8px 18px rgba(79, 70, 229, 0.28);
+    color: #fff;
+}
+.pwv-item-heading-ico .material-icons-round {
+    font-size: 22px;
+    line-height: 1;
+}
+.pwv-item-heading-copy {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+}
+.pwv-item-heading-copy em {
+    margin: 0;
+    font-style: normal;
+    font-family: Inter, sans-serif;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7c3aed;
+}
+.pwv-item-heading-copy strong {
+    margin: 0;
+    font-family: Outfit, sans-serif;
+    font-size: 1.18rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #312e81;
+    line-height: 1.2;
 }
 .pwv-item-head-right {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-    flex-wrap: wrap;
-    width: 100%;
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
 }
 .pwv-item-actions {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     padding: 6px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-radius: 12px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 .pwv-item-actions .rpt-tb-btn {
     display: inline-flex;
@@ -1518,11 +1579,6 @@ button.pwv-metric.is-active {
     gap: 10px;
     margin: 0 0 10px;
 }
-.psc-costing-toolbar-hint {
-    font-size: 12px;
-    font-weight: 650;
-    color: #64748b;
-}
 .psc-remap-btn {
     border-color: #fda4af !important;
     background: #fff1f2 !important;
@@ -1542,6 +1598,7 @@ button.pwv-metric.is-active {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     margin: 0 0 10px;
     position: relative;
@@ -1550,7 +1607,16 @@ button.pwv-metric.is-active {
 .psc-exiting-toolbar .rpt-cat-dropdown {
     position: relative;
 }
-.pwv-tab-panel[data-panel="exiting"] {
+/* Author display:inline-flex on .rpt-tb-btn beats [hidden] — force hide */
+.psc-exiting-toolbar .rpt-tb-btn[hidden],
+.psc-exiting-toolbar .rpt-tb-badge[hidden],
+.psc-exiting-toolbar .psc-exiting-col-save[hidden] {
+    display: none !important;
+}
+.pwv-tab-panel[data-panel="exiting"],
+.pwv-tab-panel[data-panel="bom"],
+.pwv-tab-panel[data-panel="costing"],
+.pwv-tab-panel[data-panel="charges"] {
     overflow: visible;
 }
 .psc-exiting-toolbar .rpt-tb-btn.is-active {
@@ -2453,11 +2519,36 @@ button.pwv-metric.is-active {
 
     .pwv-item-head {
         gap: 8px;
+        align-items: center;
+        flex-wrap: nowrap;
+    }
+
+    .pwv-item-head-left {
+        flex: 0 1 auto;
+    }
+
+    .pwv-item-heading-copy em {
+        display: none;
+    }
+
+    .pwv-item-heading-copy strong {
+        font-size: 0.95rem;
+    }
+
+    .pwv-item-heading-ico {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+    }
+
+    .pwv-item-heading-ico .material-icons-round {
+        font-size: 18px;
     }
 
     .pwv-item-head-right {
-        width: 100%;
-        justify-content: flex-start;
+        width: auto;
+        flex: 1 1 auto;
+        justify-content: flex-end;
         gap: 8px;
     }
 
@@ -2597,7 +2688,6 @@ button.pwv-metric.is-active {
     display: grid;
     gap: 14px;
 }
-.rpt-app.is-po-sale-costing.is-psc-summary-tab .pwv-lower-grid,
 .rpt-app.is-po-sale-costing .pwv-lower-grid[hidden] {
     display: none !important;
 }

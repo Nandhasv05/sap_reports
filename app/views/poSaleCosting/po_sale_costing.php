@@ -293,11 +293,11 @@ $activePanel = 'sale';
                         <span>Column Filters</span>
                         <span class="rpt-tb-badge" id="pscExitingModalFilterBadge" hidden>0</span>
                     </button>
+                    <span class="psc-exiting-col-save" id="pscExitingModalColSave" role="status" aria-live="polite" hidden></span>
                     <button type="button" class="rpt-tb-btn rpt-tb-btn-reset" id="pscExitingModalClearFiltersBtn" title="Clear column filters" hidden>
                         <span class="material-icons-round" aria-hidden="true">restart_alt</span>
                         <span>Clear Filters</span>
                     </button>
-                    <span class="psc-exiting-col-save" id="pscExitingModalColSave" role="status" aria-live="polite" hidden></span>
                 </div>
                 <div class="pwv-table-wrap psc-exiting-modal-table-wrap">
                     <table class="pwv-table is-detail psc-exiting-table is-wide" id="pscExitingModalTable">

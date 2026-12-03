@@ -89,7 +89,7 @@ class PoSaleCostingController extends ReportsController
         }
         $listFilters['mat_cat'] = strtolower(trim((string) ($listFilters['mat_cat'] ?? $listFilters['category'] ?? 'all')));
         $listFilters['page'] = max(1, (int) ($listFilters['page'] ?? 1));
-        $listFilters['page_size'] = min(100, max(10, (int) ($listFilters['page_size'] ?? $listFilters['per_page'] ?? 25)));
+        $listFilters['page_size'] = min(100, max(10, (int) ($listFilters['page_size'] ?? $listFilters['per_page'] ?? 20)));
 
         try {
             $payload = (new PoCostValidationService())->listNotApprovedPurchaseOrders($listFilters);

@@ -45,6 +45,17 @@ $canPassPoDetail = !empty($canPassPo);
 
         <div class="pwv-main pwv-main-card" id="pscMainPanel">
             <header class="pwv-item-head">
+                <div class="pwv-item-head-left">
+                    <div class="pwv-item-heading" aria-label="PO Item Summary">
+                        <span class="pwv-item-heading-ico" aria-hidden="true">
+                            <span class="material-icons-round">inventory_2</span>
+                        </span>
+                        <span class="pwv-item-heading-copy">
+                            <em>Released PO</em>
+                            <strong>PO Item Summary</strong>
+                        </span>
+                    </div>
+                </div>
                 <div class="pwv-item-head-right">
                     <div class="pwv-item-actions" id="pscItemActions" role="group" aria-label="PO actions">
                         <button type="button" class="rpt-tb-btn" id="pscExitingViewBtn"
@@ -169,79 +180,114 @@ $canPassPoDetail = !empty($canPassPo);
                     </div>
                 </div>
                 <div class="pwv-tab-panel" data-panel="bom" role="tabpanel" hidden>
+                    <div class="psc-exiting-toolbar" id="pscBomToolbar" role="toolbar" aria-label="BOM Details columns">
+                        <div class="rpt-cat-dropdown" id="pscBomColDropdown">
+                            <button type="button" class="rpt-tb-btn" id="pscBomColBtn" title="Show or hide columns (saved in this browser)">
+                                <span class="material-icons-round" aria-hidden="true">view_column</span>
+                                <span>Columns</span>
+                                <span class="material-icons-round rpt-cat-dd-arrow" style="font-size:14px;" aria-hidden="true">expand_more</span>
+                            </button>
+                            <div class="rpt-cat-dd-menu psc-exiting-col-menu" id="pscBomColMenu" role="menu"></div>
+                        </div>
+                        <button type="button" class="rpt-tb-btn" id="pscBomFilterBtn" title="Show column filter inputs">
+                            <span class="material-icons-round" aria-hidden="true">filter_list</span>
+                            <span>Column Filters</span>
+                            <span class="rpt-tb-badge" id="pscBomFilterBadge" hidden>0</span>
+                        </button>
+                        <span class="psc-exiting-col-save" id="pscBomColSave" role="status" aria-live="polite" hidden></span>
+                        <button type="button" class="rpt-tb-btn rpt-tb-btn-reset" id="pscBomClearFiltersBtn" title="Clear column filters" hidden>
+                            <span class="material-icons-round" aria-hidden="true">restart_alt</span>
+                            <span>Clear Filters</span>
+                        </button>
+                    </div>
                     <div class="pwv-table-wrap">
-                        <table class="pwv-table is-detail">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Sales Order</th>
-                                    <th>Material</th>
-                                    <th title="SaleOrderQuantity">FG Order QTY</th>
-                                    <th title="FG_HEAD_QTY">FG QTY (BOM)</th>
-                                    <th title="ReqBOMQuantity">Required QTY (BOM)</th>
-                                    <th title="ReqBOMQuantity / FG QTY (BOM)">CONSUMPTION</th>
-                                    <th title="FG QTY (BOM) × CONSUMPTION">Total Req.Qty with Consumption</th>
-                                    <th title="Σ ReqBOMQuantity">Total SO QTY</th>
-                                    <th title="OrderQuantity × Total Req.Qty with Consumption / Total SO QTY">SO Wise QTY</th>
-                                    <th title="PO Rate × SO Wise QTY × CONSUMPTION">SO Wise Value</th>
-                                    <th>Waste %</th>
-                                    <th>UOM</th>
+                        <table class="pwv-table is-detail psc-bom-table" id="pscBomTable">
+                            <thead id="pscBomHead">
+                                <tr class="rpt-header-row">
+                                    <th data-col-id="sno">#</th>
+                                    <th data-col-id="salordno">Sales Order</th>
+                                    <th data-col-id="material">Material</th>
+                                    <th data-col-id="fg_order_qty" title="SaleOrderQuantity">FG Order QTY</th>
+                                    <th data-col-id="fg_qty_bom" title="FG_HEAD_QTY">FG QTY (BOM)</th>
+                                    <th data-col-id="required_qty_bom" title="ReqBOMQuantity">Required QTY (BOM)</th>
+                                    <th data-col-id="consumption" title="ReqBOMQuantity / FG QTY (BOM)">CONSUMPTION</th>
+                                    <th data-col-id="total_req_with_cons" title="FG QTY (BOM) × CONSUMPTION">Total Req.Qty with Consumption</th>
+                                    <th data-col-id="total_so_qty" title="Σ ReqBOMQuantity">Total SO QTY</th>
+                                    <th data-col-id="so_wise_qty" title="OrderQuantity × Total Req.Qty with Consumption / Total SO QTY">SO Wise QTY</th>
+                                    <th data-col-id="so_wise_value" title="PO Rate × SO Wise QTY × CONSUMPTION">SO Wise Value</th>
+                                    <th data-col-id="waste">Waste %</th>
+                                    <th data-col-id="ouom">UOM</th>
                                 </tr>
                             </thead>
                             <tbody id="pscBomBody"></tbody>
                             <tfoot id="pscBomFoot" hidden>
                                 <tr class="pwv-table-foot">
                                     <th colspan="3">Total</th>
-                                    <th id="pscBomTotFgOrder">—</th>
-                                    <th id="pscBomTotFgBom">—</th>
-                                    <th id="pscBomTotReq">—</th>
-                                    <th>—</th>
-                                    <th id="pscBomTotReqCons">—</th>
-                                    <th id="pscBomTotSoQty">—</th>
-                                    <th id="pscBomTotSoWiseQty">—</th>
-                                    <th id="pscBomTotSoWiseVal">—</th>
-                                    <th>—</th>
-                                    <th></th>
+                                    <th id="pscBomTotFgOrder" data-col-id="fg_order_qty">—</th>
+                                    <th id="pscBomTotFgBom" data-col-id="fg_qty_bom">—</th>
+                                    <th id="pscBomTotReq" data-col-id="required_qty_bom">—</th>
+                                    <th data-col-id="consumption">—</th>
+                                    <th id="pscBomTotReqCons" data-col-id="total_req_with_cons">—</th>
+                                    <th id="pscBomTotSoQty" data-col-id="total_so_qty">—</th>
+                                    <th id="pscBomTotSoWiseQty" data-col-id="so_wise_qty">—</th>
+                                    <th id="pscBomTotSoWiseVal" data-col-id="so_wise_value">—</th>
+                                    <th data-col-id="waste">—</th>
+                                    <th data-col-id="ouom"></th>
                                 </tr>
                             </tfoot>
                         </table>
                     </div>
                 </div>
                 <div class="pwv-tab-panel" data-panel="costing" role="tabpanel" hidden>
-                    <div class="psc-costing-toolbar" role="toolbar" aria-label="Costing mapping actions">
+                    <div class="psc-costing-toolbar psc-exiting-toolbar" role="toolbar" aria-label="Costing mapping and columns">
+                        <div class="rpt-cat-dropdown" id="pscCostColDropdown">
+                            <button type="button" class="rpt-tb-btn" id="pscCostColBtn" title="Show or hide columns (saved in this browser)">
+                                <span class="material-icons-round" aria-hidden="true">view_column</span>
+                                <span>Columns</span>
+                                <span class="material-icons-round rpt-cat-dd-arrow" style="font-size:14px;" aria-hidden="true">expand_more</span>
+                            </button>
+                            <div class="rpt-cat-dd-menu psc-exiting-col-menu" id="pscCostColMenu" role="menu"></div>
+                        </div>
+                        <button type="button" class="rpt-tb-btn" id="pscCostFilterBtn" title="Show column filter inputs">
+                            <span class="material-icons-round" aria-hidden="true">filter_list</span>
+                            <span>Column Filters</span>
+                            <span class="rpt-tb-badge" id="pscCostFilterBadge" hidden>0</span>
+                        </button>
+                        <span class="psc-exiting-col-save" id="pscCostColSave" role="status" aria-live="polite" hidden></span>
                         <button type="button" class="rpt-tb-btn psc-remap-btn" id="pscChangeMapBtn"
                                 title="Select another costing row and save mapping again" hidden>
                             <span class="material-icons-round" aria-hidden="true">sync_alt</span>
                             <span id="pscChangeMapBtnLabel">Change Mapping</span>
                         </button>
-                        <span class="psc-costing-toolbar-hint" id="pscChangeMapHint">
-                            Wrong mapping? Change it here, then save again.
-                        </span>
+                        <button type="button" class="rpt-tb-btn rpt-tb-btn-reset" id="pscCostClearFiltersBtn" title="Clear column filters" hidden>
+                            <span class="material-icons-round" aria-hidden="true">restart_alt</span>
+                            <span>Clear Filters</span>
+                        </button>
                     </div>
                     <div class="pwv-table-wrap">
-                        <table class="pwv-table is-detail psc-costing-map-table">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Quotation</th>
-                                    <th>Section</th>
-                                    <th title="PO MaterialDesc — source for mapping">PO Material Desc</th>
-                                    <th title="Match key used to link PO desc → zCOST MAKTX (e.g. QR LABEL)">Mapped By</th>
-                                    <th title="zCOST MAKTX — costing matrix description">Costing Matrix</th>
-                                    <th>Budget Cons.</th>
-                                    <th>Budget Rate</th>
-                                    <th>Actual Cost</th>
-                                    <th>Variance %</th>
+                        <table class="pwv-table is-detail psc-costing-map-table" id="pscCostTable">
+                            <thead id="pscCostHead">
+                                <tr class="rpt-header-row">
+                                    <th data-col-id="sno">#</th>
+                                    <th data-col-id="quotation">Quotation</th>
+                                    <th data-col-id="section">Section</th>
+                                    <th data-col-id="po_mat_desc" title="PO MaterialDesc — source for mapping">PO Material Desc</th>
+                                    <th data-col-id="mapped_by" title="Match key used to link PO desc → zCOST MAKTX (e.g. QR LABEL)">Mapped By</th>
+                                    <th data-col-id="costing_matrix" title="zCOST MAKTX — costing matrix description">Costing Matrix</th>
+                                    <th data-col-id="budget_cons">Budget Cons.</th>
+                                    <th data-col-id="budget_rate">Budget Rate</th>
+                                    <th data-col-id="actual_cost">Actual Cost</th>
+                                    <th data-col-id="variance_pct">Variance %</th>
                                 </tr>
                             </thead>
                             <tbody id="pscCostBody"></tbody>
                             <tfoot id="pscCostFoot" hidden>
                                 <tr class="pwv-table-foot">
                                     <th colspan="6">Total</th>
-                                    <th id="pscCostTotCons">—</th>
-                                    <th>—</th>
-                                    <th id="pscCostTotActual">—</th>
-                                    <th>—</th>
+                                    <th id="pscCostTotCons" data-col-id="budget_cons">—</th>
+                                    <th data-col-id="budget_rate">—</th>
+                                    <th id="pscCostTotActual" data-col-id="actual_cost">—</th>
+                                    <th data-col-id="variance_pct">—</th>
                                 </tr>
                             </tfoot>
                         </table>
@@ -249,30 +295,50 @@ $canPassPoDetail = !empty($canPassPo);
                 </div>
                 <div class="pwv-tab-panel" data-panel="charges" role="tabpanel" hidden>
                     <div class="psc-charges-panel" id="pscChargesPanel" aria-label="PO additional charges">
+                        <div class="psc-exiting-toolbar" id="pscChargesToolbar" role="toolbar" aria-label="Additional Charges columns">
+                            <div class="rpt-cat-dropdown" id="pscChargesColDropdown">
+                                <button type="button" class="rpt-tb-btn" id="pscChargesColBtn" title="Show or hide columns (saved in this browser)">
+                                    <span class="material-icons-round" aria-hidden="true">view_column</span>
+                                    <span>Columns</span>
+                                    <span class="material-icons-round rpt-cat-dd-arrow" style="font-size:14px;" aria-hidden="true">expand_more</span>
+                                </button>
+                                <div class="rpt-cat-dd-menu psc-exiting-col-menu" id="pscChargesColMenu" role="menu"></div>
+                            </div>
+                            <button type="button" class="rpt-tb-btn" id="pscChargesFilterBtn" title="Show column filter inputs">
+                                <span class="material-icons-round" aria-hidden="true">filter_list</span>
+                                <span>Column Filters</span>
+                                <span class="rpt-tb-badge" id="pscChargesFilterBadge" hidden>0</span>
+                            </button>
+                            <span class="psc-exiting-col-save" id="pscChargesColSave" role="status" aria-live="polite" hidden></span>
+                            <button type="button" class="rpt-tb-btn rpt-tb-btn-reset" id="pscChargesClearFiltersBtn" title="Clear column filters" hidden>
+                                <span class="material-icons-round" aria-hidden="true">restart_alt</span>
+                                <span>Clear Filters</span>
+                            </button>
+                        </div>
                         <span id="pscChargeGrandCurr" hidden>INR</span>
                         <span id="pscChargesStatus" class="psc-charges-status" hidden></span>
                         <div class="pwv-table-wrap">
-                            <table class="pwv-table is-detail psc-charges-table is-wide">
-                                <thead>
-                                    <tr>
-                                        <th class="num" title="PO Net">Subtotal</th>
-                                        <th class="num" title="Discount">Discount<span class="psc-ch-tag">[Charge]</span></th>
-                                        <th class="num" title="to_Cond Freight">Freight<span class="psc-ch-tag">[Charge]</span></th>
-                                        <th class="num" title="to_Cond MOQ">MOQ<span class="psc-ch-tag">[Charge]</span></th>
-                                        <th class="num" title="to_Cond Other">Other<span class="psc-ch-tag">[Charge]</span></th>
-                                        <th class="num" title="to_Cond Screen">Screen<span class="psc-ch-tag">[Charge]</span></th>
-                                        <th class="num" title="to_Cond Bank">Bank<span class="psc-ch-tag">[Charge]</span></th>
-                                        <th class="num" title="to_GST.sgst">SGST<span class="psc-ch-tag">[Tax]</span></th>
-                                        <th class="num" title="to_GST.cgst">CGST<span class="psc-ch-tag">[Tax]</span></th>
-                                        <th class="num" title="to_GST.igst">IGST<span class="psc-ch-tag">[Tax]</span></th>
-                                        <th class="num">Total P.O Value</th>
+                            <table class="pwv-table is-detail psc-charges-table is-wide" id="pscChargesTable">
+                                <thead id="pscChargesHead">
+                                    <tr class="rpt-header-row">
+                                        <th class="num" data-col-id="sub" title="PO Net">Subtotal</th>
+                                        <th class="num" data-col-id="discount" title="Discount">Discount<span class="psc-ch-tag">[Charge]</span></th>
+                                        <th class="num" data-col-id="freight" title="to_Cond Freight">Freight<span class="psc-ch-tag">[Charge]</span></th>
+                                        <th class="num" data-col-id="moq" title="to_Cond MOQ">MOQ<span class="psc-ch-tag">[Charge]</span></th>
+                                        <th class="num" data-col-id="other" title="to_Cond Other">Other<span class="psc-ch-tag">[Charge]</span></th>
+                                        <th class="num" data-col-id="screen" title="to_Cond Screen">Screen<span class="psc-ch-tag">[Charge]</span></th>
+                                        <th class="num" data-col-id="bank" title="to_Cond Bank">Bank<span class="psc-ch-tag">[Charge]</span></th>
+                                        <th class="num" data-col-id="sgst" title="to_GST.sgst">SGST<span class="psc-ch-tag">[Tax]</span></th>
+                                        <th class="num" data-col-id="cgst" title="to_GST.cgst">CGST<span class="psc-ch-tag">[Tax]</span></th>
+                                        <th class="num" data-col-id="igst" title="to_GST.igst">IGST<span class="psc-ch-tag">[Tax]</span></th>
+                                        <th class="num" data-col-id="total">Total P.O Value</th>
                                     </tr>
                                 </thead>
                                 <tbody id="pscChargesBody"></tbody>
                                 <tfoot id="pscChargesFoot" hidden>
                                     <tr class="pwv-table-foot">
                                         <th colspan="10" class="num">Grand Total</th>
-                                        <th class="num is-total" id="pscChargesTotGrand">—</th>
+                                        <th class="num is-total" id="pscChargesTotGrand" data-col-id="total">—</th>
                                     </tr>
                                 </tfoot>
                             </table>
@@ -356,11 +422,11 @@ $canPassPoDetail = !empty($canPassPo);
                             <span>Column Filters</span>
                             <span class="rpt-tb-badge" id="pscExitingFilterBadge" hidden>0</span>
                         </button>
+                        <span class="psc-exiting-col-save" id="pscExitingColSave" role="status" aria-live="polite" hidden></span>
                         <button type="button" class="rpt-tb-btn rpt-tb-btn-reset" id="pscExitingClearFiltersBtn" title="Clear column filters" hidden>
                             <span class="material-icons-round" aria-hidden="true">restart_alt</span>
                             <span>Clear Filters</span>
                         </button>
-                        <span class="psc-exiting-col-save" id="pscExitingColSave" role="status" aria-live="polite" hidden></span>
                     </div>
                     <div class="pwv-table-wrap">
                         <table class="pwv-table is-detail psc-exiting-table is-wide" id="pscExitingTable">
@@ -411,7 +477,7 @@ $canPassPoDetail = !empty($canPassPo);
                 </div>
             </div>
 
-            <div class="pwv-lower-grid">
+            <div class="pwv-lower-grid" id="pscLowerGrid" hidden>
                 <article class="pwv-card">
                     <h3>PO Coverage (Material Level)</h3>
                     <div class="pwv-coverage">
