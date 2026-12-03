@@ -526,14 +526,384 @@
         ].join('');
     }
 
+    /** Sale Order Wise / Exiting view columns — hide/save + filters */
+    const EXITING_COLS = [
+        { id: 'pono', label: 'PO Number' },
+        { id: 'po_date', label: 'PO Date' },
+        { id: 'poitem', label: 'PO Item' },
+        { id: 'salordno', label: 'Sale Order' },
+        { id: 'quotation', label: 'Quotation' },
+        { id: 'style', label: 'FG Material' },
+        { id: 'fg_material_desc', label: 'FG Material Description' },
+        { id: 'so_qty', label: 'FG Qty', numeric: true },
+        { id: 'fg_qty_bom', label: 'FG QTY (as per BOM)', numeric: true },
+        { id: 'material', label: 'PO Material' },
+        { id: 'mat_desc', label: 'PO Material Description' },
+        { id: 'matgroup', label: 'PO Material Group' },
+        { id: 'required_qty_bom', label: 'Component Req. Qty (as per BOM)', numeric: true },
+        { id: 'consumption', label: 'CONSUMPTION', numeric: true },
+        { id: 'total_req_with_cons', label: 'Total Req.Qty', numeric: true },
+        { id: 'tot_poqty', label: 'PO QTY', numeric: true },
+        { id: 'total_so_qty', label: 'Total SO QTY', numeric: true },
+        { id: 'so_wise_qty', label: 'SO Wise QTY', numeric: true },
+        { id: 'so_wise_value', label: 'SO Wise PO Value', numeric: true },
+        { id: 'ouom', label: 'UOM' },
+        { id: 'per_rate', label: 'Per Rate', numeric: true },
+        { id: 'totvalue', label: 'Total Value', numeric: true },
+        { id: 'po_currency', label: 'PO Currency' },
+        { id: 'budgeted_cons', label: 'Budget Consumption', numeric: true },
+        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true },
+        { id: 'budget_currency', label: 'Budget Currency' },
+        { id: 'budget_conv_rt', label: 'Budget Conv RT', numeric: true },
+        { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true },
+        { id: 'conv', label: 'CONV', numeric: true },
+        { id: 'buom', label: 'BUOM' },
+        { id: 'porate', label: 'PO Rate', numeric: true },
+        { id: 'actual_cost', label: 'Actual cost', numeric: true },
+        { id: 'status', label: 'Status' },
+    ];
+    const EXITING_COL_STORAGE = 'psc_exiting_hidden_cols_v1';
+    let exitingHiddenCols = [];
+    let exitingFiltersOpen = false;
+
+    function loadExitingHiddenCols() {
+        try {
+            const raw = localStorage.getItem(EXITING_COL_STORAGE);
+            const arr = raw ? JSON.parse(raw) : [];
+            const known = new Set(EXITING_COLS.map((c) => c.id));
+            exitingHiddenCols = Array.isArray(arr) ? arr.filter((id) => known.has(id)) : [];
+        } catch (_) {
+            exitingHiddenCols = [];
+        }
+        return exitingHiddenCols;
+    }
+
+    function saveExitingHiddenCols(ids) {
+        const known = new Set(EXITING_COLS.map((c) => c.id));
+        exitingHiddenCols = (ids || []).filter((id) => known.has(id));
+        try {
+            localStorage.setItem(EXITING_COL_STORAGE, JSON.stringify(exitingHiddenCols));
+        } catch (_) { /* ignore */ }
+        applyExitingColHidden();
+        flashExitingColSave();
+        renderExitingColMenus();
+    }
+
+    function flashExitingColSave() {
+        ['pscExitingColSave', 'pscExitingModalColSave'].forEach((id) => {
+            const el = $(id);
+            if (!el) return;
+            el.hidden = false;
+            el.textContent = 'Saved';
+            el.classList.add('is-saved');
+            window.setTimeout(() => {
+                if (el.textContent === 'Saved') {
+                    el.hidden = true;
+                    el.classList.remove('is-saved');
+                    el.textContent = '';
+                }
+            }, 1600);
+        });
+    }
+
+    function applyExitingColHidden() {
+        let style = $('pscExitingColStyle');
+        if (!style) {
+            style = document.createElement('style');
+            style.id = 'pscExitingColStyle';
+            document.head.appendChild(style);
+        }
+        const hidden = exitingHiddenCols.length ? exitingHiddenCols : loadExitingHiddenCols();
+        style.textContent = hidden
+            .map((id) => `.psc-exiting-table [data-col-id="${id}"]{display:none !important;}`)
+            .join('\n');
+        ['pscExitingColBtn', 'pscExitingModalColBtn'].forEach((id) => {
+            $(id)?.classList.toggle('is-active', hidden.length > 0);
+        });
+    }
+
+    function tagExitingTableColumns(table) {
+        if (!table) return;
+        table.querySelectorAll('thead tr, tbody tr, tfoot tr').forEach((tr) => {
+            if (tr.classList.contains('psc-exiting-filter-row')) return;
+            const cells = Array.from(tr.children);
+            if (cells.length === 1 && cells[0].hasAttribute('colspan')) return;
+            if (cells.length !== EXITING_COLS.length) return;
+            cells.forEach((cell, i) => {
+                if (!cell.hasAttribute('data-col-id')) {
+                    cell.setAttribute('data-col-id', EXITING_COLS[i].id);
+                }
+            });
+        });
+        applyExitingColHidden();
+        applyExitingRowFilters(table);
+    }
+
+    function buildExitingHeaderRowHtml() {
+        return `<tr class="rpt-header-row">${EXITING_COLS.map((c) => (
+            `<th class="${c.numeric ? 'num' : ''}" data-col-id="${esc(c.id)}">${esc(c.label)}</th>`
+        )).join('')}</tr>`;
+    }
+
+    function buildExitingFilterRowHtml() {
+        return `<tr class="rpt-filter-row psc-exiting-filter-row"${exitingFiltersOpen ? '' : ' hidden'}>${
+            EXITING_COLS.map((c) => `
+                <th data-col-id="${esc(c.id)}">
+                    <div class="rpt-col-input-wrap">
+                        <input type="search" class="rpt-col-input psc-exiting-filter-input"
+                            data-col-id="${esc(c.id)}"
+                            placeholder="Filter…"
+                            autocomplete="off"
+                            ${c.numeric ? 'data-numeric' : ''}>
+                        <button type="button" class="rpt-col-clear psc-exiting-filter-clear" title="Clear" aria-label="Clear filter" hidden>&times;</button>
+                    </div>
+                </th>
+            `).join('')
+        }</tr>`;
+    }
+
+    function buildExitingHeadHtml() {
+        return buildExitingHeaderRowHtml() + buildExitingFilterRowHtml();
+    }
+
+    function renderExitingColMenus() {
+        const hidden = new Set(exitingHiddenCols);
+        const html = `
+            <div class="rpt-colmgr-head">
+                <span class="rpt-cat-dd-header">Manage columns</span>
+                <span class="rpt-colmgr-count">${EXITING_COLS.length - hidden.size} of ${EXITING_COLS.length} shown</span>
+            </div>
+            <p class="rpt-colmgr-hint">Uncheck to hide. Preferences are saved in this browser.</p>
+            <ul class="rpt-colmgr-list">${EXITING_COLS.map((c) => `
+                <li class="rpt-colmgr-item${hidden.has(c.id) ? ' is-hidden' : ''}" data-col-item="${esc(c.id)}">
+                    <label class="rpt-colmgr-label">
+                        <input type="checkbox" data-exiting-col-toggle="${esc(c.id)}"${hidden.has(c.id) ? '' : ' checked'}>
+                        <span>${esc(c.label)}</span>
+                    </label>
+                </li>
+            `).join('')}</ul>
+            <div class="rpt-cat-dd-divider"></div>
+            <button type="button" class="rpt-cat-dd-item" data-exiting-col-reset>
+                <span class="material-icons-round">restart_alt</span>
+                <span class="rpt-cat-dd-item-text">Reset to default</span>
+            </button>`;
+        ['pscExitingColMenu', 'pscExitingModalColMenu'].forEach((id) => {
+            const menu = $(id);
+            if (menu) menu.innerHTML = html;
+        });
+    }
+
+    function setExitingFiltersOpen(open) {
+        exitingFiltersOpen = !!open;
+        document.querySelectorAll('.psc-exiting-filter-row').forEach((row) => {
+            row.hidden = !exitingFiltersOpen;
+        });
+        ['pscExitingFilterBtn', 'pscExitingModalFilterBtn'].forEach((id) => {
+            $(id)?.classList.toggle('is-active', exitingFiltersOpen);
+        });
+        if (!exitingFiltersOpen) clearExitingFilters();
+        else syncExitingFilterBadge();
+    }
+
+    function exitingFilterValues(table) {
+        const map = Object.create(null);
+        table?.querySelectorAll('.psc-exiting-filter-input').forEach((input) => {
+            const id = input.getAttribute('data-col-id');
+            const v = String(input.value || '').trim().toLowerCase();
+            if (id && v) map[id] = v;
+            input.closest('.rpt-col-input-wrap')
+                ?.querySelector('.psc-exiting-filter-clear')
+                ?.toggleAttribute('hidden', !String(input.value || '').trim());
+        });
+        return map;
+    }
+
+    function syncExitingFilterBadge() {
+        const table = $('pscExitingTable') || $('pscExitingModalTable');
+        const n = Object.keys(exitingFilterValues(table)).length;
+        [['pscExitingFilterBadge', 'pscExitingClearFiltersBtn'],
+         ['pscExitingModalFilterBadge', 'pscExitingModalClearFiltersBtn']].forEach(([badgeId, clearId]) => {
+            const badge = $(badgeId);
+            const clearBtn = $(clearId);
+            if (badge) {
+                badge.hidden = n === 0;
+                badge.textContent = String(n);
+            }
+            if (clearBtn) clearBtn.hidden = n === 0;
+        });
+    }
+
+    function applyExitingRowFilters(table) {
+        if (!table) return;
+        const filters = exitingFilterValues(table);
+        const active = Object.keys(filters).length > 0;
+        table.querySelectorAll('tbody tr.psc-exiting-row').forEach((tr) => {
+            if (!active) {
+                tr.hidden = false;
+                return;
+            }
+            let ok = true;
+            Object.keys(filters).forEach((colId) => {
+                if (!ok) return;
+                const cell = tr.querySelector(`[data-col-id="${colId}"]`);
+                const text = String(cell?.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                if (!text.includes(filters[colId])) ok = false;
+            });
+            tr.hidden = !ok;
+        });
+        syncExitingFilterBadge();
+    }
+
+    function clearExitingFilters() {
+        document.querySelectorAll('.psc-exiting-filter-input').forEach((input) => {
+            input.value = '';
+        });
+        document.querySelectorAll('.psc-exiting-table').forEach((table) => applyExitingRowFilters(table));
+        syncExitingFilterBadge();
+    }
+
+    function bindExitingColumnUi() {
+        loadExitingHiddenCols();
+        applyExitingColHidden();
+        renderExitingColMenus();
+
+        const filterRow = $('pscExitingFilterRow');
+        if (filterRow) {
+            const wrap = document.createElement('tbody');
+            wrap.innerHTML = buildExitingFilterRowHtml();
+            const next = wrap.firstElementChild;
+            if (next) filterRow.replaceWith(next);
+        }
+
+        const closeAllColMenus = () => {
+            [
+                ['pscExitingColDropdown', 'pscExitingColMenu'],
+                ['pscExitingModalColDropdown', 'pscExitingModalColMenu'],
+            ].forEach(([ddId, menuId]) => {
+                const dd = $(ddId);
+                const menu = $(menuId);
+                dd?.classList.remove('is-open');
+                if (!menu) return;
+                menu.classList.remove('is-ported');
+                menu.style.cssText = '';
+                if (dd && menu.parentElement !== dd) dd.appendChild(menu);
+            });
+        };
+
+        const positionColMenu = (btn, menu) => {
+            const rect = btn.getBoundingClientRect();
+            const width = Math.min(320, Math.max(260, rect.width + 160));
+            let left = rect.left;
+            const maxLeft = window.innerWidth - width - 12;
+            if (left > maxLeft) left = Math.max(12, maxLeft);
+            if (left < 12) left = 12;
+            let top = rect.bottom + 6;
+            const maxH = Math.min(380, window.innerHeight - top - 16);
+            menu.style.cssText = [
+                'position:fixed',
+                `top:${Math.round(top)}px`,
+                `left:${Math.round(left)}px`,
+                `width:${Math.round(width)}px`,
+                `max-height:${Math.round(maxH)}px`,
+                'right:auto',
+                'display:block',
+                'z-index:10050',
+            ].join(';');
+            menu.classList.add('is-ported');
+        };
+
+        const toggleMenu = (btnId, dropdownId) => {
+            const btn = $(btnId);
+            const dropdown = $(dropdownId);
+            if (!btn || !dropdown) return;
+            const menu = dropdown.querySelector('.psc-exiting-col-menu');
+            if (!menu) return;
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const willOpen = !dropdown.classList.contains('is-open');
+                closeAllColMenus();
+                if (willOpen) {
+                    renderExitingColMenus();
+                    // Port to body so sticky table headers cannot cover the menu
+                    document.body.appendChild(menu);
+                    positionColMenu(btn, menu);
+                    dropdown.classList.add('is-open');
+                }
+            });
+        };
+        toggleMenu('pscExitingColBtn', 'pscExitingColDropdown');
+        toggleMenu('pscExitingModalColBtn', 'pscExitingModalColDropdown');
+
+        window.addEventListener('resize', () => closeAllColMenus());
+        window.addEventListener('scroll', (e) => {
+            if (!document.querySelector('#pscExitingColDropdown.is-open, #pscExitingModalColDropdown.is-open')) return;
+            // Keep open on menu scroll; close on page/table scroll
+            if (e.target?.closest?.('.psc-exiting-col-menu')) return;
+            closeAllColMenus();
+        }, true);
+
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('#pscExitingColDropdown')
+                || e.target.closest('#pscExitingModalColDropdown')
+                || e.target.closest('.psc-exiting-col-menu')) return;
+            closeAllColMenus();
+        });
+
+        document.addEventListener('change', (e) => {
+            const cb = e.target.closest?.('input[data-exiting-col-toggle]');
+            if (!cb) return;
+            e.stopPropagation();
+            const id = cb.getAttribute('data-exiting-col-toggle');
+            const next = exitingHiddenCols.filter((x) => x !== id);
+            if (!cb.checked) next.push(id);
+            // Keep at least one column visible
+            if (next.length >= EXITING_COLS.length) {
+                cb.checked = true;
+                toast('Keep at least one column visible');
+                return;
+            }
+            saveExitingHiddenCols(next);
+        });
+
+        document.addEventListener('click', (e) => {
+            if (e.target.closest?.('[data-exiting-col-reset]')) {
+                e.preventDefault();
+                e.stopPropagation();
+                saveExitingHiddenCols([]);
+                closeAllColMenus();
+            }
+        });
+
+        $('pscExitingFilterBtn')?.addEventListener('click', () => setExitingFiltersOpen(!exitingFiltersOpen));
+        $('pscExitingModalFilterBtn')?.addEventListener('click', () => setExitingFiltersOpen(!exitingFiltersOpen));
+        $('pscExitingClearFiltersBtn')?.addEventListener('click', () => clearExitingFilters());
+        $('pscExitingModalClearFiltersBtn')?.addEventListener('click', () => clearExitingFilters());
+
+        document.addEventListener('input', (e) => {
+            const input = e.target.closest?.('.psc-exiting-filter-input');
+            if (!input) return;
+            const table = input.closest('table');
+            applyExitingRowFilters(table);
+        });
+        document.addEventListener('click', (e) => {
+            const clear = e.target.closest?.('.psc-exiting-filter-clear');
+            if (!clear) return;
+            const wrap = clear.closest('.rpt-col-input-wrap');
+            const input = wrap?.querySelector('.psc-exiting-filter-input');
+            if (!input) return;
+            input.value = '';
+            applyExitingRowFilters(input.closest('table'));
+            input.focus();
+        });
+    }
+
     function syncExitingModalTable() {
-        const srcTable = document.querySelector('#pscDetail .psc-exiting-table');
         const head = $('pscExitingModalHead');
         const body = $('pscExitingModalBody');
         const title = $('pscExitingModalTitle');
         if (!head || !body) return;
-        const srcHead = srcTable?.querySelector('thead');
-        head.innerHTML = srcHead ? srcHead.innerHTML : '';
+        head.innerHTML = buildExitingHeadHtml();
 
         // Full PO validation: every aside item / SO-wise row
         const packed = [];
@@ -557,6 +927,7 @@
             : '<tr class="pwv-empty-row"><td colspan="33">No exiting view data for this PO.</td></tr>';
         // Modal footer: totals across every PO item / SO row
         fillExitingFooter($('pscExitingModalFoot'), allRows, null, allRows);
+        tagExitingTableColumns($('pscExitingModalTable'));
 
         if (title) {
             const n = packed.length;
@@ -3560,6 +3931,7 @@
             $('pscItemStatus').textContent = 'No Data';
             $('pscItemStatus').className = 'pwv-result-badge is-warn';
         }
+        syncChangeMapButton(null);
         ['pscMetPoQty', 'pscMetBom', 'pscMetVar', 'pscMetPoRate', 'pscMetCostRate'].forEach((id) => {
             if ($(id)) $(id).textContent = '—';
         });
@@ -3596,6 +3968,7 @@
             $('pscItemStatus').textContent = st.label;
             $('pscItemStatus').className = `pwv-result-badge ${badgeCls}`;
         }
+        syncChangeMapButton(item);
         if ($('pscMetPoQty')) $('pscMetPoQty').textContent = `${qty(item.po_qty)} ${esc(item.uom)}`;
         if ($('pscMetBom')) $('pscMetBom').textContent = `${qty(item.bom_qty)} ${esc(item.uom)}`;
         if ($('pscMetVar')) {
@@ -4485,6 +4858,8 @@
         footEl.hidden = false;
         footEl.removeAttribute('hidden');
         footEl.innerHTML = exitingFooterHtml(totals);
+        const table = footEl.closest('table');
+        if (table) tagExitingTableColumns(table);
     }
 
     /** PO additional charges for classic Exiting summary (Other / MOQ / Freight / Screen / Bank). */
@@ -4660,6 +5035,7 @@
         // Tab: hide SUB-TOTAL / charges / TOTAL block — keep data rows + footer only
         body.innerHTML = buildExitingBodyHtml(list, item, list, { includeSummary: false });
         fillExitingFooter($('pscExitingFoot'), list, item, list);
+        tagExitingTableColumns($('pscExitingTable'));
         if ($('pscExitingModal') && !$('pscExitingModal').hidden) {
             syncExitingModalTable();
         }
@@ -5134,14 +5510,41 @@
         // Prefer full workbench e-sign / pass flow (same as purchase-order costing)
         const ok = await confirmDialog({
             title: 'Pass & e-sign',
-            message: `Open Pass & e-sign for PO ${activePo} in Costing Workbench in a new tab?`,
-            confirmLabel: 'Open Workbench',
+            message: `Open Pass & e-sign for PO ${activePo} in a new tab?`,
+            confirmLabel: 'Open e-sign',
             cancelLabel: 'Cancel',
             tone: 'primary',
             icon: 'verified',
         });
         if (!ok) return;
-        window.open(workbenchUrl(activePo, 'pass'), '_blank', 'noopener');
+        // Keep window.opener so Approved can close e-sign tab and refresh the list
+        window.open(workbenchUrl(activePo, 'pass'), 'pscPassEsign');
+    }
+
+    /** Called from Pass/e-sign tab after Approved API succeeds. */
+    function refreshAfterPoApproved(approvedPo) {
+        const po = digits(approvedPo);
+        toast(po ? `PO ${po} approved — refreshing list…` : 'PO approved — refreshing list…');
+        if (activePo && (!po || digits(activePo) === po)) {
+            activePo = '';
+            validatePayload = null;
+            costLines = [];
+            asideItems = [];
+            activeItemKey = '';
+            closeMatchPicker();
+            closeFormulaPop();
+        }
+        listItemCache = Object.create(null);
+        void fetchList({ page: 1, po: '', resetCache: true });
+    }
+
+    function onExternalPoApproved(ev) {
+        let data = ev?.data;
+        if (typeof data === 'string') {
+            try { data = JSON.parse(data); } catch (_) { data = null; }
+        }
+        if (!data || data.type !== 'psc-po-approved') return;
+        refreshAfterPoApproved(data.po);
     }
 
     function backToSearch() {
@@ -5303,6 +5706,37 @@
         return sec ? `Same section (${sec})` : 'Same material group section';
     }
 
+    function syncChangeMapButton(item) {
+        const btn = $('pscChangeMapBtn');
+        const label = $('pscChangeMapBtnLabel');
+        const hint = $('pscChangeMapHint');
+        if (!btn) return;
+        const canMap = !!(item && (item.rows || []).length);
+        btn.hidden = !canMap;
+        btn.disabled = !canMap;
+        const needs = !!(item && itemNeedsMap(item));
+        if (label) label.textContent = needs ? 'Map Costing' : 'Change Mapping';
+        btn.title = needs
+            ? 'Open costing rows — select one and save mapping'
+            : 'Wrong mapping? Open again, select another costing row, and save';
+        btn.classList.toggle('is-need-map', needs);
+        if (hint) {
+            hint.hidden = !canMap;
+            hint.textContent = needs
+                ? 'Mapping required — select a costing row and save.'
+                : 'Wrong mapping? Change it here, then save again.';
+        }
+    }
+
+    function openActiveItemMapping() {
+        const item = asideItems.find((x) => x.key === activeItemKey) || asideItems[0] || null;
+        if (!item) {
+            toast('Select a PO item first');
+            return;
+        }
+        openMatchPicker(item);
+    }
+
     function openMatchPicker(item) {
         if (!item) {
             toast('Select a PO item first');
@@ -5325,6 +5759,10 @@
             $('pscMatchDesc').textContent = alreadyMapped
                 ? `PO Item ${row.poitem || row.po_item || item.po_item || '—'} · ${row.matgroup || '—'} — already mapped; pick a different ${sectionHint} line if wrong.`
                 : `PO Item ${row.poitem || row.po_item || item.po_item || '—'} · ${row.matgroup || '—'} — showing ${sectionHint} zCOST lines only.`;
+        }
+        if ($('pscMatchRemapHint')) $('pscMatchRemapHint').hidden = !alreadyMapped;
+        if ($('pscMatchApplyLabel')) {
+            $('pscMatchApplyLabel').textContent = alreadyMapped ? 'Update Mapping' : 'Map & Validate';
         }
         const quote = quotationForRow(row);
         const meta = $('pscMatchMeta');
@@ -5501,6 +5939,8 @@
             applyBtn.disabled = true;
             applyBtn.setAttribute('aria-busy', 'true');
         }
+        const wasRemap = String($('pscMatchApplyLabel')?.textContent || '').includes('Update')
+            || hasCostingLink(matchRow);
         // Same order as workbench: apply locally → persist → refresh
         matchRow.matched_line_key = matchPickKey;
         applyCostLineToRow(matchRow, line);
@@ -5511,7 +5951,7 @@
         }
         closeMatchPicker();
         if (saved) {
-            toast('Mapping saved — revalidating…');
+            toast(wasRemap ? 'Mapping updated — revalidating…' : 'Mapping saved — revalidating…');
             if (activePo) await openPo(activePo);
         } else {
             asideItems = buildAsideItems(validatePayload?.records || []);
@@ -5833,6 +6273,7 @@
         $('pscOverallSummaryBackdrop')?.addEventListener('click', closeOverallSummaryModal);
         $('pscOpenPdfBtn')?.addEventListener('click', () => openPdfTab());
         $('pscRemarksBtn')?.addEventListener('click', () => openWorkbenchAction('remarks'));
+        $('pscChangeMapBtn')?.addEventListener('click', () => openActiveItemMapping());
         $('pscEsignBtn')?.addEventListener('click', () => openWorkbenchAction('esign'));
         $('pscSentBtn')?.addEventListener('click', () => openWorkbenchAction('sent'));
 
@@ -6011,6 +6452,22 @@
         });
 
         $('pscPassBtn')?.addEventListener('click', () => void passPo());
+        bindExitingColumnUi();
+
+        window.addEventListener('message', onExternalPoApproved);
+        window.addEventListener('storage', (e) => {
+            if (e.key !== 'psc-po-approved' || !e.newValue) return;
+            try {
+                const data = JSON.parse(e.newValue);
+                if (data?.type === 'psc-po-approved') refreshAfterPoApproved(data.po);
+            } catch (_) { /* ignore */ }
+        });
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                const ch = new BroadcastChannel('psc-po-approved');
+                ch.addEventListener('message', (e) => onExternalPoApproved({ data: e.data }));
+            }
+        } catch (_) { /* ignore */ }
 
         window.addEventListener('popstate', () => {
             try {
@@ -6070,6 +6527,12 @@
         boot();
     }
 
-    window.pocPoSaleCosting = { open: openPo, back: backToSearch, map: openMatchPicker };
+    window.pocPoSaleCosting = {
+        open: openPo,
+        back: backToSearch,
+        map: openMatchPicker,
+        refreshAfterPoApproved,
+    };
+    window.pscOnPoApproved = refreshAfterPoApproved;
 })();
     

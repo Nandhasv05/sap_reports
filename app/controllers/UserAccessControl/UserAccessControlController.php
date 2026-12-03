@@ -81,7 +81,7 @@ class UserAccessControlController extends Controller
                 'icon'        => 'fa-file-invoice-dollar',
                 'icon_color'  => '#7c3aed',
                 'icon_bg'     => '#f3e8ff',
-                'description' => 'Released PO + PO Wise Costing + Workbench actions (Pass / SAP Revert / Portal Revert) + aside pages (Receive / Sent / Workflow / Approved / Draft PO / Search PO / poValaition Report)',
+                'description' => 'Released PO + Pass / SAP Revert / Portal Revert + aside pages (Receive / Sent / Workflow / Approved / Draft PO / poValaition Report)',
                 'actions'     => [
                     [
                         'key' => 'view',
@@ -90,22 +90,10 @@ class UserAccessControlController extends Controller
                         'tooltip' => 'View — why shown: lets the user open PO Costing Validation and read PO / costing data.',
                     ],
                     [
-                        'key' => 'find_po',
-                        'label' => 'Released PO',
-                        'column' => 'can_find_po',
-                        'tooltip' => 'Released PO — why shown: shows the Released Po sidenav and bulk purchase-order list.',
-                    ],
-                    [
                         'key' => 'po_sale_costing',
-                        'label' => 'PO Wise Costing',
+                        'label' => 'Released PO',
                         'column' => 'can_po_sale_costing',
-                        'tooltip' => 'PO Wise Costing — why shown: shows the PO Wise Costing Validation sidenav and lets the user open /posalecosting (find PO + validate item-wise costing).',
-                    ],
-                    [
-                        'key' => 'workbench',
-                        'label' => 'Workbench',
-                        'column' => 'can_add',
-                        'tooltip' => 'Workbench — why shown: lets the user open the PO vs zCOST validation workbench for a PO number.',
+                        'tooltip' => 'Released PO — why shown: shows the Released PO sidenav and lets the user open /posalecosting (find PO + validate item-wise costing).',
                     ],
                     [
                         'key' => 'pass_po',
@@ -172,12 +160,6 @@ class UserAccessControlController extends Controller
                         'label' => 'Draft PO',
                         'column' => 'can_related',
                         'tooltip' => 'Draft PO — why shown: shows the Draft PO sidenav (NotApproved / draft quotations from Z_QuotationZCostCom).',
-                    ],
-                    [
-                        'key' => 'search_po',
-                        'label' => 'Search PO',
-                        'column' => 'can_search_po',
-                        'tooltip' => 'Search PO — why shown: shows the Search PO sidenav and lets the user open a PO in Costing Workbench by number (even without the Workbench right).',
                     ],
                     [
                         'key' => 'valuation_report',
@@ -842,7 +824,16 @@ class UserAccessControlController extends Controller
             $flags['can_portal_revert'] = 0;
         } elseif ($kind === 'po-costing') {
             $flags['can_edit'] = 0;
-            // can_add stores Workbench; can_copy stores eSign; page bits gate aside nav
+            // Workbench / Released PO / Search PO checkboxes removed from Access Studio.
+            // Keep can_add (workbench) on when Pass / Validate / eSign still need deep-link open.
+            if (
+                $flags['can_approve'] === 1
+                || $flags['can_validate'] === 1
+                || $flags['can_copy'] === 1
+            ) {
+                $flags['can_add'] = 1;
+            }
+            // can_copy stores eSign; page bits gate aside nav
             if (
                 $flags['can_add'] === 1
                 || $flags['can_approve'] === 1

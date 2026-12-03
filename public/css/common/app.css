@@ -10136,11 +10136,10 @@ body.pcw-match-offcanvas-open { overflow: hidden; }
 .pcw-nav-chip.is-sec-special { background: #fce7f3; color: #be185d; }
 .pcw-match-foot {
     display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     justify-content: flex-end;
-    gap: 12px;
+    gap: 8px;
     padding: 10px 14px;
     border-top: 1px solid #e2e8f0;
     background: #fff;
@@ -10148,13 +10147,29 @@ body.pcw-match-offcanvas-open { overflow: hidden; }
     min-height: 52px;
     box-sizing: border-box;
 }
+.pcw-match-remap-hint {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.35;
+}
+.pcw-match-remap-hint[hidden] {
+    display: none !important;
+}
 .pcw-match-foot-actions {
     display: inline-flex;
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     flex-shrink: 0;
+    width: 100%;
 }
 
 /* Manual Costing Mapping — responsive breakpoints */
@@ -18799,6 +18814,68 @@ body.ppl-detail-open { overflow: hidden; }
 }
 .pcw-esign-toolbar-btn .material-icons-round { font-size: 16px; }
 body.pcw-esign-open { overflow: hidden; }
+/* Pass PO deep-link: loading (before e-sign mounts) */
+body.pcw-pass-loading {
+    overflow: hidden !important;
+    background: #eef2ff !important;
+}
+body.pcw-pass-loading .rpt-app {
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+#pcwPassOnlyLoader {
+    position: fixed;
+    inset: 0;
+    z-index: 10080;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(180deg, #eef2ff 0%, #f8fafc 100%);
+    color: #312e81;
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: .01em;
+}
+#pcwPassOnlyLoader[hidden] {
+    display: none !important;
+}
+#pcwPassOnlyLoader span {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid #c7d2fe;
+    box-shadow: 0 10px 28px rgba(49, 46, 129, .12);
+}
+#pcwPassOnlyLoader .material-icons-round {
+    color: #4f46e5;
+    animation: pcwPassSpin 1s linear infinite;
+}
+@keyframes pcwPassSpin {
+    to { transform: rotate(360deg); }
+}
+/* Pass PO deep-link: e-sign only (modal moved to body so it is not hidden with .rpt-app) */
+body.pcw-pass-only {
+    overflow: hidden !important;
+    background: #f1f5f9 !important;
+}
+body.pcw-pass-only .rpt-app,
+body.pcw-pass-only .rpt-footer,
+body.pcw-pass-only .hub-topbar,
+body.pcw-pass-only .pcw-spinner-overlay,
+body.pcw-pass-only #pcwSpinner {
+    display: none !important;
+}
+body.pcw-pass-only #pcwEsignModal.is-open,
+body.pcw-pass-only .pcw-esign-shell.is-open {
+    display: block !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+}
+body.pcw-pass-only .pcw-esign-drag-ghost {
+    display: block !important;
+}
 .pcw-esign-shell {
     position: fixed;
     inset: 0;
@@ -18828,11 +18905,12 @@ body.pcw-esign-open { overflow: hidden; }
 .pcw-esign-head {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 14px 18px 12px;
+    gap: 8px;
+    padding: 8px 12px;
     background: #fff;
     color: #0f172a;
     border-bottom: 1px solid #e2e8f0;
+    flex: 0 0 auto;
 }
 .pcw-esign-head-top {
     display: flex;
@@ -18852,28 +18930,30 @@ body.pcw-esign-open { overflow: hidden; }
     flex: 1 1 auto;
 }
 .pcw-esign-badge {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
     display: grid;
     place-items: center;
     background: #eef2ff;
     color: #4f46e5;
     flex: 0 0 auto;
 }
-.pcw-esign-badge .material-icons-round { font-size: 22px; color: #4f46e5; }
+.pcw-esign-badge .material-icons-round { font-size: 18px; color: #4f46e5; }
 .pcw-esign-head strong {
     display: block;
-    font-size: 1.12rem;
+    font-size: 0.98rem;
     font-weight: 800;
     letter-spacing: -.01em;
     color: #0f172a;
+    line-height: 1.2;
 }
 .pcw-esign-head p {
-    margin: 2px 0 0;
-    font-size: 12px;
+    margin: 1px 0 0;
+    font-size: 11px;
     font-weight: 600;
     color: #64748b;
+    line-height: 1.25;
 }
 .pcw-esign-log {
     display: flex;
@@ -19004,7 +19084,7 @@ body.pcw-esign-open { overflow: hidden; }
     flex: 1 1 auto;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+    grid-template-columns: minmax(210px, 248px) minmax(0, 1fr);
     position: relative;
 }
 .pcw-esign-side {
@@ -19015,11 +19095,11 @@ body.pcw-esign-open { overflow: hidden; }
     min-height: 0;
     background: #f8fafc;
     border-right: 1px solid #e2e8f0;
-    padding: 12px;
-    overflow: auto;
+    padding: 8px;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 6px;
     box-shadow: none;
     transform: none;
     transition: none;
@@ -19148,54 +19228,61 @@ body.pcw-esign-open { overflow: hidden; }
 .pcw-esign-card {
     background: #fff;
     border: 1px solid #e2e8f0;
-    border-radius: 16px;
-    padding: 14px;
+    border-radius: 12px;
+    padding: 8px 9px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, .04);
+    gap: 6px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, .04);
 }
 .pcw-esign-side-head {
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    align-items: center;
+    gap: 8px;
 }
 .pcw-esign-side-head > .material-icons-round {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
     display: grid;
     place-items: center;
     background: #eef2ff;
     color: #4f46e5;
-    font-size: 20px;
+    font-size: 16px;
+    flex: 0 0 auto;
 }
 .pcw-esign-side-head strong {
     display: block;
     color: #0f172a;
-    font-size: 14px;
+    font-size: 13px;
+    line-height: 1.2;
 }
 .pcw-esign-side-head p {
-    margin: 2px 0 0;
+    margin: 1px 0 0;
     color: #64748b;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
+    line-height: 1.25;
 }
 .pcw-esign-tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 4px;
     background: #f1f5f9;
-    padding: 4px;
-    border-radius: 12px;
+    padding: 3px;
+    border-radius: 10px;
 }
 .pcw-esign-tabs[hidden] { display: none !important; }
 .pcw-esign-tabs button {
     border: 0;
     background: transparent;
-    border-radius: 10px;
-    padding: 9px 8px;
+    border-radius: 8px;
+    padding: 6px 6px;
     font-weight: 750;
+    font-size: 12.5px;
     color: #64748b;
     cursor: pointer;
     display: inline-flex;
@@ -19214,12 +19301,12 @@ body.pcw-esign-open { overflow: hidden; }
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 2px;
     width: 100%;
     box-sizing: border-box;
     border: 1.5px dashed #a5b4fc;
-    border-radius: 14px;
-    padding: 22px 14px;
+    border-radius: 10px;
+    padding: 10px 10px;
     background: linear-gradient(180deg, #eef2ff, #f8fafc);
     color: #334155;
     cursor: pointer;
@@ -19235,21 +19322,36 @@ body.pcw-esign-open { overflow: hidden; }
 .pcw-esign-sig-box {
     position: relative;
     border: 1px solid #e2e8f0;
-    border-radius: 14px;
-    min-height: 110px;
+    border-radius: 10px;
+    min-height: 64px;
+    max-height: 78px;
     display: grid;
     place-items: center;
     background:
         linear-gradient(90deg, rgba(148,163,184,.12) 1px, transparent 1px) 0 0 / 16px 16px,
         linear-gradient(rgba(148,163,184,.12) 1px, transparent 1px) 0 0 / 16px 16px,
         #fff;
-    padding: 12px 40px;
+    padding: 6px 36px;
+    transition: border-color .15s ease, box-shadow .15s ease;
+    flex: 0 0 auto;
+}
+.pcw-esign-sig-box.is-ready {
+    cursor: grab;
+    border-color: #a5b4fc;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, .12);
+}
+.pcw-esign-sig-box.is-ready:active,
+.pcw-esign-sig-box[aria-grabbed="true"] {
+    cursor: grabbing;
 }
 .pcw-esign-sig-box img {
     max-width: 100%;
-    max-height: 88px;
+    max-height: 56px;
     background: transparent;
     mix-blend-mode: multiply;
+    pointer-events: none;
+    -webkit-user-drag: none;
+    user-select: none;
 }
 .pcw-esign-sig-box > span#pcwEsignSavedEmpty {
     color: #94a3b8;
@@ -19265,15 +19367,59 @@ body.pcw-esign-open { overflow: hidden; }
     transform: translateY(-50%);
     color: #94a3b8;
     font-size: 18px !important;
+    pointer-events: none;
+}
+.pcw-esign-sig-box.is-ready .pcw-esign-sig-drag {
+    color: #6366f1;
+}
+.pcw-esign-drag-hint {
+    margin: 2px 0 0;
+    font-size: 10.5px;
+    font-weight: 650;
+    color: #64748b;
+    line-height: 1.25;
+}
+.pcw-esign-drag-ghost {
+    position: fixed;
+    z-index: 10050;
+    width: 110px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .92);
+    border: 1px dashed #818cf8;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, .22);
+    pointer-events: none;
+    opacity: .92;
+    transform: rotate(-2deg);
+}
+.pcw-esign-drag-ghost.is-over-pdf {
+    border-style: solid;
+    border-color: #4f46e5;
+    opacity: 1;
+    transform: none;
+}
+.pcw-esign-drag-ghost img {
+    display: block;
+    width: 100%;
+    height: auto;
+    mix-blend-mode: multiply;
+}
+body.pcw-esign-dragging-sig {
+    cursor: grabbing !important;
+    user-select: none;
+}
+body.pcw-esign-dragging-sig .pcw-esign-pdf-page {
+    outline: 2px dashed rgba(99, 102, 241, .35);
+    outline-offset: -4px;
 }
 .pcw-esign-sig-pen {
     position: absolute;
-    right: 8px;
+    right: 6px;
     top: 50%;
     transform: translateY(-50%);
-    width: 34px;
-    height: 56px;
-    border-radius: 8px;
+    width: 28px;
+    height: 42px;
+    border-radius: 7px;
     background: #0f172a;
     color: #fff;
     display: inline-flex;
@@ -19281,19 +19427,22 @@ body.pcw-esign-open { overflow: hidden; }
     justify-content: center;
     cursor: pointer;
 }
-.pcw-esign-sig-pen .material-icons-round { font-size: 18px; color: #fff; }
+.pcw-esign-sig-pen .material-icons-round { font-size: 16px; color: #fff; }
 .pcw-esign-release {
     display: grid;
-    gap: 12px;
-    margin-top: 12px;
-    padding-top: 14px;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 8px;
     border-top: 1px solid #e2e8f0;
+    flex: 1 1 auto;
+    min-height: 0;
+    align-content: start;
 }
 .pcw-esign-assign {
     display: grid;
-    gap: 12px;
-    margin-top: 4px;
-    padding-top: 12px;
+    gap: 6px;
+    margin-top: 2px;
+    padding-top: 8px;
     border-top: 1px solid #e2e8f0;
 }
 .pcw-esign-assign[hidden] {
@@ -19301,11 +19450,11 @@ body.pcw-esign-open { overflow: hidden; }
 }
 .pcw-esign-field {
     display: grid;
-    gap: 6px;
+    gap: 3px;
     min-width: 0;
 }
 .pcw-esign-field > span {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 800;
     letter-spacing: .04em;
     text-transform: uppercase;
@@ -19326,13 +19475,13 @@ body.pcw-esign-open { overflow: hidden; }
     width: 100%;
     box-sizing: border-box;
     border: 1px solid #cbd5e1;
-    border-radius: 10px;
+    border-radius: 8px;
     background: #fff;
     color: #0f172a;
     font: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
-    padding: 10px 12px;
+    padding: 7px 10px;
     outline: none;
 }
 .pcw-esign-select:focus,
@@ -19346,9 +19495,11 @@ body.pcw-esign-open { overflow: hidden; }
     box-shadow: 0 0 0 3px rgba(248, 113, 113, .18);
 }
 .pcw-esign-textarea {
-    resize: vertical;
-    min-height: 72px;
-    line-height: 1.4;
+    resize: none;
+    min-height: 48px;
+    max-height: 72px;
+    height: 52px;
+    line-height: 1.35;
 }
 .pcw-esign-input[readonly] {
     background: #f8fafc;
@@ -19357,21 +19508,19 @@ body.pcw-esign-open { overflow: hidden; }
 .pcw-esign-sig-actions {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-}
-.pcw-esign-sig-actions #pcwEsignUseSaved {
-    width: 100%;
+    gap: 4px;
+    margin-top: 2px;
 }
 .pcw-esign-sig-tools {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 .pcw-esign-sig-tools .pcw-esign-btn.is-icon {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 36px;
+    min-height: 30px;
     padding: 0;
     gap: 0;
 }
@@ -19379,7 +19528,20 @@ body.pcw-esign-open { overflow: hidden; }
     display: none !important;
 }
 .pcw-esign-sig-tools .pcw-esign-btn.is-icon .material-icons-round {
-    font-size: 20px;
+    font-size: 18px;
+}
+.pcw-esign-saved,
+.pcw-esign-draw,
+.pcw-esign-upload {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+}
+.pcw-esign-saved[hidden],
+.pcw-esign-draw[hidden],
+.pcw-esign-upload[hidden] {
+    display: none !important;
 }
 .pcw-esign-crop {
     display: flex;
@@ -19442,16 +19604,16 @@ body.pcw-esign-open { overflow: hidden; }
 }
 #pcwEsignCanvas {
     width: 100%;
-    height: 128px;
+    height: 72px;
     border: 1px solid #cbd5e1;
-    border-radius: 14px;
+    border-radius: 10px;
     background: #fff;
     touch-action: none;
     cursor: crosshair;
 }
 .pcw-esign-draw-actions {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     justify-content: flex-end;
 }
 .pcw-esign-btn {
@@ -19459,14 +19621,14 @@ body.pcw-esign-open { overflow: hidden; }
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-height: 40px;
-    padding: 0 14px;
-    border-radius: 11px;
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
     border: 1px solid #e2e8f0;
     background: #fff;
     color: #0f172a;
     font: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 750;
     cursor: pointer;
     white-space: nowrap;
@@ -19498,11 +19660,11 @@ body.pcw-esign-open { overflow: hidden; }
 .pcw-esign-shell.is-from-pass-po #pcwEsignApprove {
     display: inline-flex !important;
     width: 100%;
-    min-height: 44px;
+    min-height: 36px;
     background: linear-gradient(135deg, #1d4ed8, #2563eb);
     border: 0;
     color: #fff;
-    box-shadow: 0 10px 22px rgba(37, 99, 235, .28);
+    box-shadow: 0 6px 14px rgba(37, 99, 235, .22);
 }
 .pcw-esign-shell.is-from-pass-po #pcwEsignApprove:hover { filter: brightness(1.04); }
 .pcw-esign-shell.is-from-pass-po #pcwEsignApproveHint {
@@ -19510,11 +19672,11 @@ body.pcw-esign-open { overflow: hidden; }
 }
 .pcw-esign-btn.is-approve {
     width: 100%;
-    min-height: 44px;
+    min-height: 36px;
     background: linear-gradient(135deg, #1d4ed8, #2563eb);
     border: 0;
     color: #fff;
-    box-shadow: 0 10px 22px rgba(37, 99, 235, .28);
+    box-shadow: 0 6px 14px rgba(37, 99, 235, .22);
 }
 .pcw-esign-btn.is-approve:hover { filter: brightness(1.04); }
 .pcw-esign-btn[hidden],
@@ -19523,11 +19685,11 @@ body.pcw-esign-open { overflow: hidden; }
 }
 .pcw-esign-btn.is-save {
     width: 100%;
-    min-height: 46px;
+    min-height: 36px;
     background: linear-gradient(135deg, #059669, #10b981);
     border: 0;
     color: #fff;
-    box-shadow: 0 10px 22px rgba(16, 185, 129, .28);
+    box-shadow: 0 6px 14px rgba(16, 185, 129, .22);
 }
 .pcw-esign-btn.is-save:hover { filter: brightness(1.04); }
 .pcw-esign-hint {
@@ -19577,8 +19739,9 @@ body.pcw-esign-open { overflow: hidden; }
     margin-top: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 4px;
+    gap: 4px;
+    padding-top: 2px;
+    flex: 0 0 auto;
 }
 .pcw-esign-side-foot small {
     text-align: center;
@@ -19789,27 +19952,88 @@ body.pcw-esign-open { overflow: hidden; }
     z-index: 7;
 }
 .pcw-esign-stamp-remove:hover { background: #b91c1c; }
+.pcw-esign-stamp-resize {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: #4f46e5;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, .35);
+    cursor: nwse-resize;
+    z-index: 8;
+    touch-action: none;
+}
+.pcw-esign-stamp-resize::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-right: 1.5px solid rgba(255, 255, 255, .9);
+    border-bottom: 1.5px solid rgba(255, 255, 255, .9);
+}
+@media (max-height: 820px) {
+    .pcw-esign-side-head p,
+    .pcw-esign-drag-hint {
+        display: none;
+    }
+    .pcw-esign-sig-box {
+        min-height: 54px;
+        max-height: 62px;
+        padding: 4px 34px;
+    }
+    .pcw-esign-sig-box img { max-height: 46px; }
+    .pcw-esign-textarea {
+        min-height: 40px;
+        max-height: 52px;
+        height: 42px;
+    }
+    #pcwEsignCanvas { height: 58px; }
+}
+@media (max-height: 700px) {
+    .pcw-esign-card { padding: 6px 7px; gap: 4px; }
+    .pcw-esign-side { padding: 6px; gap: 4px; }
+    .pcw-esign-release { margin-top: 2px; padding-top: 6px; gap: 4px; }
+    .pcw-esign-side-head > .material-icons-round {
+        width: 24px;
+        height: 24px;
+        font-size: 14px;
+    }
+    .pcw-esign-tabs button { padding: 4px 4px; font-size: 12px; }
+    .pcw-esign-select,
+    .pcw-esign-input,
+    .pcw-esign-textarea { padding: 5px 8px; font-size: 12px; }
+    .pcw-esign-btn,
+    .pcw-esign-btn.is-approve,
+    .pcw-esign-btn.is-save,
+    .pcw-esign-shell.is-from-pass-po #pcwEsignApprove {
+        min-height: 30px;
+    }
+    .pcw-esign-sig-tools .pcw-esign-btn.is-icon { min-height: 26px; }
+}
 @media (max-width: 960px) {
     .pcw-esign-body {
-        grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+        grid-template-columns: minmax(196px, 228px) minmax(0, 1fr);
     }
     .pcw-esign-head {
         flex-wrap: wrap;
-        gap: 10px;
-        padding: 10px 12px;
+        gap: 6px;
+        padding: 6px 10px;
     }
     .pcw-esign-user-chip { display: none; }
     .pcw-esign-stamp { width: clamp(90px, 26vw, 140px); }
-    .pcw-esign-crop-stage { height: 160px; }
+    .pcw-esign-crop-stage { height: 140px; }
 }
 @media (max-width: 720px) {
     .pcw-esign-body {
         grid-template-columns: 1fr;
-        grid-template-rows: minmax(220px, 42vh) minmax(0, 1fr);
+        grid-template-rows: minmax(180px, 36vh) minmax(0, 1fr);
     }
     .pcw-esign-side {
         border-right: 0;
         border-bottom: 1px solid #e2e8f0;
+        overflow: auto;
     }
 }
 @media (max-width: 720px) {
@@ -19836,13 +20060,13 @@ body.pcw-esign-open { overflow: hidden; }
         font-size: 10px;
         padding: 6px 8px;
     }
-    .pcw-esign-sig-tools { gap: 6px; }
-    .pcw-esign-sig-box { min-height: 80px; padding: 8px; }
-    .pcw-esign-hint { padding: 10px; }
-    .pcw-esign-btn { min-height: 38px; padding: 0 12px; font-size: 12.5px; }
-    .pcw-esign-btn.is-save { min-height: 44px; }
+    .pcw-esign-sig-tools { gap: 4px; }
+    .pcw-esign-sig-box { min-height: 52px; max-height: 60px; padding: 4px 30px; }
+    .pcw-esign-hint { padding: 8px; }
+    .pcw-esign-btn { min-height: 30px; padding: 0 10px; font-size: 12px; }
+    .pcw-esign-btn.is-save { min-height: 32px; }
     .pcw-esign-stamp { width: clamp(84px, 34vw, 120px); }
-    .pcw-esign-crop-stage { height: 140px; }
+    .pcw-esign-crop-stage { height: 120px; }
 }
 
 

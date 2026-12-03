@@ -9,7 +9,7 @@ $lookupBrands = is_array($brands ?? null) ? $brands : [];
 <section class="psc-lookup" id="pscLookup" aria-label="Find purchase orders">
     <div class="psc-lookup-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="psc-lookup-card psc-lk-card">
-        <p class="psc-lookup-kicker">PO Wise Costing Validation</p>
+        <p class="psc-lookup-kicker">Released PO</p>
         <h1>Find purchase orders</h1>
         <p class="psc-lookup-lede">Choose material type and brand, or enter a PO number from SAP.</p>
 
@@ -77,9 +77,9 @@ $lookupBrands = is_array($brands ?? null) ? $brands : [];
 
             <p class="psc-lookup-error" id="pscLookupError" role="alert" hidden></p>
 
-            <button class="psc-lookup-submit" type="submit" id="pscShowBtn">
-                <span class="material-icons-round" aria-hidden="true">sync</span>
-                Show report
+            <button class="psc-lookup-submit" type="submit" id="pscShowBtn" title="Find purchase orders">
+                <span class="material-icons-round" aria-hidden="true">search</span>
+                Find POs
             </button>
         </form>
     </div>

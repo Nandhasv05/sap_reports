@@ -54,7 +54,7 @@ $activePanel = 'sale';
         $loaderAutoHide = false;
         $loaderMessage = $startPo !== ''
             ? ('Validating PO ' . $startPo . '…')
-            : 'Preparing PO Wise Costing Validation…';
+            : 'Preparing Released PO…';
         $loaderSteps = $startPo !== ''
             ? ['Connecting…', 'Loading PO…', 'Validating items…']
             : ['Connecting…', 'Preparing validation…'];
@@ -71,7 +71,7 @@ $activePanel = 'sale';
             <a href="<?= e($home) ?>" class="rpt-home" aria-label="Portal home" title="Portal Dashboard">
                 <span class="material-icons-round">home</span>
             </a>
-            <div class="rpt-name" id="pscPageTitle"><strong>PO Wise Costing Validation</strong></div>
+            <div class="rpt-name" id="pscPageTitle"><strong>Released PO</strong></div>
             <?php
                 $hdrBrands = is_array($brands ?? null) ? $brands : [];
                 $hdrMat = in_array($startMat, ['fabric', 'trims'], true) ? $startMat : 'all';
@@ -227,11 +227,14 @@ $activePanel = 'sale';
                             <div class="pcw-match-list" id="pscMatchList" role="listbox" aria-label="zCOST candidates"></div>
                         </div>
                         <div class="pcw-match-foot">
+                            <p class="pcw-match-remap-hint" id="pscMatchRemapHint" hidden>
+                                Wrong mapping? Select another row, then click <strong>Update Mapping</strong>.
+                            </p>
                             <div class="pcw-match-foot-actions">
                                 <button type="button" class="rpt-tb-btn" id="pscMatchCancel">Cancel</button>
                                 <button type="button" class="rpt-tb-btn rpt-tb-btn-primary" id="pscMatchApply" disabled>
                                     <span class="material-icons-round">check</span>
-                                    Map &amp; Validate
+                                    <span id="pscMatchApplyLabel">Map &amp; Validate</span>
                                 </button>
                             </div>
                         </div>
@@ -276,6 +279,26 @@ $activePanel = 'sale';
                 <button type="button" class="psc-exiting-modal-close" id="pscExitingModalClose" aria-label="Close">&times;</button>
             </header>
             <div class="psc-exiting-modal-body">
+                <div class="psc-exiting-toolbar" id="pscExitingModalToolbar" role="toolbar" aria-label="Exiting view columns">
+                    <div class="rpt-cat-dropdown" id="pscExitingModalColDropdown">
+                        <button type="button" class="rpt-tb-btn" id="pscExitingModalColBtn" title="Show or hide columns (saved in this browser)">
+                            <span class="material-icons-round" aria-hidden="true">view_column</span>
+                            <span>Columns</span>
+                            <span class="material-icons-round rpt-cat-dd-arrow" style="font-size:14px;" aria-hidden="true">expand_more</span>
+                        </button>
+                        <div class="rpt-cat-dd-menu psc-exiting-col-menu" id="pscExitingModalColMenu" role="menu"></div>
+                    </div>
+                    <button type="button" class="rpt-tb-btn" id="pscExitingModalFilterBtn" title="Show column filter inputs">
+                        <span class="material-icons-round" aria-hidden="true">filter_list</span>
+                        <span>Column Filters</span>
+                        <span class="rpt-tb-badge" id="pscExitingModalFilterBadge" hidden>0</span>
+                    </button>
+                    <button type="button" class="rpt-tb-btn rpt-tb-btn-reset" id="pscExitingModalClearFiltersBtn" title="Clear column filters" hidden>
+                        <span class="material-icons-round" aria-hidden="true">restart_alt</span>
+                        <span>Clear Filters</span>
+                    </button>
+                    <span class="psc-exiting-col-save" id="pscExitingModalColSave" role="status" aria-live="polite" hidden></span>
+                </div>
                 <div class="pwv-table-wrap psc-exiting-modal-table-wrap">
                     <table class="pwv-table is-detail psc-exiting-table is-wide" id="pscExitingModalTable">
                         <thead id="pscExitingModalHead"></thead>

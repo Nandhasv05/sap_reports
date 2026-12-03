@@ -71,9 +71,9 @@ $ariaSel = static function (string $key) use ($activePanel): string {
     <nav class="poc-sidenav-menu" role="tablist" aria-label="PO Costing Sections">
         <?php if (!empty($canAsidePoSaleCosting)): ?>
         <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item<?= e($isOn('sale')) ?>" data-access="po_sale_costing"
-           title="PO Wise Costing Validation — search a PO and validate item-wise costing.">
+           title="Released PO — search a PO and validate item-wise costing.">
             <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">assignment_turned_in</span></span>
-            <span class="poc-sidenav-copy">PO Wise Costing</span>
+            <span class="poc-sidenav-copy">Released PO</span>
         </a>
         <?php endif; ?>
 

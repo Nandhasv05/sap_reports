@@ -37,7 +37,7 @@ class PoSaleCostingController extends ReportsController
             : true;
 
         $this->view('poSaleCosting/po_sale_costing', [
-            'pageTitle'     => 'PO Wise Costing Validation',
+            'pageTitle'     => 'Released PO',
             'appShell'      => true,
             'layoutWide'    => true,
             'brands'        => SapPurchaseOrderService::brands(),

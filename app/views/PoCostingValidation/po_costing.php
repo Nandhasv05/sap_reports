@@ -418,9 +418,9 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
             <nav class="poc-sidenav-menu" role="tablist" aria-label="PO Costing Sections">
                 <?php if (!empty($canAsidePoSaleCosting)): ?>
                 <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item" data-access="po_sale_costing"
-                   title="PO Wise Costing Validation — shown because Access Studio granted PO Wise Costing.">
+                   title="Released PO — shown because Access Studio granted Released PO.">
                     <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">assignment_turned_in</span></span>
-                    <span class="poc-sidenav-copy">PO Wise Costing</span>
+                    <span class="poc-sidenav-copy">Released PO</span>
                 </a>
                 <?php endif; ?>
                 <?php if ($canAsideReceive): ?>

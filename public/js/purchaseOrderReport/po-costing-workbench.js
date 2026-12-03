@@ -1713,6 +1713,52 @@
     /** When eSign was opened via ?open=esign deep-link, cancel/close returns here */
     let esignDeepLinkReturnUrl = '';
     let esignOpenedViaDeepLink = false;
+    /** Pass PO opened from Sale Costing list — never show workbench page, e-sign only */
+    let esignPassOnlyMode = false;
+
+    function ensurePassLoadingUi() {
+        let el = $('pcwPassOnlyLoader');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'pcwPassOnlyLoader';
+            el.innerHTML = '<span><span class="material-icons-round" aria-hidden="true">autorenew</span>Opening Pass &amp; e-sign…</span>';
+            document.body.appendChild(el);
+        }
+        el.hidden = false;
+    }
+
+    function clearPassLoadingUi() {
+        const el = $('pcwPassOnlyLoader');
+        if (el) el.hidden = true;
+    }
+
+    function enablePassOnlyMode() {
+        esignPassOnlyMode = true;
+        esignOpenedViaDeepLink = true;
+        // Show loader first — do NOT hide e-sign with .rpt-app yet (modal lives inside it)
+        document.body.classList.add('pcw-pass-loading');
+        document.body.classList.remove('pcw-pass-only');
+        ensurePassLoadingUi();
+    }
+
+    function applyPassOnlyChrome() {
+        if (!esignPassOnlyMode) return;
+        const shell = $('pcwEsignModal');
+        // Move e-sign out of .rpt-app so hiding the workbench cannot black-out the modal
+        if (shell && shell.parentElement !== document.body) {
+            document.body.appendChild(shell);
+        }
+        document.body.classList.remove('pcw-pass-loading');
+        document.body.classList.add('pcw-pass-only');
+        clearPassLoadingUi();
+    }
+
+    function disablePassOnlyMode() {
+        esignPassOnlyMode = false;
+        document.body.classList.remove('pcw-pass-only');
+        document.body.classList.remove('pcw-pass-loading');
+        clearPassLoadingUi();
+    }
 
     /**
      * Pass PO flow: only Approved button (hide Status Update + Save Signed PDF, clear Released/Done).
@@ -1740,7 +1786,7 @@
             }
             const sub = $('pcwEsignSub');
             if (sub) {
-                sub.textContent = 'Place signature, then click Approved — opens Approved PO page';
+                sub.textContent = 'Drag signature onto the PDF, then click Approved';
             }
         } else if (saveBtn && !fromSent) {
             saveBtn.hidden = false;
@@ -1789,8 +1835,8 @@
             $('pcwEsignSub').textContent = isSent
                 ? 'Sign and send this PO to the next user'
                 : (mode === 'pass'
-                    ? 'Place signature, then click Approved — opens Approved PO page'
-                    : 'Place signature, then click Save Signed PDF — unsigned views are never saved');
+                    ? 'Drag signature onto the PDF, then click Approved'
+                    : 'Drag signature onto the PDF, then click Save Signed PDF — unsigned views are never saved');
         }
         if ($('pcwEsignTitle')) {
             $('pcwEsignTitle').textContent = isSent ? 'Send PO' : 'PO E-Signature';
@@ -2011,6 +2057,16 @@
         shell.hidden = false;
         shell.setAttribute('aria-hidden', 'false');
         document.body.classList.add('pcw-esign-open');
+        let openPassDeepLink = false;
+        try {
+            openPassDeepLink = String(new URLSearchParams(window.location.search).get('open') || '').toLowerCase() === 'pass';
+        } catch (_) {
+            openPassDeepLink = false;
+        }
+        if (esignPassOnlyMode || (showApprove && openPassDeepLink)) {
+            esignPassOnlyMode = true;
+            applyPassOnlyChrome();
+        }
         requestAnimationFrame(() => {
             shell.classList.add('is-open');
             void loadEsignPdfClean(po);
@@ -2042,10 +2098,12 @@
     }
 
     function leaveEsignDeepLink() {
-        if (!esignOpenedViaDeepLink) return false;
+        if (!esignOpenedViaDeepLink && !esignPassOnlyMode) return false;
         const returnUrl = String(esignDeepLinkReturnUrl || '').trim();
+        const passOnly = esignPassOnlyMode;
         esignOpenedViaDeepLink = false;
         esignDeepLinkReturnUrl = '';
+        disablePassOnlyMode();
         // Prefer explicit return (e.g. Related PO). Else close this tab if we opened it.
         if (returnUrl) {
             try {
@@ -2063,6 +2121,22 @@
             window.close();
             return true;
         } catch (_) {}
+        // Pass-only fallback: never leave user on Costing Workbench page
+        if (passOnly) {
+            try {
+                const listUrl = String(cfg.poSaleCostingUrl || cfg.costingHomeUrl || '').trim();
+                if (listUrl) {
+                    window.location.href = listUrl.includes('?')
+                        ? listUrl
+                        : `${listUrl}${listUrl.includes('posalecosting') ? '?list=1' : ''}`;
+                    return true;
+                }
+            } catch (_) { /* ignore */ }
+            try {
+                window.location.href = `${window.location.origin}/sap_reports/posalecosting?list=1`;
+                return true;
+            } catch (_) { /* ignore */ }
+        }
         // Fallback: strip open= from URL so user is not stuck in launch mode
         try {
             const u = new URL(window.location.href);
@@ -2328,7 +2402,7 @@
         if ($('pcwEsignFromDb')) $('pcwEsignFromDb').value = fromDb ? '1' : '0';
         const img = $('pcwEsignSavedImg');
         const empty = $('pcwEsignSavedEmpty');
-        const useBtn = $('pcwEsignUseSaved');
+        const box = $('pcwEsignSavedBox');
         const cropBtn = $('pcwEsignCropBtn');
         const stampImg = $('pcwEsignStampImg');
         if (dataUrl) {
@@ -2337,14 +2411,17 @@
                 img.hidden = false;
             }
             if (empty) empty.hidden = true;
-            if (useBtn) useBtn.disabled = false;
+            if (box) {
+                box.classList.add('is-ready');
+                box.setAttribute('aria-grabbed', 'false');
+            }
             if (cropBtn) cropBtn.disabled = false;
             if (stampImg) stampImg.src = dataUrl;
             setEsignCreateMode(false);
-            // Do not auto-place — user clicks Place on PDF for each location
+            // Do not auto-place — user drags signature onto the PDF for each location
             liveEsignStamps().forEach((el) => {
-                const img = el.querySelector('img');
-                if (img) img.src = dataUrl;
+                const liveImg = el.querySelector('img');
+                if (liveImg) liveImg.src = dataUrl;
             });
         } else {
             if (img) {
@@ -2352,7 +2429,10 @@
                 img.hidden = true;
             }
             if (empty) empty.hidden = false;
-            if (useBtn) useBtn.disabled = true;
+            if (box) {
+                box.classList.remove('is-ready');
+                box.setAttribute('aria-grabbed', 'false');
+            }
             if (cropBtn) cropBtn.disabled = true;
             if ($('pcwEsignRawSig')) $('pcwEsignRawSig').value = '';
             closeEsignCrop();
@@ -2609,7 +2689,7 @@
         stamp.classList.add('is-live');
         stamp.hidden = false;
         stamp.removeAttribute('aria-hidden');
-        stamp.title = 'Drag to move · click × to remove';
+        stamp.title = 'Drag to move · corner to resize · × to remove';
         const img = stamp.querySelector('img');
         if (img && dataUrl) {
             img.src = dataUrl;
@@ -2641,6 +2721,11 @@
             syncEsignStampButtons();
         });
         stamp.appendChild(rm);
+        const resize = document.createElement('span');
+        resize.className = 'pcw-esign-stamp-resize';
+        resize.title = 'Drag to resize';
+        resize.setAttribute('aria-hidden', 'true');
+        stamp.appendChild(resize);
         return stamp;
     }
 
@@ -2649,20 +2734,22 @@
         const data = $('pcwEsignSigData')?.value || '';
         if (!data) {
             if (!quiet) alert('Upload or draw a signature first.');
-            return;
+            return null;
         }
-        // Target last page by default (signature block); user can drag anywhere on that page
-        const pageEl = document.querySelector('.pcw-esign-pdf-page.is-sign')
+        const dropPage = opts && opts.pageEl;
+        // Target drop page, else last page by default (signature block)
+        const pageEl = dropPage
+            || document.querySelector('.pcw-esign-pdf-page.is-sign')
             || document.querySelector('.pcw-esign-pdf-page:last-child');
         const canvas = pageEl?.querySelector('canvas');
         if (!pageEl || !canvas || !(canvas.clientWidth > 10)) {
             if (!quiet) {
-                alert('PDF is still loading — wait a moment, then click Place on PDF again.');
+                alert('PDF is still loading — wait a moment, then drag the signature onto the PDF again.');
             }
-            return;
+            return null;
         }
         const stamp = createLiveEsignStamp(data);
-        if (!stamp) return;
+        if (!stamp) return null;
         pageEl.appendChild(stamp);
 
         const w = canvas.clientWidth;
@@ -2673,23 +2760,73 @@
         if (img) img.style.width = `${imgW}px`;
         // Approx stamp width = signature + Mumbai time label
         const stampW = imgW + 118;
-        // Stagger each new place so multiple stamps don't stack exactly
-        const slots = [
-            { x: 0.08, y: 0.78 }, // Prepared By
-            { x: 0.36, y: 0.78 }, // Checked By
-            { x: 0.64, y: 0.78 }, // Authorised Signatory
-        ];
-        const slot = slots[Math.min(count - 1, slots.length - 1)];
-        const extra = Math.max(0, count - slots.length) * 18;
-        stamp.style.left = `${Math.max(4, Math.min(w * slot.x, w - stampW - 4))}px`;
-        stamp.style.top = `${Math.max(4, Math.min(h * slot.y + extra, h - 40))}px`;
+        const stampH = Math.max(36, imgW * 0.45);
+
+        let left;
+        let top;
+        if (Number.isFinite(opts?.clientX) && Number.isFinite(opts?.clientY)) {
+            const cRect = canvas.getBoundingClientRect();
+            left = opts.clientX - cRect.left - (stampW / 2);
+            top = opts.clientY - cRect.top - (stampH / 2);
+        } else {
+            // Stagger each new place so multiple stamps don't stack exactly
+            const slots = [
+                { x: 0.08, y: 0.78 }, // Prepared By
+                { x: 0.36, y: 0.78 }, // Checked By
+                { x: 0.64, y: 0.78 }, // Authorised Signatory
+            ];
+            const slot = slots[Math.min(count - 1, slots.length - 1)];
+            const extra = Math.max(0, count - slots.length) * 18;
+            left = w * slot.x;
+            top = h * slot.y + extra;
+        }
+        stamp.style.left = `${Math.max(4, Math.min(left, w - stampW - 4))}px`;
+        stamp.style.top = `${Math.max(4, Math.min(top, h - stampH - 4))}px`;
 
         syncEsignStampButtons();
         try {
-            stamp.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            stamp.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         } catch (_) {
             pageEl.scrollIntoView({ block: 'nearest' });
         }
+        return stamp;
+    }
+
+    function clearEsignPaletteGhost() {
+        document.querySelectorAll('.pcw-esign-drag-ghost').forEach((el) => el.remove());
+        document.body.classList.remove('pcw-esign-dragging-sig');
+        const box = $('pcwEsignSavedBox');
+        if (box) box.setAttribute('aria-grabbed', 'false');
+    }
+
+    function startEsignPaletteDrag(e) {
+        const box = $('pcwEsignSavedBox');
+        if (!box || !box.classList.contains('is-ready')) return;
+        if (e.target?.closest?.('.pcw-esign-sig-pen, label, input, button, a')) return;
+        const data = $('pcwEsignSigData')?.value || '';
+        if (!data) return;
+        const src = e.touches ? e.touches[0] : e;
+        if (!src) return;
+        clearEsignPaletteGhost();
+        const ghost = document.createElement('div');
+        ghost.className = 'pcw-esign-drag-ghost';
+        const gImg = document.createElement('img');
+        gImg.src = data;
+        gImg.alt = '';
+        gImg.draggable = false;
+        ghost.appendChild(gImg);
+        document.body.appendChild(ghost);
+        document.body.classList.add('pcw-esign-dragging-sig');
+        box.setAttribute('aria-grabbed', 'true');
+        esignDrag = {
+            mode: 'palette',
+            ghost,
+            dx: 40,
+            dy: 24,
+        };
+        ghost.style.left = `${src.clientX - 40}px`;
+        ghost.style.top = `${src.clientY - 24}px`;
+        e.preventDefault();
     }
 
     function stampPlacementsAll() {
@@ -3510,7 +3647,7 @@
         }
         const places = stampPlacementsAll();
         if (!places.length) {
-            throw new Error('Click Place on PDF at least once, then drag each stamp where you want it.');
+            throw new Error('Drag your signature onto the PDF at least once, then move or resize each stamp.');
         }
         const place = places[0];
         const cleanSig = await makeSignatureTransparent(sig, { crop: false });
@@ -3676,7 +3813,7 @@
                 return;
             }
 
-            // MessageType S = approved — show SAP Message, then only Approved PO page
+            // MessageType S = approved — notify list page, close this tab
             applyApprovedStatus(po, 'Approved');
             syncPassRevertButtons(summarizeRows(rows));
             const okText = sapMsg || 'PO is approved in SAP';
@@ -3687,9 +3824,58 @@
             toast.textContent = `${okText} · ${mumbaiStamp}`;
             document.body.appendChild(toast);
             setTimeout(() => toast.remove(), 4500);
+
+            const notifyListPagePoApproved = (approvedPo) => {
+                const payload = {
+                    type: 'psc-po-approved',
+                    po: String(approvedPo || ''),
+                    t: Date.now(),
+                };
+                try {
+                    if (window.opener && !window.opener.closed) {
+                        if (typeof window.opener.pscOnPoApproved === 'function') {
+                            window.opener.pscOnPoApproved(approvedPo);
+                        } else {
+                            window.opener.postMessage(payload, '*');
+                        }
+                    }
+                } catch (_) { /* ignore cross-origin */ }
+                try {
+                    localStorage.setItem('psc-po-approved', JSON.stringify(payload));
+                    window.setTimeout(() => {
+                        try { localStorage.removeItem('psc-po-approved'); } catch (_) { /* ignore */ }
+                    }, 800);
+                } catch (_) { /* ignore */ }
+                try {
+                    if (typeof BroadcastChannel !== 'undefined') {
+                        const ch = new BroadcastChannel('psc-po-approved');
+                        ch.postMessage(payload);
+                        ch.close();
+                    }
+                } catch (_) { /* ignore */ }
+            };
+
             window.setTimeout(() => {
+                notifyListPagePoApproved(po);
+                // Pass-only / opener tab: close e-sign and leave — never show Costing Workbench
+                if (esignPassOnlyMode || (window.opener && !window.opener.closed)) {
+                    esignOpenedViaDeepLink = true;
+                    esignDeepLinkReturnUrl = '';
+                    closeEsignModal();
+                    return;
+                }
+                esignOpenedViaDeepLink = false;
+                esignDeepLinkReturnUrl = '';
                 closeEsignModal();
-                window.location.assign(approvedPoListUrl());
+                // Same-tab workbench Pass PO: strip open= and reload this page
+                try {
+                    const u = new URL(window.location.href);
+                    u.searchParams.delete('open');
+                    u.searchParams.delete('from');
+                    u.searchParams.delete('return');
+                    window.history.replaceState({}, '', u.pathname + u.search);
+                } catch (_) { /* ignore */ }
+                window.location.reload();
             }, 700);
         } catch (err) {
             const errText = String(err.message || 'Save / Approve failed');
@@ -3715,7 +3901,7 @@
         }
         const places = stampPlacementsAll();
         if (!places.length) {
-            alert('Click Place on PDF at least once, then drag each stamp where you want it.');
+            alert('Drag your signature onto the PDF at least once, then move or resize each stamp.');
             return;
         }
         const assignSel = $('pcwEsignAssignUser');
@@ -4229,10 +4415,11 @@
         });
         $('pcwEsignApprove')?.addEventListener('click', () => { void approveEsignOnly(); });
         $('pcwEsignSave')?.addEventListener('click', () => { void saveEsignPackage(); });
-        $('pcwEsignUseSaved')?.addEventListener('click', () => {
-            // Each click adds another signature place on the PDF
-            placeStampOnPreview({ quiet: false });
-        });
+        const sigBox = $('pcwEsignSavedBox');
+        if (sigBox) {
+            sigBox.addEventListener('mousedown', startEsignPaletteDrag);
+            sigBox.addEventListener('touchstart', startEsignPaletteDrag, { passive: false });
+        }
         $('pcwEsignClearStamps')?.addEventListener('click', () => {
             clearLiveEsignStamps();
         });
@@ -4345,32 +4532,80 @@
             setEsignSignatureData(canvasEl.toDataURL('image/png'), false);
         });
 
-        // Drag any live stamp (delegation — supports multiple places)
+        // Drag palette signature onto PDF + move/resize live stamps
         const stage = $('pcwEsignStage');
         if (stage) {
+            const pointerSrc = (e) => (e.touches ? e.touches[0] : e);
+            const pageAtPoint = (clientX, clientY) => {
+                const pages = Array.from(document.querySelectorAll('.pcw-esign-pdf-page'));
+                for (let i = pages.length - 1; i >= 0; i -= 1) {
+                    const page = pages[i];
+                    const canvas = page.querySelector('canvas');
+                    if (!canvas) continue;
+                    const r = canvas.getBoundingClientRect();
+                    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+                        return page;
+                    }
+                }
+                return null;
+            };
             const onDown = (e) => {
                 if (e.target?.closest?.('.pcw-esign-stamp-remove')) return;
+                const resizeHandle = e.target?.closest?.('.pcw-esign-stamp-resize');
                 const stamp = e.target?.closest?.('.pcw-esign-stamp.is-live');
                 if (!stamp) return;
-                const src = e.touches ? e.touches[0] : e;
-                const rect = stamp.getBoundingClientRect();
-                esignDrag = {
-                    el: stamp,
-                    dx: src.clientX - rect.left,
-                    dy: src.clientY - rect.top,
-                };
+                const src = pointerSrc(e);
+                if (!src) return;
+                if (resizeHandle) {
+                    const img = stamp.querySelector('img');
+                    const startW = img?.getBoundingClientRect().width
+                        || parseFloat(img?.style.width)
+                        || 90;
+                    esignDrag = {
+                        mode: 'resize',
+                        el: stamp,
+                        startX: src.clientX,
+                        startW,
+                    };
+                } else {
+                    const rect = stamp.getBoundingClientRect();
+                    esignDrag = {
+                        mode: 'move',
+                        el: stamp,
+                        dx: src.clientX - rect.left,
+                        dy: src.clientY - rect.top,
+                    };
+                }
                 e.preventDefault();
             };
             const onMove = (e) => {
-                if (!esignDrag?.el) return;
+                if (!esignDrag) return;
+                const src = pointerSrc(e);
+                if (!src) return;
+                if (esignDrag.mode === 'palette' && esignDrag.ghost) {
+                    esignDrag.ghost.style.left = `${src.clientX - (esignDrag.dx || 40)}px`;
+                    esignDrag.ghost.style.top = `${src.clientY - (esignDrag.dy || 24)}px`;
+                    const over = pageAtPoint(src.clientX, src.clientY);
+                    esignDrag.ghost.classList.toggle('is-over-pdf', !!over);
+                    e.preventDefault();
+                    return;
+                }
+                if (!esignDrag.el) return;
                 const stamp = esignDrag.el;
                 const pageEl = stamp.closest('.pcw-esign-pdf-page');
                 const canvas = pageEl?.querySelector('canvas') || pageEl;
                 if (!canvas) return;
-                const src = e.touches ? e.touches[0] : e;
                 const sRect = canvas.getBoundingClientRect();
                 const maxW = canvas.clientWidth || sRect.width;
                 const maxH = canvas.clientHeight || sRect.height;
+                if (esignDrag.mode === 'resize') {
+                    const img = stamp.querySelector('img');
+                    if (!img) return;
+                    const next = Math.max(48, Math.min(220, esignDrag.startW + (src.clientX - esignDrag.startX)));
+                    img.style.width = `${next}px`;
+                    e.preventDefault();
+                    return;
+                }
                 let x = src.clientX - sRect.left - esignDrag.dx;
                 let y = src.clientY - sRect.top - esignDrag.dy;
                 x = Math.max(0, Math.min(x, maxW - stamp.offsetWidth));
@@ -4379,7 +4614,25 @@
                 stamp.style.top = `${y}px`;
                 e.preventDefault();
             };
-            const onUp = () => { esignDrag = null; };
+            const onUp = (e) => {
+                if (!esignDrag) return;
+                if (esignDrag.mode === 'palette') {
+                    const src = (e.changedTouches && e.changedTouches[0]) || e;
+                    const pageEl = src ? pageAtPoint(src.clientX, src.clientY) : null;
+                    clearEsignPaletteGhost();
+                    if (pageEl && src) {
+                        placeStampOnPreview({
+                            quiet: false,
+                            pageEl,
+                            clientX: src.clientX,
+                            clientY: src.clientY,
+                        });
+                    }
+                    esignDrag = null;
+                    return;
+                }
+                esignDrag = null;
+            };
             stage.addEventListener('mousedown', onDown);
             stage.addEventListener('touchstart', onDown, { passive: false });
             window.addEventListener('mousemove', onMove);
@@ -7362,6 +7615,10 @@
             if (currentMode === 'non_validated') next.searchParams.set('mode', 'non_validated');
             if (selectedCustomer) next.searchParams.set('customer', selectedCustomer);
             if (selectedEndUser) next.searchParams.set('end_user', selectedEndUser);
+            // Keep deep-link action so Pass PO never drops onto bare workbench on refresh
+            if (openAction === 'pass' || openAction === 'esign' || openAction === 'sent') {
+                next.searchParams.set('open', openAction);
+            }
             window.history.replaceState({}, '', next.pathname + next.search);
             document.title = `EVOLV | PO Costing ${po}`;
             if (root) {
@@ -7380,6 +7637,7 @@
                     const from = String(sp.get('from') || '').toLowerCase();
                     const ret = String(sp.get('return') || '').trim();
                     esignOpenedViaDeepLink = openAction === 'esign' || openAction === 'pass' || openAction === 'sent';
+                    if (openAction === 'pass') enablePassOnlyMode();
                     if (ret && (ret.startsWith('/') || ret.startsWith(window.location.origin))) {
                         esignDeepLinkReturnUrl = ret.startsWith('http') ? ret : (window.location.origin + ret);
                     } else if (from === 'related') {
@@ -7389,6 +7647,7 @@
                     }
                 } catch (_) {
                     esignOpenedViaDeepLink = openAction === 'esign' || openAction === 'pass' || openAction === 'sent';
+                    if (openAction === 'pass') enablePassOnlyMode();
                     esignDeepLinkReturnUrl = '';
                 }
                 window.setTimeout(() => {
@@ -7423,6 +7682,7 @@
                         leaveEsignDeepLink();
                         return;
                     }
+                    enablePassOnlyMode();
                     passPoAndOpenEsign({ fromPassPo: true });
                 }, 150);
             }
@@ -7436,6 +7696,10 @@
                 alert(msg);
             } catch (_) {
                 console.error(msg);
+            }
+            // Pass-only deep link must not stay on a blank/loader screen
+            if (esignPassOnlyMode || esignOpenedViaDeepLink) {
+                leaveEsignDeepLink();
             }
         } finally {
             showSpinner(false);
@@ -8662,11 +8926,17 @@
     // New-tab / deep-link: ensure header PO is filled from URL/config, then auto-load
     (function bootWorkbenchFromUrl() {
         let bootPo = '';
+        let bootOpen = '';
         try {
-            bootPo = String(new URLSearchParams(window.location.search).get('po') || '').replace(/\D/g, '');
+            const sp = new URLSearchParams(window.location.search);
+            bootPo = String(sp.get('po') || '').replace(/\D/g, '');
+            bootOpen = String(sp.get('open') || '').toLowerCase();
         } catch (_) {
             bootPo = '';
+            bootOpen = '';
         }
+        // Hide Costing Workbench immediately for Pass PO deep-link (e-sign only)
+        if (bootOpen === 'pass') enablePassOnlyMode();
         if (!bootPo) bootPo = String(cfg.po || root?.dataset?.po || '').replace(/\D/g, '');
         if (!bootPo) bootPo = headerPo();
         if (bootPo && $('po') && String($('po').value || '').replace(/\D/g, '') !== bootPo) {
@@ -8675,7 +8945,7 @@
         if (bootPo && root) root.dataset.po = bootPo;
 
         if (bootPo || headerPo() || cfg.po) {
-            showSpinner(true);
+            if (!esignPassOnlyMode) showSpinner(true);
             void runValidate({
                 mode: selectedCustomer ? 'non_validated' : 'validated',
                 customer: selectedCustomer,

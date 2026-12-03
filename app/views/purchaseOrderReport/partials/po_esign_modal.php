@@ -18,7 +18,7 @@ $esignUser = trim((string) (
                     </span>
                     <div class="pcw-esign-head-titles">
                         <strong id="pcwEsignTitle">PO E-Signature</strong>
-                        <p id="pcwEsignSub">Place signature, then click Save Signed PDF — unsigned views are never saved</p>
+                        <p id="pcwEsignSub">Drag signature onto the PDF, then click Approved</p>
                     </div>
                 </div>
                 <div class="pcw-esign-head-right">
@@ -41,7 +41,7 @@ $esignUser = trim((string) (
                         <span class="material-icons-round">draw</span>
                         <div>
                             <strong>Signature</strong>
-                            <p>Saved or draw, then place on the PDF</p>
+                            <p>Drag onto the PDF</p>
                         </div>
                     </header>
 
@@ -55,19 +55,16 @@ $esignUser = trim((string) (
                     </div>
 
                     <div class="pcw-esign-saved" id="pcwEsignSavedPane">
-                        <div class="pcw-esign-sig-box" id="pcwEsignSavedBox">
+                        <div class="pcw-esign-sig-box" id="pcwEsignSavedBox" title="Drag signature onto the PDF" aria-grabbed="false">
                             <span class="pcw-esign-sig-drag material-icons-round" aria-hidden="true">drag_indicator</span>
-                            <img id="pcwEsignSavedImg" alt="Saved signature" hidden>
+                            <img id="pcwEsignSavedImg" alt="Saved signature" draggable="false" hidden>
                             <span id="pcwEsignSavedEmpty">No signature yet — upload or draw one</span>
                             <label class="pcw-esign-sig-pen" for="pcwEsignFile" title="Upload signature image">
                                 <span class="material-icons-round">draw</span>
                             </label>
                         </div>
+                        <p class="pcw-esign-drag-hint" id="pcwEsignDragHint">Drag → PDF · move / resize</p>
                         <div class="pcw-esign-sig-actions">
-                            <button type="button" class="pcw-esign-btn is-secondary" id="pcwEsignUseSaved" title="Add signature on PDF (click again for another place)" disabled>
-                                <span class="material-icons-round">back_hand</span>
-                                Place on PDF
-                            </button>
                             <div class="pcw-esign-sig-tools" role="group" aria-label="Signature tools">
                                 <button type="button" class="pcw-esign-btn is-ghost is-icon" id="pcwEsignClearStamps" title="Clear places" aria-label="Clear places" disabled>
                                     <span class="material-icons-round">delete_sweep</span>
@@ -123,7 +120,7 @@ $esignUser = trim((string) (
                             <span class="material-icons-round">flag</span>
                             <div>
                                 <strong>Status Update</strong>
-                                <p>Draft, Review or Released</p>
+                                <p>Draft / Review / Released</p>
                             </div>
                         </header>
                         <label class="pcw-esign-field">
@@ -137,7 +134,7 @@ $esignUser = trim((string) (
                         </label>
                         <label class="pcw-esign-field">
                             <span>Remarks</span>
-                            <textarea id="pcwEsignReleaseRemarks" class="pcw-esign-textarea" rows="3"
+                            <textarea id="pcwEsignReleaseRemarks" class="pcw-esign-textarea" rows="2"
                                       maxlength="500" placeholder="Enter remarks…"
                                       aria-label="Status remarks"></textarea>
                         </label>

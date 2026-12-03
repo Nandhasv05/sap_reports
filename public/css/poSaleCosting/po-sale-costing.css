@@ -1511,6 +1511,124 @@ button.pwv-metric.is-active {
 .pwv-item-head #pscItemStatus {
     flex-shrink: 0;
 }
+.psc-costing-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 10px;
+}
+.psc-costing-toolbar-hint {
+    font-size: 12px;
+    font-weight: 650;
+    color: #64748b;
+}
+.psc-remap-btn {
+    border-color: #fda4af !important;
+    background: #fff1f2 !important;
+    color: #be123c !important;
+}
+.psc-remap-btn.is-need-map {
+    border-color: #f87171 !important;
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+}
+.psc-remap-btn .material-icons-round {
+    font-size: 16px;
+}
+
+/* Exiting / Sale Order Wise — Columns + Filters toolbar */
+.psc-exiting-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    position: relative;
+    z-index: 20;
+}
+.psc-exiting-toolbar .rpt-cat-dropdown {
+    position: relative;
+}
+.pwv-tab-panel[data-panel="exiting"] {
+    overflow: visible;
+}
+.psc-exiting-toolbar .rpt-tb-btn.is-active {
+    border-color: #818cf8;
+    background: #eef2ff;
+    color: #3730a3;
+}
+.psc-exiting-col-menu {
+    display: none;
+    min-width: 280px;
+    max-height: 360px;
+    overflow: auto;
+    box-sizing: border-box;
+}
+.psc-exiting-toolbar .rpt-cat-dropdown.is-open .psc-exiting-col-menu:not(.is-ported) {
+    display: block;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: auto;
+    z-index: 100;
+}
+.psc-exiting-col-menu.is-ported {
+    display: block !important;
+    position: fixed !important;
+    z-index: 10050 !important;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(0, 0, 0, 0.06);
+    padding: 6px;
+}
+.psc-exiting-col-save {
+    font-size: 12px;
+    font-weight: 700;
+    color: #047857;
+}
+.psc-exiting-col-save.is-saved {
+    display: inline-flex;
+    align-items: center;
+}
+.psc-exiting-filter-row th {
+    padding: 4px 6px !important;
+    background: #f8fafc !important;
+    vertical-align: middle;
+}
+.psc-exiting-filter-row .rpt-col-input-wrap {
+    position: relative;
+    display: block;
+}
+.psc-exiting-filter-row .rpt-col-input {
+    width: 100%;
+    min-width: 72px;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 4px 22px 4px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0f172a;
+    background: #fff;
+}
+.psc-exiting-filter-row .psc-exiting-filter-clear {
+    position: absolute;
+    right: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 2px 4px;
+}
+.psc-exiting-modal-body .psc-exiting-toolbar {
+    padding: 0 4px 8px;
+}
 
 .pwv-main,
 .pwv-main-card {

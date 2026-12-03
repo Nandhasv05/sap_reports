@@ -6,7 +6,7 @@
  */
 $canPassPoDetail = !empty($canPassPo);
 ?>
-<section class="pwv-detail" id="pscDetail" aria-label="PO Wise Costing Validation" hidden>
+<section class="pwv-detail" id="pscDetail" aria-label="Released PO" hidden>
     <div class="pwv-detail-top">
         <div class="pwv-summary-row" id="pscSummaryRow">
             <article class="pwv-sum-card is-green">
@@ -208,6 +208,16 @@ $canPassPoDetail = !empty($canPassPo);
                     </div>
                 </div>
                 <div class="pwv-tab-panel" data-panel="costing" role="tabpanel" hidden>
+                    <div class="psc-costing-toolbar" role="toolbar" aria-label="Costing mapping actions">
+                        <button type="button" class="rpt-tb-btn psc-remap-btn" id="pscChangeMapBtn"
+                                title="Select another costing row and save mapping again" hidden>
+                            <span class="material-icons-round" aria-hidden="true">sync_alt</span>
+                            <span id="pscChangeMapBtnLabel">Change Mapping</span>
+                        </button>
+                        <span class="psc-costing-toolbar-hint" id="pscChangeMapHint">
+                            Wrong mapping? Change it here, then save again.
+                        </span>
+                    </div>
                     <div class="pwv-table-wrap">
                         <table class="pwv-table is-detail psc-costing-map-table">
                             <thead>
@@ -332,43 +342,66 @@ $canPassPoDetail = !empty($canPassPo);
                     </div>
                 </div>
                 <div class="pwv-tab-panel is-on" data-panel="exiting" role="tabpanel">
+                    <div class="psc-exiting-toolbar" id="pscExitingToolbar" role="toolbar" aria-label="Sale Order Wise Validation columns">
+                        <div class="rpt-cat-dropdown" id="pscExitingColDropdown">
+                            <button type="button" class="rpt-tb-btn" id="pscExitingColBtn" title="Show or hide columns (saved in this browser)">
+                                <span class="material-icons-round" aria-hidden="true">view_column</span>
+                                <span>Columns</span>
+                                <span class="material-icons-round rpt-cat-dd-arrow" style="font-size:14px;" aria-hidden="true">expand_more</span>
+                            </button>
+                            <div class="rpt-cat-dd-menu psc-exiting-col-menu" id="pscExitingColMenu" role="menu"></div>
+                        </div>
+                        <button type="button" class="rpt-tb-btn" id="pscExitingFilterBtn" title="Show column filter inputs">
+                            <span class="material-icons-round" aria-hidden="true">filter_list</span>
+                            <span>Column Filters</span>
+                            <span class="rpt-tb-badge" id="pscExitingFilterBadge" hidden>0</span>
+                        </button>
+                        <button type="button" class="rpt-tb-btn rpt-tb-btn-reset" id="pscExitingClearFiltersBtn" title="Clear column filters" hidden>
+                            <span class="material-icons-round" aria-hidden="true">restart_alt</span>
+                            <span>Clear Filters</span>
+                        </button>
+                        <span class="psc-exiting-col-save" id="pscExitingColSave" role="status" aria-live="polite" hidden></span>
+                    </div>
                     <div class="pwv-table-wrap">
-                        <table class="pwv-table is-detail psc-exiting-table is-wide">
-                            <thead>
-                                <tr>
-                                    <th>PO Number</th>
-                                    <th>PO Date</th>
-                                    <th>PO Item</th>
-                                    <th>Sale Order</th>
-                                    <th>Quotation</th>
-                                    <th>FG Material</th>
-                                    <th>FG Material Description</th>
-                                    <th class="num">FG Qty</th>
-                                    <th class="num">FG QTY (as per BOM)</th>
-                                    <th>PO Material</th>
-                                    <th>PO Material Description</th>
-                                    <th>PO Material Group</th>
-                                    <th class="num">Component Req. Qty (as per BOM)</th>
-                                    <th class="num">CONSUMPTION</th>
-                                    <th class="num">Total Req.Qty</th>
-                                    <th class="num">PO QTY</th>
-                                    <th class="num">Total SO QTY</th>
-                                    <th class="num">SO Wise QTY</th>
-                                    <th class="num">SO Wise PO Value</th>
-                                    <th>UOM</th>
-                                    <th class="num">Per Rate</th>
-                                    <th class="num">Total Value</th>
-                                    <th>PO Currency</th>
-                                    <th class="num">Budget Consumption</th>
-                                    <th class="num">Budget Per.Price</th>
-                                    <th>Budget Currency</th>
-                                    <th class="num">Budget Conv RT</th>
-                                    <th class="num">Budget Cost Per Garment</th>
-                                    <th class="num">CONV</th>
-                                    <th>BUOM</th>
-                                    <th class="num">PO Rate</th>
-                                    <th class="num">Actual cost</th>
-                                    <th>Status</th>
+                        <table class="pwv-table is-detail psc-exiting-table is-wide" id="pscExitingTable">
+                            <thead id="pscExitingHead">
+                                <tr class="rpt-header-row" id="pscExitingHeaderRow">
+                                    <th data-col-id="pono">PO Number</th>
+                                    <th data-col-id="po_date">PO Date</th>
+                                    <th data-col-id="poitem">PO Item</th>
+                                    <th data-col-id="salordno">Sale Order</th>
+                                    <th data-col-id="quotation">Quotation</th>
+                                    <th data-col-id="style">FG Material</th>
+                                    <th data-col-id="fg_material_desc">FG Material Description</th>
+                                    <th class="num" data-col-id="so_qty">FG Qty</th>
+                                    <th class="num" data-col-id="fg_qty_bom">FG QTY (as per BOM)</th>
+                                    <th data-col-id="material">PO Material</th>
+                                    <th data-col-id="mat_desc">PO Material Description</th>
+                                    <th data-col-id="matgroup">PO Material Group</th>
+                                    <th class="num" data-col-id="required_qty_bom">Component Req. Qty (as per BOM)</th>
+                                    <th class="num" data-col-id="consumption">CONSUMPTION</th>
+                                    <th class="num" data-col-id="total_req_with_cons">Total Req.Qty</th>
+                                    <th class="num" data-col-id="tot_poqty">PO QTY</th>
+                                    <th class="num" data-col-id="total_so_qty">Total SO QTY</th>
+                                    <th class="num" data-col-id="so_wise_qty">SO Wise QTY</th>
+                                    <th class="num" data-col-id="so_wise_value">SO Wise PO Value</th>
+                                    <th data-col-id="ouom">UOM</th>
+                                    <th class="num" data-col-id="per_rate">Per Rate</th>
+                                    <th class="num" data-col-id="totvalue">Total Value</th>
+                                    <th data-col-id="po_currency">PO Currency</th>
+                                    <th class="num" data-col-id="budgeted_cons">Budget Consumption</th>
+                                    <th class="num" data-col-id="budget_per_price">Budget Per.Price</th>
+                                    <th data-col-id="budget_currency">Budget Currency</th>
+                                    <th class="num" data-col-id="budget_conv_rt">Budget Conv RT</th>
+                                    <th class="num" data-col-id="budget_cost_per_gmt">Budget Cost Per Garment</th>
+                                    <th class="num" data-col-id="conv">CONV</th>
+                                    <th data-col-id="buom">BUOM</th>
+                                    <th class="num" data-col-id="porate">PO Rate</th>
+                                    <th class="num" data-col-id="actual_cost">Actual cost</th>
+                                    <th data-col-id="status">Status</th>
+                                </tr>
+                                <tr class="rpt-filter-row psc-exiting-filter-row" id="pscExitingFilterRow" hidden>
+                                    <!-- filled by JS -->
                                 </tr>
                             </thead>
                             <tbody id="pscExitingBody"></tbody>
