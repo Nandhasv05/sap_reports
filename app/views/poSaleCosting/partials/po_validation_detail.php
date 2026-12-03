@@ -366,7 +366,6 @@ $canPassPoDetail = !empty($canPassPo);
                                     <th class="num">Budget Cost Per Garment</th>
                                     <th class="num">CONV</th>
                                     <th>BUOM</th>
-                                    <th class="num">COSTING RATE</th>
                                     <th class="num">PO Rate</th>
                                     <th class="num">Actual cost</th>
                                     <th>Status</th>

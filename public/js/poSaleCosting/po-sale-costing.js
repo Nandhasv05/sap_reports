@@ -14,7 +14,7 @@
     const dash = (v) => (v === '' || v == null ? '—' : esc(v));
     const money = (n) => {
         if (n === '' || n == null || !Number.isFinite(Number(n))) return '—';
-        return '₹ ' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
     const qty = (n) => {
         if (n === '' || n == null || !Number.isFinite(Number(n))) return '—';
@@ -249,6 +249,63 @@
 
     function cellBtn(key, idx, html, extraClass = '') {
         return `<button type="button" class="pcw-formula-cell${extraClass ? ` ${extraClass}` : ''}" data-explain="${esc(key)}" data-idx="${idx}">${html}</button>`;
+    }
+
+    let confirmResolver = null;
+
+    function closeConfirmDialog(result) {
+        const modal = $('pscConfirmModal');
+        if (!modal || modal.hidden) {
+            if (confirmResolver) {
+                const resolve = confirmResolver;
+                confirmResolver = null;
+                resolve(!!result);
+            }
+            return;
+        }
+        modal.hidden = true;
+        modal.setAttribute('aria-hidden', 'true');
+        modal.classList.remove('is-danger', 'is-warn');
+        document.body.classList.remove('psc-confirm-open');
+        const resolve = confirmResolver;
+        confirmResolver = null;
+        if (resolve) resolve(!!result);
+    }
+
+    /**
+     * Custom confirm matching PSC UI (replaces window.confirm).
+     * @param {{ title?: string, message?: string, confirmLabel?: string, cancelLabel?: string, tone?: 'primary'|'warn'|'danger', icon?: string }} opts
+     * @returns {Promise<boolean>}
+     */
+    function confirmDialog(opts = {}) {
+        const modal = $('pscConfirmModal');
+        if (!modal) {
+            return Promise.resolve(window.confirm(opts.message || 'Are you sure?'));
+        }
+        if (confirmResolver) closeConfirmDialog(false);
+
+        const tone = opts.tone === 'danger' || opts.tone === 'warn' ? opts.tone : 'primary';
+        modal.classList.toggle('is-danger', tone === 'danger');
+        modal.classList.toggle('is-warn', tone === 'warn');
+
+        const iconEl = $('pscConfirmIcon');
+        if (iconEl) {
+            iconEl.textContent = opts.icon
+                || (tone === 'danger' ? 'warning' : tone === 'warn' ? 'report_problem' : 'help');
+        }
+        if ($('pscConfirmTitle')) $('pscConfirmTitle').textContent = opts.title || 'Confirm';
+        if ($('pscConfirmMessage')) $('pscConfirmMessage').textContent = opts.message || 'Are you sure?';
+        if ($('pscConfirmOk')) $('pscConfirmOk').textContent = opts.confirmLabel || 'Continue';
+        if ($('pscConfirmCancel')) $('pscConfirmCancel').textContent = opts.cancelLabel || 'Cancel';
+
+        modal.hidden = false;
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('psc-confirm-open');
+        requestAnimationFrame(() => $('pscConfirmOk')?.focus());
+
+        return new Promise((resolve) => {
+            confirmResolver = resolve;
+        });
     }
 
     function toast(msg, ms = 2800) {
@@ -497,7 +554,7 @@
                 const data = packed.map((p, i) => buildExitingRowHtml(p.row, i, p.item, allRows)).join('');
                 return summary + data;
             })()
-            : '<tr class="pwv-empty-row"><td colspan="34">No exiting view data for this PO.</td></tr>';
+            : '<tr class="pwv-empty-row"><td colspan="33">No exiting view data for this PO.</td></tr>';
         // Modal footer: totals across every PO item / SO row
         fillExitingFooter($('pscExitingModalFoot'), allRows, null, allRows);
 
@@ -1030,7 +1087,7 @@
             { color: '#22c55e', label: 'SO Wise Qty', value: qty(salesSoQtyTot) },
             { color: '#06b6d4', label: 'FG Qty', value: qty(salesFgTot) },
             { color: '#ea580c', label: 'SO Wise Value', value: money(salesValTot) },
-            { color: '#64748b', label: 'Avg ₹ / unit', value: avgValPerUnit ? money(avgValPerUnit) : '—' },
+            { color: '#64748b', label: 'Avg / unit', value: avgValPerUnit ? money(avgValPerUnit) : '—' },
         ]);
 
         // —— 4) Quotation Value Share — doughnut of SO-wise value by quote ——
@@ -1819,7 +1876,7 @@
         if ($('pscKpiPassedPct')) $('pscKpiPassedPct').textContent = `Valid (${pctLabel(passed, total)})`;
         if ($('pscKpiReviewPct')) $('pscKpiReviewPct').textContent = `Need to Review (${pctLabel(review, total)})`;
         if ($('pscKpiPendingPct')) $('pscKpiPendingPct').textContent = `Mapping Required (${pctLabel(missing, total)})`;
-        if ($('pscKpiValue')) $('pscKpiValue').textContent = '₹ ' + money(value).replace(/^₹\s*/, '');
+        if ($('pscKpiValue')) $('pscKpiValue').textContent = money(value);
         syncListStatusFilterUi();
     }
 
@@ -1971,7 +2028,7 @@
                     <td class="num">${qty(passed)}</td>
                     <td class="num">${qty(unmatched)}</td>
                     <td class="num">${qty(pending)}</td>
-                    <td class="num"><span class="pcb-inr-val">₹ ${money(amt).replace(/^₹\s*/, '')}</span></td>
+                    <td class="num"><span class="pcb-inr-val">${money(amt)}</span></td>
                     ${listActionCells(r)}
                 </tr>`;
             }).join('');
@@ -1985,9 +2042,7 @@
             if ($('pscFootUnmatched')) $('pscFootUnmatched').textContent = rows.length ? qty(footUnmatched) : '—';
             if ($('pscFootPending')) $('pscFootPending').textContent = rows.length ? qty(footPending) : '—';
             if ($('pscFootValue')) {
-                $('pscFootValue').textContent = rows.length
-                    ? `₹ ${money(footValue).replace(/^₹\s*/, '')}`
-                    : '—';
+                $('pscFootValue').textContent = rows.length ? money(footValue) : '—';
             }
         }
 
@@ -4385,7 +4440,7 @@
         return has ? num(value, dig) : '—';
     }
 
-    /** Full footer (34 cols) so totals stay visible when scrolled right. */
+    /** Full footer (33 cols) so totals stay visible when scrolled right. */
     function exitingFooterHtml(totals) {
         return `<tr class="pwv-table-foot">
             <th class="psc-ex-foot-label">Total (${totals.rowCount})</th>
@@ -4413,7 +4468,6 @@
             <th class="num">${footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4)}</th>
             <th class="num">${footNumOrDash(totals.unitConvN, totals.unitConv, 4)}</th>
             <th></th>
-            <th class="num">${footNumOrDash(totals.costingRateN, totals.costingRate, 4)}</th>
             <th class="num">${footNumOrDash(totals.poRateN, totals.poRate, 4)}</th>
             <th class="num">${footNumOrDash(totals.actualN, totals.actual, 4)}</th>
             <th></th>
@@ -4490,7 +4544,6 @@
                 <td class="num">${withNums ? footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4) : ''}</td>
                 <td class="num">${withNums ? footNumOrDash(totals.unitConvN, totals.unitConv, 4) : ''}</td>
                 <td></td>
-                <td class="num">${withNums ? footNumOrDash(totals.costingRateN, totals.costingRate, 4) : ''}</td>
                 <td class="num">${withNums ? footNumOrDash(totals.poRateN, totals.poRate, 4) : ''}</td>
                 <td class="num">${withNums ? footNumOrDash(totals.actualN, totals.actual, 4) : ''}</td>
                 <td></td>`;
@@ -4512,7 +4565,7 @@
                 <td></td>
                 <td class="num"></td><td class="num"></td><td></td>
                 <td class="num"></td><td class="num"></td><td class="num"></td>
-                <td></td><td class="num"></td><td class="num"></td><td class="num"></td>
+                <td></td><td class="num"></td><td class="num"></td>
                 <td></td>
             </tr>`;
         };
@@ -4541,7 +4594,7 @@
     function buildExitingBodyHtml(rows, item, list, opts = {}) {
         const listRows = Array.isArray(rows) ? rows : [];
         if (!listRows.length) {
-            return '<tr class="pwv-empty-row"><td colspan="34">No exiting view data for this PO item.</td></tr>';
+            return '<tr class="pwv-empty-row"><td colspan="33">No exiting view data for this PO item.</td></tr>';
         }
         const data = listRows.map((r, i) => buildExitingRowHtml(r, i, item, list)).join('');
         if (!opts.includeSummary) return data;
@@ -4594,7 +4647,6 @@
             <td class="num ${toneCls}">${cellBtn('budget_cost_per_gmt', i, m.budgetTotalInr != null ? fmtStep(m.budgetTotalInr, 4) : '—')}</td>
             <td class="num">${cellBtn('conv', i, fmtStep(m.unitConv, 4))}</td>
             <td>${cellBtn('buom', i, dash(m.buom))}</td>
-            <td class="num ${toneCls}">${cellBtn('costing_rate', i, m.costingRate != null ? fmtStep(m.costingRate, 4) : '—')}</td>
             <td class="num ${toneCls}">${cellBtn('porate', i, num(m.poRate, 4))}</td>
             <td class="num ${toneCls}">${cellBtn('actual_cost', i, m.actual != null ? num(m.actual, 4) : '—')}</td>
             <td class="psc-exiting-status">${cellBtn('status', i, `<span class="pwv-badge ${statusBadgeCls}">${esc(st.label)}</span>`)}</td>
@@ -5080,10 +5132,16 @@
             return;
         }
         // Prefer full workbench e-sign / pass flow (same as purchase-order costing)
-        if (!window.confirm(`Open Pass & e-sign for PO ${activePo} in Costing Workbench?`)) return;
-        const u = new URL(workbenchUrl(activePo), window.location.origin);
-        u.searchParams.set('open', 'pass');
-        window.location.href = u.pathname + u.search;
+        const ok = await confirmDialog({
+            title: 'Pass & e-sign',
+            message: `Open Pass & e-sign for PO ${activePo} in Costing Workbench in a new tab?`,
+            confirmLabel: 'Open Workbench',
+            cancelLabel: 'Cancel',
+            tone: 'primary',
+            icon: 'verified',
+        });
+        if (!ok) return;
+        window.open(workbenchUrl(activePo, 'pass'), '_blank', 'noopener');
     }
 
     function backToSearch() {
@@ -5469,9 +5527,15 @@
             return;
         }
         if (!activePo) return;
-        if (!window.confirm(
-            `SAP Revert PO ${activePo}?\n\nPOApprovalSet Value will be sent as empty ("").`
-        )) return;
+        const ok = await confirmDialog({
+            title: 'SAP Revert',
+            message: `SAP Revert PO ${activePo}?\n\nPOApprovalSet Value will be sent as empty ("").`,
+            confirmLabel: 'Revert in SAP',
+            cancelLabel: 'Cancel',
+            tone: 'danger',
+            icon: 'undo',
+        });
+        if (!ok) return;
         const btn = $('pscSapRevertBtn');
         if (btn) btn.disabled = true;
         setLoading(true, `SAP reverting PO ${activePo}…`);
@@ -5515,12 +5579,18 @@
         }
         const po = digits(poOverride || activePo);
         if (!po) return;
-        if (!window.confirm(
-            `Portal Revert PO ${po}?\n\n`
-            + '• Deletes rows from po_release_log\n'
-            + '• Deletes PO PDF / e-sign files\n\n'
-            + 'This does NOT call SAP.'
-        )) return;
+        const ok = await confirmDialog({
+            title: 'Portal Revert',
+            message: `Portal Revert PO ${po}?\n\n`
+                + '• Deletes rows from po_release_log\n'
+                + '• Deletes PO PDF / e-sign files\n\n'
+                + 'This does NOT call SAP.',
+            confirmLabel: 'Revert on Portal',
+            cancelLabel: 'Cancel',
+            tone: 'danger',
+            icon: 'delete_forever',
+        });
+        if (!ok) return;
         const btn = btnEl || $('pscPortalRevertBtn');
         const label = btn?.querySelector('span:last-child');
         const prevLabel = label?.textContent || 'Portal Revert';
@@ -5835,7 +5905,22 @@
             });
         };
         bindMatchUi();
+        $('pscConfirmCancel')?.addEventListener('click', () => closeConfirmDialog(false));
+        $('pscConfirmBackdrop')?.addEventListener('click', () => closeConfirmDialog(false));
+        $('pscConfirmOk')?.addEventListener('click', () => closeConfirmDialog(true));
         document.addEventListener('keydown', (e) => {
+            if ($('pscConfirmModal') && !$('pscConfirmModal').hidden) {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeConfirmDialog(false);
+                    return;
+                }
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    closeConfirmDialog(true);
+                    return;
+                }
+            }
             if (e.key !== 'Escape') return;
             if ($('pscOverallSummaryModal') && !$('pscOverallSummaryModal').hidden) {
                 closeOverallSummaryModal();

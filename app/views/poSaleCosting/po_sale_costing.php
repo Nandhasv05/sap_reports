@@ -417,6 +417,26 @@ $activePanel = 'sale';
         </div>
     </div>
 
+    <div class="psc-confirm-modal" id="pscConfirmModal" hidden aria-hidden="true">
+        <div class="psc-confirm-backdrop" id="pscConfirmBackdrop"></div>
+        <div class="psc-confirm-card" role="dialog" aria-modal="true" aria-labelledby="pscConfirmTitle">
+            <header class="psc-confirm-head">
+                <span class="psc-confirm-ico material-icons-round" id="pscConfirmIcon" aria-hidden="true">help</span>
+                <div>
+                    <span class="psc-confirm-kicker">PO Sale Costing</span>
+                    <strong id="pscConfirmTitle">Confirm</strong>
+                </div>
+            </header>
+            <div class="psc-confirm-body">
+                <p id="pscConfirmMessage">Are you sure?</p>
+            </div>
+            <footer class="psc-confirm-foot">
+                <button type="button" class="rpt-tb-btn" id="pscConfirmCancel">Cancel</button>
+                <button type="button" class="rpt-tb-btn rpt-tb-btn-primary" id="pscConfirmOk">Continue</button>
+            </footer>
+        </div>
+    </div>
+
     <div class="pwv-toast" id="pscToast" hidden role="status" aria-live="polite"></div>
 </div>
 

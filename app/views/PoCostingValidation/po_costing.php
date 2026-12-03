@@ -96,14 +96,9 @@ if (!isset($canRelatedPage)) {
         : true;
 }
 $canRelatedPage = (bool) $canRelatedPage;
-if (!isset($canFindPoPage)) {
-    $canFindPoPage = function_exists('sap_reports_user_can')
-        ? sap_reports_user_can('po-costing', 'find_po')
-        : true;
-}
-$canFindPoPage = (bool) $canFindPoPage;
-// Aside pages follow Access Studio toggles (Find PO is separate from View / Related / etc.)
-$canAsideDashboard = $canFindPoPage;
+// Released Po page removed — keep flags false so sidenav / panel / bulk scripts stay off
+$canFindPoPage = false;
+$canAsideDashboard = false;
 $canAsideReceive = $canReceivePage;
 $canAsideSent = $canSentPage;
 $canAsideWorkflow = $canWorkflowPage;
@@ -114,13 +109,9 @@ $relatedPoStatusUrl = (string) ($relatedPoStatusUrl ?? url('po-costing/related-p
 $relatedPoSentLogUrl = (string) ($relatedPoSentLogUrl ?? url('po-costing/related-po/sent-log'));
 $searchPoDataUrl = (string) ($searchPoDataUrl ?? url('po-costing/search-po'));
 $valuationReportUrl = (string) ($valuationReportUrl ?? url('po-costing/valuation-report'));
-if (!isset($canSearchPoPage)) {
-    $canSearchPoPage = function_exists('sap_reports_user_can')
-        ? sap_reports_user_can('po-costing', 'search_po')
-        : true;
-}
-$canSearchPoPage = (bool) $canSearchPoPage;
-$canAsideSearchPo = $canSearchPoPage;
+// Search PO page removed — keep flags false so sidenav / panel / scripts stay off
+$canSearchPoPage = false;
+$canAsideSearchPo = false;
 if (!isset($canValuationReportPage)) {
     $canValuationReportPage = function_exists('sap_reports_user_can')
         ? sap_reports_user_can('po-costing', 'valuation_report')
@@ -147,10 +138,11 @@ $panelHref = static function (string $panel) use ($costingHomeUrl): string {
     return $costingHomeUrl . $sep . 'panel=' . rawurlencode($panel);
 };
 $startPanelHintEarly = strtolower(trim((string) ($_GET['panel'] ?? '')));
-$releasedLookupFirst = !empty($canAsideDashboard)
-    && ($startPanelHintEarly === '' || $startPanelHintEarly === 'dashboard');
-$poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-released-po is-poc-v2'
-    . ($releasedLookupFirst ? ' is-released-lookup' : '');
+if ($startPanelHintEarly === '' || $startPanelHintEarly === 'dashboard') {
+    $startPanelHintEarly = '';
+}
+$releasedLookupFirst = false;
+$poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
 ?>
 <div class="<?= e($poCostingAppClass) ?>" id="poCostingPage"
      data-po-base="<?= e($poBaseUrl) ?>"
@@ -186,25 +178,25 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
      data-aside-approved="<?= $canAsideApproved ? '1' : '0' ?>"
      data-aside-related="<?= $canAsideRelated ? '1' : '0' ?>"
      data-aside-search="<?= $canAsideSearchPo ? '1' : '0' ?>"
-     data-aside-valuation="<?= !empty($canAsideValuation) ? '1' : '0' ?>">
+     data-aside-valuation="<?= !empty($canAsideValuation) ? '1' : '0' ?>"
+     data-aside-po-sale-costing="<?= $canAsidePoSaleCosting ? '1' : '0' ?>"
+     data-psc-url="<?= e($poSaleCostingUrl) ?>">
 
     <?php
-        // Soft panels (Related / Search PO / Released lookup): skip full-page boot spinner
+        // Soft panels (Related / Released lookup / Valuation): skip full-page boot spinner
         $startPanelHint = $startPanelHintEarly;
+        if ($startPanelHint === 'search') {
+            $startPanelHint = 'dashboard';
+        }
         $skipBootLoader = (
             ($startPanelHint === 'related' && !empty($canAsideRelated))
-            || ($startPanelHint === 'search' && !empty($canAsideSearchPo))
             || ($startPanelHint === 'valuation' && !empty($canAsideValuation))
             || !empty($releasedLookupFirst)
         );
         $loaderVisible = !$skipBootLoader;
         $loaderAutoHide = true;
-        $loaderMessage = $startPanelHint === 'search'
-            ? 'Opening Search PO...'
-            : 'Preparing PO eSign...';
-        $loaderSteps = $startPanelHint === 'search'
-            ? ['Opening Search PO...']
-            : ['Connecting...', 'Loading PO eSign...', 'Preparing PO eSign...'];
+        $loaderMessage = 'Preparing PO eSign...';
+        $loaderSteps = ['Connecting...', 'Loading PO eSign...', 'Preparing PO eSign...'];
     ?>
     <?php $relatedBrandOptions = is_array($brands ?? null) ? $brands : []; ?>
     <header class="rpt-bar">
@@ -218,7 +210,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
             <a href="<?= e($home) ?>" class="rpt-home" aria-label="Portal home" title="Portal Dashboard">
                 <span class="material-icons-round">home</span>
             </a>
-            <div class="rpt-name pcb-bar-title" id="pocPageTitle"><strong>Released Po</strong></div>
+            <div class="rpt-name pcb-bar-title" id="pocPageTitle"><strong>PO Costing</strong></div>
         </div>
         <?php $brandOptions = is_array($brands ?? null) ? $brands : []; ?>
         <?php if (!empty($canAsideDashboard)): ?>
@@ -315,24 +307,6 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                     title="Back to filters" aria-label="Back to Released Po filters">
                 <span class="material-icons-round" aria-hidden="true">arrow_back</span>
                 <span>Back</span>
-            </button>
-        </form>
-        <?php endif; ?>
-        <?php if (!empty($canAsideSearchPo)): ?>
-        <form class="rpt-search poc-search-header-filters" id="pocSearchPoHeaderFilters" autocomplete="off" hidden aria-label="Search PO">
-            <label class="rpt-field po-direct-search poc-search-po-field"
-                   title="Purchase order number - type up to 10 digits, then Search to open Costing Workbench.">
-                <span class="material-icons-round">receipt_long</span>
-                <input type="search" id="pocSearchPoInput" name="po" value=""
-                       placeholder="Enter PO # (e.g. 4000008618)"
-                       inputmode="numeric" maxlength="10" autocomplete="off"
-                       aria-label="Purchase order number"
-                       title="Enter a purchase order number (up to 10 digits).">
-            </label>
-            <button type="submit" class="poc-find-header-search" id="pocSearchPoBtn"
-                    title="Search - enter a PO number and open the Costing Workbench (needs Workbench access to use actions there).">
-                <span class="material-icons-round">search</span>
-                <span>Search</span>
             </button>
         </form>
         <?php endif; ?>
@@ -442,13 +416,6 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
     <div class="poc-body is-full-width">
         <aside class="poc-sidenav is-icons-only" aria-label="PO Costing sections">
             <nav class="poc-sidenav-menu" role="tablist" aria-label="PO Costing Sections">
-                <?php if ($canAsideDashboard): ?>
-                <a href="<?= e($panelHref('dashboard')) ?>" class="poc-sidenav-item is-active" data-poc-panel="dashboard" data-access="find_po" role="tab" aria-selected="true"
-                   title="Released Po - shown because Access Studio granted Released PO. Bulk list of purchase orders for costing validation.">
-                    <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">space_dashboard</span></span>
-                    <span class="poc-sidenav-copy">Released Po</span>
-                </a>
-                <?php endif; ?>
                 <?php if (!empty($canAsidePoSaleCosting)): ?>
                 <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item" data-access="po_sale_costing"
                    title="PO Wise Costing Validation — shown because Access Studio granted PO Wise Costing.">
@@ -492,13 +459,6 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                    title="Draft PO - shown because Access Studio granted Draft PO. NotApproved / draft quotations from Z_QuotationZCostCom.">
                     <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">link</span></span>
                     <span class="poc-sidenav-copy">Draft PO</span>
-                </a>
-                <?php endif; ?>
-                <?php if (!empty($canAsideSearchPo)): ?>
-                <a href="<?= e($panelHref('search')) ?>" class="poc-sidenav-item" data-poc-panel="search" data-access="search_po" role="tab" aria-selected="false"
-                   title="Search PO - shown because Access Studio granted Search PO. Open a purchase order in Costing Workbench by PO number.">
-                    <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">travel_explore</span></span>
-                    <span class="poc-sidenav-copy">Search PO</span>
                 </a>
                 <?php endif; ?>
                 <?php if (!empty($canAsideValuation)): ?>
@@ -749,12 +709,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                 <?php require base_path('app/views/reports/partials/po_related.php'); ?>
             <?php endif; ?>
 
-            <!-- 6. Search PO - header search opens Costing Workbench -->
-            <?php if (!empty($canAsideSearchPo)): ?>
-                <?php require base_path('app/views/reports/partials/po_search.php'); ?>
-            <?php endif; ?>
-
-            <!-- 7. PO Valuation Report - KPIs + PO-wise log activity -->
+            <!-- 6. PO Valuation Report - KPIs + PO-wise log activity -->
             <?php if (!empty($canAsideValuation)): ?>
                 <?php require base_path('app/views/reports/partials/po_valuation_report.php'); ?>
             <?php endif; ?>
@@ -811,6 +766,8 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
     var brandSel = null;
     var formError = null;
     var poBaseUrl = page.getAttribute('data-po-base') || '';
+    var poSaleCostingUrl = page.getAttribute('data-psc-url') || '';
+    var canPoSaleCosting = page.getAttribute('data-aside-po-sale-costing') !== '0';
     var passLogUrl = page.getAttribute('data-pass-log') || '';
     var passLogPageUrl = page.getAttribute('data-pass-log-page') || '';
     var sentBoxUrl = page.getAttribute('data-sent-box') || '';
@@ -836,19 +793,19 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
         mailbox: page.getAttribute('data-aside-received') !== '0' || page.getAttribute('data-aside-sent') !== '0'
     };
     function firstAllowedPanel() {
-        if (asideAccess.dashboard) return 'dashboard';
         if (asideAccess.received) return 'received';
         if (asideAccess.sent) return 'sent';
         if (asideAccess.workflow) return 'workflow';
         if (asideAccess.approved) return 'approved';
         if (asideAccess.related) return 'related';
-        if (asideAccess.search) return 'search';
         if (asideAccess.valuation) return 'valuation';
-        return 'dashboard';
+        if (asideAccess.dashboard) return 'dashboard';
+        return 'received';
     }
     function canOpenPanel(name) {
-        var k = String(name || 'dashboard');
+        var k = String(name || '');
         if (k === 'flow') k = 'workflow';
+        if (k === 'dashboard' || k === 'search') return false; // pages removed
         if (k === 'mailbox') return !!asideAccess.mailbox;
         return !!asideAccess[k];
     }
@@ -1277,10 +1234,17 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
     function openPo(po) {
         var digits = String(po || '').replace(/\D/g, '');
         if (!digits) return;
+        // Eye / View → PO Sale Costing detail in a new tab
+        if (canPoSaleCosting && poSaleCostingUrl) {
+            var psc = new URL(poSaleCostingUrl, window.location.origin);
+            psc.searchParams.set('po', digits);
+            window.open(psc.toString(), '_blank', 'noopener');
+            return;
+        }
         var url = new URL(poBaseUrl || window.location.href, window.location.origin);
         url.searchParams.set('view', 'costing');
         url.searchParams.set('po', digits);
-        window.location.href = url.toString();
+        window.open(url.toString(), '_blank', 'noopener');
     }
 
     function openEsignPo(po) {
@@ -1419,7 +1383,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                 '<td class="poc-rpt-remarks" data-label="Note" title="' + esc(remarks) + '">' + esc(remarks) + '</td>' +
                 '<td class="poc-rpt-actions" data-label="Actions">' +
                     '<div class="poc-rpt-act-group" role="group" aria-label="Actions">' +
-                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="View" aria-label="View">' +
+                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="Open PO Sale Costing in new tab" aria-label="Open PO Sale Costing in new tab">' +
                             '<span class="material-icons-round">visibility</span>' +
                         '</button>' +
                         '<a class="poc-inbox-btn is-icon is-pdf" href="' + pdfHref + '" data-open-pdf="' + esc(po) + '" target="_blank" rel="noopener" title="PDF" aria-label="PDF">' +
@@ -1563,7 +1527,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                 '<td class="poc-rpt-remarks" data-label="Note" title="' + esc(remarks) + '">' + esc(remarks) + '</td>' +
                 '<td class="poc-rpt-actions" data-label="Actions">' +
                     '<div class="poc-rpt-act-group" role="group" aria-label="Actions">' +
-                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="View" aria-label="View">' +
+                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="Open PO Sale Costing in new tab" aria-label="Open PO Sale Costing in new tab">' +
                             '<span class="material-icons-round">visibility</span>' +
                         '</button>' +
                         '<a class="poc-inbox-btn is-icon is-pdf" href="' + pdfHref + '" data-open-pdf="' + esc(po) + '" target="_blank" rel="noopener" title="PDF" aria-label="PDF">' +
@@ -2061,9 +2025,14 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
     }
 
     function showPanel(name) {
-        var key = String(name || 'dashboard');
+        var key = String(name || firstAllowedPanel());
         if (key === 'flow') key = 'workflow';
-        if (['dashboard', 'received', 'sent', 'mailbox', 'workflow', 'approved', 'related', 'search', 'valuation'].indexOf(key) < 0) key = 'dashboard';
+        if (key === 'dashboard' || key === 'search') {
+            key = firstAllowedPanel();
+        }
+        if (['received', 'sent', 'mailbox', 'workflow', 'approved', 'related', 'valuation'].indexOf(key) < 0) {
+            key = firstAllowedPanel();
+        }
         if (!canOpenPanel(key)) {
             key = firstAllowedPanel();
         }
@@ -2105,16 +2074,8 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                 window.pocRelatedPo.open();
             }
         } else if (key === 'search') {
-            if (window.pocRelatedPo && typeof window.pocRelatedPo.close === 'function') {
-                window.pocRelatedPo.close();
-            }
-            page.classList.remove('is-related-po', 'is-related-results', 'is-related-lookup', 'is-costing-bulk', 'is-released-po', 'is-released-lookup', 'is-workflow', 'is-valuation-report', 'is-approved-po');
-            page.classList.add('is-lookup', 'is-search-po');
-            if (findHeaderFilters) findHeaderFilters.hidden = true;
-            try { if (window.rptLoader) window.rptLoader.hide(true); } catch (_) {}
-            if (window.pocSearchPo && typeof window.pocSearchPo.open === 'function') {
-                window.pocSearchPo.open();
-            }
+            // Search PO page removed
+            return showPanel(firstAllowedPanel());
         } else if (key === 'valuation') {
             if (window.pocRelatedPo && typeof window.pocRelatedPo.close === 'function') {
                 window.pocRelatedPo.close();
@@ -2127,29 +2088,8 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
                 window.pocValuationReport.open();
             }
         } else if (key === 'dashboard') {
-            if (window.pocRelatedPo && typeof window.pocRelatedPo.close === 'function') {
-                window.pocRelatedPo.close();
-            }
-            page.classList.remove('is-related-po', 'is-related-results', 'is-related-lookup', 'is-lookup', 'is-search-po', 'is-valuation-report', 'is-approved-po');
-            page.classList.add('is-workflow', 'is-costing-bulk', 'is-released-po');
-            var titleEl = document.getElementById('pocPageTitle');
-            if (titleEl) titleEl.innerHTML = '<strong>Released Po</strong>';
-            // Only fetch list after filter modal was applied (or reopen keeps prior load)
-            try {
-                if (window.pcbBulkList) {
-                    if (typeof window.pcbBulkList.isLookupPending === 'function' && window.pcbBulkList.isLookupPending()) {
-                        if (findHeaderFilters) findHeaderFilters.hidden = true;
-                        if (typeof window.pcbBulkList.showLookup === 'function') window.pcbBulkList.showLookup();
-                    } else {
-                        if (findHeaderFilters) findHeaderFilters.hidden = false;
-                        if (typeof window.pcbBulkList.ensureLoaded === 'function') {
-                            window.pcbBulkList.ensureLoaded();
-                        }
-                    }
-                } else if (findHeaderFilters) {
-                    findHeaderFilters.hidden = false;
-                }
-            } catch (_) {}
+            // Released Po page removed
+            return showPanel(firstAllowedPanel());
         } else if (key === 'approved') {
             if (window.pocRelatedPo && typeof window.pocRelatedPo.close === 'function') {
                 window.pocRelatedPo.close();
@@ -2365,6 +2305,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
     try {
         var urlPanel = String(new URL(window.location.href).searchParams.get('panel') || '').trim();
         if (urlPanel === 'flow') urlPanel = 'workflow';
+        if (urlPanel === 'search' || urlPanel === 'dashboard') urlPanel = ''; // pages removed
         if (urlPanel && canOpenPanel(urlPanel)) {
             startPanel = urlPanel;
         }
@@ -2495,9 +2436,6 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
 <script src="<?= e(asset('js/related-po.js')) ?>?v=<?= filemtime(sap_reports_public_file('js/related-po.js')) ?: time() ?>"></script>
 <?php endif; ?>
-<?php if (!empty($canAsideSearchPo)): ?>
-<script src="<?= e(asset('js/search-po.js')) ?>?v=<?= filemtime(sap_reports_public_file('js/search-po.js')) ?: time() ?>"></script>
-<?php endif; ?>
 <?php if (!empty($canAsideValuation)): ?>
 <script src="<?= e(asset('js/po-valuation-report.js')) ?>?v=<?= filemtime(sap_reports_public_file('js/po-valuation-report.js')) ?: time() ?>"></script>
 <?php endif; ?>
@@ -2509,11 +2447,6 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-costing-bulk is-relea
             window.pocRelatedPo.open();
         } else if (window.pocRelatedPo && typeof window.pocRelatedPo.close === 'function') {
             window.pocRelatedPo.close();
-        }
-        if (panel === 'search' && window.pocSearchPo && typeof window.pocSearchPo.open === 'function') {
-            window.pocSearchPo.open();
-        } else if (window.pocSearchPo && typeof window.pocSearchPo.close === 'function' && panel !== 'search') {
-            window.pocSearchPo.close();
         }
         if (panel === 'valuation' && window.pocValuationReport && typeof window.pocValuationReport.open === 'function') {
             window.pocValuationReport.open();

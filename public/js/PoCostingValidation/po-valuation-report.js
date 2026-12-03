@@ -12,6 +12,18 @@
 
     const dataUrl = page.getAttribute('data-valuation-report-url') || 'po-costing/valuation-report';
     const poBase = (page.getAttribute('data-po-base') || 'purchase-order').replace(/\/$/, '');
+    const pscUrl = (page.getAttribute('data-psc-url') || '').trim();
+    const canPoSaleCosting = page.getAttribute('data-aside-po-sale-costing') !== '0';
+
+    function poDetailHref(po) {
+        const digits = String(po || '').replace(/\D/g, '');
+        if (!digits || digits === '') return '';
+        if (canPoSaleCosting && pscUrl) {
+            const sep = pscUrl.includes('?') ? '&' : '?';
+            return `${pscUrl}${sep}po=${encodeURIComponent(digits)}`;
+        }
+        return `${poBase}?po=${encodeURIComponent(digits)}&view=costing`;
+    }
 
     const els = {
         po: document.getElementById('pvrFilterPo'),
@@ -475,11 +487,11 @@
         const owner = String(latest.user || '—').trim() || '—';
         const when = relativeWhen(latest.created_at);
         const href = g.po && g.po !== '—'
-            ? `${poBase}?po=${encodeURIComponent(g.po)}&view=costing`
+            ? poDetailHref(g.po)
             : '#';
         return `<article class="pvr-card" data-po="${esc(g.po)}" role="button" tabindex="0" title="View activity">
             <div class="pvr-card-top">
-                <a class="pvr-po-link" href="${esc(href)}" onclick="event.stopPropagation()">${esc(g.po === '—' ? 'PO —' : 'PO-' + g.po)}</a>
+                <a class="pvr-po-link" href="${esc(href)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open PO Sale Costing in new tab">${esc(g.po === '—' ? 'PO —' : 'PO-' + g.po)}</a>
                 <span class="pvr-badge is-${esc(g.stage.badgeTone)}">${esc(g.stage.badge)}</span>
             </div>
             ${renderSteps(g.events, { compact })}
@@ -519,13 +531,13 @@
         const owner = String(latest.user || '—').trim() || '—';
         const when = relativeWhenParts(latest.created_at);
         const href = g.po && g.po !== '—'
-            ? `${poBase}?po=${encodeURIComponent(g.po)}&view=costing`
+            ? poDetailHref(g.po)
             : '#';
         const poLabel = g.po === '—' ? '—' : String(g.po);
         return `<tr class="pvr-row" data-po="${esc(g.po)}" data-orig-sno="${index + 1}" tabindex="0" title="View validation timeline">
             <td class="sno">${index + 1}</td>
             <td>
-                <a class="po-num-link pvr-po-link" href="${esc(href)}" onclick="event.stopPropagation()" title="${esc(g.po === '—' ? 'PO —' : 'PO-' + g.po)}">${esc(poLabel)}</a>
+                <a class="po-num-link pvr-po-link" href="${esc(href)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open PO Sale Costing in new tab">${esc(poLabel)}</a>
             </td>
             <td>
                 <span class="pvr-badge is-${esc(g.stage.badgeTone)}">${esc(g.stage.badge)}</span>

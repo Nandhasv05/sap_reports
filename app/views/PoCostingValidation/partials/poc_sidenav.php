@@ -8,11 +8,8 @@ $costingHomeUrl = (string) ($costingHomeUrl ?? $poCostingUrl ?? url('po-costing'
 $poSaleCostingUrl = (string) ($poSaleCostingUrl ?? url('posalecosting'));
 $activePanel = strtolower(trim((string) ($activePanel ?? '')));
 
-if (!isset($canAsideDashboard)) {
-    $canAsideDashboard = function_exists('sap_reports_user_can')
-        ? sap_reports_user_can('po-costing', 'find_po')
-        : true;
-}
+// Released Po page removed
+$canAsideDashboard = false;
 if (!isset($canAsideReceive)) {
     $canAsideReceive = function_exists('sap_reports_user_can')
         ? sap_reports_user_can('po-costing', 'receive')
@@ -38,11 +35,8 @@ if (!isset($canAsideRelated)) {
         ? sap_reports_user_can('po-costing', 'related')
         : true;
 }
-if (!isset($canAsideSearchPo)) {
-    $canAsideSearchPo = function_exists('sap_reports_user_can')
-        ? sap_reports_user_can('po-costing', 'search_po')
-        : true;
-}
+// Search PO page removed
+$canAsideSearchPo = false;
 if (!isset($canAsideValuation)) {
     $canAsideValuation = function_exists('sap_reports_user_can')
         ? sap_reports_user_can('po-costing', 'valuation_report')
@@ -75,14 +69,6 @@ $ariaSel = static function (string $key) use ($activePanel): string {
 ?>
 <aside class="poc-sidenav is-icons-only" aria-label="PO Costing sections">
     <nav class="poc-sidenav-menu" role="tablist" aria-label="PO Costing Sections">
-        <?php if (!empty($canAsideDashboard)): ?>
-        <a href="<?= e($panelHref('dashboard')) ?>" class="poc-sidenav-item<?= e($isOn('dashboard')) ?>" data-poc-panel="dashboard" data-access="find_po" role="tab" aria-selected="<?= e($ariaSel('dashboard')) ?>"
-           title="Released Po — bulk list of purchase orders for costing validation.">
-            <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">space_dashboard</span></span>
-            <span class="poc-sidenav-copy">Released Po</span>
-        </a>
-        <?php endif; ?>
-
         <?php if (!empty($canAsidePoSaleCosting)): ?>
         <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item<?= e($isOn('sale')) ?>" data-access="po_sale_costing"
            title="PO Wise Costing Validation — search a PO and validate item-wise costing.">
@@ -131,14 +117,6 @@ $ariaSel = static function (string $key) use ($activePanel): string {
            title="Draft PO — NotApproved / draft quotations.">
             <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">link</span></span>
             <span class="poc-sidenav-copy">Draft PO</span>
-        </a>
-        <?php endif; ?>
-
-        <?php if (!empty($canAsideSearchPo)): ?>
-        <a href="<?= e($panelHref('search')) ?>" class="poc-sidenav-item<?= e($isOn('search')) ?>" data-poc-panel="search" data-access="search_po" role="tab" aria-selected="<?= e($ariaSel('search')) ?>"
-           title="Search PO — open a purchase order in Costing Workbench.">
-            <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">travel_explore</span></span>
-            <span class="poc-sidenav-copy">Search PO</span>
         </a>
         <?php endif; ?>
 
