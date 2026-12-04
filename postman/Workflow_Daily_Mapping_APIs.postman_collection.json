@@ -1,0 +1,230 @@
+{
+  "info": {
+    "_postman_id": "evolv-workflow-daily-mapping-apis",
+    "name": "EVOLV — Workflow / Daily Report / Mapping Required APIs",
+    "description": "Sample APIs for:\n1) Cron Daily Report (Valid / Need to Review / Mapping Required)\n2) Cron Mapping Required brand mail\n3) Workflow Assignment load/save\n\n**Cron key:** `evolv-daily-esign-2300` (config/app.php → daily_esign_report.cron_key)\n\n**Standalone cron PHP** = no portal login.\n**Routed /purchase-order/workflow*** = needs portal session cookie.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8888/sap_reports" },
+    { "key": "prodUrl", "value": "http://10.103.10.32/sap_reports" },
+    { "key": "publicUrl", "value": "https://apps.evolvclothing.com/sap_reports" },
+    { "key": "cronKey", "value": "evolv-daily-esign-2300" },
+    { "key": "brand", "value": "G-ST" }
+  ],
+  "item": [
+    {
+      "name": "1) Cron — Daily Report (Valid / Need Review / Mapping)",
+      "item": [
+        {
+          "name": "Local — Send Daily Report (GET)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/cron_daily_esign_report.php?key={{cronKey}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["cron_daily_esign_report.php"],
+              "query": [
+                { "key": "key", "value": "{{cronKey}}" },
+                { "key": "skip_mapping", "value": "0", "disabled": true }
+              ]
+            },
+            "description": "Sends Released PO Daily Report (Valid / Need to Review / Mapping Required) to Daily Report Assignment. Also runs Mapping Required brand mails unless skip_mapping=1."
+          }
+        },
+        {
+          "name": "Production IP — Send Daily Report (GET)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{prodUrl}}/cron_daily_esign_report.php?key={{cronKey}}",
+              "host": ["{{prodUrl}}"],
+              "path": ["cron_daily_esign_report.php"],
+              "query": [{ "key": "key", "value": "{{cronKey}}" }]
+            }
+          }
+        },
+        {
+          "name": "Public — Send Daily Report (GET)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{publicUrl}}/cron_daily_esign_report.php?key={{cronKey}}",
+              "host": ["{{publicUrl}}"],
+              "path": ["cron_daily_esign_report.php"],
+              "query": [{ "key": "key", "value": "{{cronKey}}" }]
+            }
+          }
+        },
+        {
+          "name": "Daily Report only (skip Mapping Required)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/cron_daily_esign_report.php?key={{cronKey}}&skip_mapping=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["cron_daily_esign_report.php"],
+              "query": [
+                { "key": "key", "value": "{{cronKey}}" },
+                { "key": "skip_mapping", "value": "1" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2) Cron — Mapping Required",
+      "item": [
+        {
+          "name": "Check config (all brands)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/cron_mapping_required_check.php?key={{cronKey}}&mode=check",
+              "host": ["{{baseUrl}}"],
+              "path": ["cron_mapping_required_check.php"],
+              "query": [
+                { "key": "key", "value": "{{cronKey}}" },
+                { "key": "mode", "value": "check" }
+              ]
+            },
+            "description": "Shows Workflow → Mapping Required Assignment recipients by brand. No SAP / no mail."
+          }
+        },
+        {
+          "name": "Check config (one brand)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/cron_mapping_required_check.php?key={{cronKey}}&mode=check&brand={{brand}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["cron_mapping_required_check.php"],
+              "query": [
+                { "key": "key", "value": "{{cronKey}}" },
+                { "key": "mode", "value": "check" },
+                { "key": "brand", "value": "{{brand}}" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Dry-run (find Mapping Required POs, no mail)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/cron_mapping_required_check.php?key={{cronKey}}&brand={{brand}}&dry=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["cron_mapping_required_check.php"],
+              "query": [
+                { "key": "key", "value": "{{cronKey}}" },
+                { "key": "brand", "value": "{{brand}}" },
+                { "key": "dry", "value": "1" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send Mapping Required mail (one brand)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/cron_mapping_required_check.php?key={{cronKey}}&brand={{brand}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["cron_mapping_required_check.php"],
+              "query": [
+                { "key": "key", "value": "{{cronKey}}" },
+                { "key": "brand", "value": "{{brand}}" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send Mapping Required mail (all brands)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/cron_mapping_required_check.php?key={{cronKey}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["cron_mapping_required_check.php"],
+              "query": [{ "key": "key", "value": "{{cronKey}}" }]
+            }
+          }
+        },
+        {
+          "name": "Production — Send Mapping Required (all brands)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{prodUrl}}/cron_mapping_required_check.php?key={{cronKey}}",
+              "host": ["{{prodUrl}}"],
+              "path": ["cron_mapping_required_check.php"],
+              "query": [{ "key": "key", "value": "{{cronKey}}" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3) Workflow Assignment (needs portal login cookie)",
+      "item": [
+        {
+          "name": "GET Workflow config",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/purchase-order/workflow",
+              "host": ["{{baseUrl}}"],
+              "path": ["purchase-order", "workflow"]
+            },
+            "description": "Returns approvers, daily_reporters, mapping_required_by_brand. Requires logged-in portal session."
+          }
+        },
+        {
+          "name": "POST Save Workflow config",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvers\": [\n    { \"username\": \"admin\", \"email\": \"admin@evolvclothing.com\" }\n  ],\n  \"daily_reporters\": [\n    { \"username\": \"nandhakumar\", \"email\": \"nandhakumar@evolvclothing.com\" },\n    { \"username\": \"nandhakumarsv2002@gmail.com\", \"email\": \"nandhakumarsv2002@gmail.com\", \"is_external\": true }\n  ],\n  \"mapping_required_by_brand\": {\n    \"G-ST\": [\n      { \"username\": \"admin\", \"email\": \"admin@evolvclothing.com\" }\n    ],\n    \"BONO\": [\n      { \"username\": \"nandhakumarsv2002@gmail.com\", \"email\": \"nandhakumarsv2002@gmail.com\", \"is_external\": true }\n    ]\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/purchase-order/workflow/save",
+              "host": ["{{baseUrl}}"],
+              "path": ["purchase-order", "workflow", "save"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4) CLI samples (run on server)",
+      "item": [
+        {
+          "name": "CLI help note",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/", "host": ["{{baseUrl}}"], "path": [""] },
+            "description": "Run on Linux server (no Postman):\n\n```bash\ncd /var/www/html/sap_reports\n\n# Mail config + test\nphp cli/check_mail_config.php\nphp cli/check_mail_config.php --send you@evolvclothing.com\n\n# Daily report (Valid / Need to Review / Mapping Required)\nphp cli/send_daily_esign_report.php --dry-run\nphp cli/send_daily_esign_report.php\n\n# Mapping Required\nphp cli/send_mapping_required_report.php --dry-run\nphp cli/send_mapping_required_report.php --brand=G-ST\nphp cli/send_mapping_required_report.php\n\n# Cron script\nbash cli/schedule_daily_esign_report.sh\ntail -50 storage/logs/daily_esign_report.log\n```"
+          }
+        }
+      ]
+    }
+  ]
+}
