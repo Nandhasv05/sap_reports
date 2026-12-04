@@ -355,7 +355,6 @@ class PoDailyEsignReportService
         $validPct = (int) ($summary['valid_pct'] ?? ($totalN > 0 ? (int) round(($validN / $totalN) * 100) : 0));
         $needPct = (int) ($summary['need_review_pct'] ?? ($totalN > 0 ? (int) round(($needN / $totalN) * 100) : 0));
         $mapPct = (int) ($summary['mapping_pct'] ?? ($totalN > 0 ? (int) round(($mapN / $totalN) * 100) : 0));
-        $listN = count($pending);
 
         $badgeStyles = [
             'MAPPING_REQUIRED' => 'background:#fef3c7;color:#a16207;',
@@ -363,11 +362,25 @@ class PoDailyEsignReportService
             'PASSED' => 'background:#dcfce7;color:#15803d;',
         ];
 
+        // Email list: Valid + Need to Review + Mapping Required only (never Draft/Review e-sign)
+        $listRows = [];
+        foreach ($pending as $r) {
+            if (!is_array($r)) {
+                continue;
+            }
+            $bucket = strtoupper(trim((string) ($r['bucket'] ?? '')));
+            if (!in_array($bucket, ['PASSED', 'NEED_TO_REVIEW', 'MAPPING_REQUIRED'], true)) {
+                continue;
+            }
+            $listRows[] = $r;
+        }
+        $listN = count($listRows);
+
         $rowsHtml = '';
-        if ($pending === []) {
-            $rowsHtml = '<tr><td colspan="5" style="padding:16px;text-align:center;color:#64748b;font-size:13px;">No Released POs right now.</td></tr>';
+        if ($listRows === []) {
+            $rowsHtml = '<tr><td colspan="5" style="padding:16px;text-align:center;color:#64748b;font-size:13px;">No Valid / Need to Review / Mapping Required POs right now.</td></tr>';
         } else {
-            foreach ($pending as $r) {
+            foreach ($listRows as $r) {
                 $po = htmlspecialchars((string) ($r['purchase_order'] ?? ''), ENT_QUOTES, 'UTF-8');
                 $poDate = htmlspecialchars((string) ($r['po_date'] ?? '-'), ENT_QUOTES, 'UTF-8');
                 $brand = htmlspecialchars((string) ($r['brand_name'] ?? '-'), ENT_QUOTES, 'UTF-8');
@@ -404,7 +417,7 @@ class PoDailyEsignReportService
         <td style="padding:22px 24px;background:#0f172a;color:#fff;">
             <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;">EVOLV · RELEASED PO</div>
             <div style="font-size:22px;font-weight:800;margin-top:4px;">Daily Report</div>
-            <div style="font-size:12px;margin-top:6px;opacity:.8;">Snapshot {$dateLabel}</div>
+            <div style="font-size:12px;margin-top:6px;opacity:.8;">Valid / Need to Review / Mapping Required · Snapshot {$dateLabel}</div>
         </td>
         </tr>
         <tr>
@@ -449,7 +462,7 @@ class PoDailyEsignReportService
         </tr>
         <tr>
         <td style="padding:4px 24px 8px;">
-            <div style="font-size:14px;font-weight:800;color:#0f172a;">Released POs ({$listN})</div>
+            <div style="font-size:14px;font-weight:800;color:#0f172a;">Valid / Need to Review / Mapping Required ({$listN})</div>
         </td>
         </tr>
         <tr>
