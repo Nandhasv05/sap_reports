@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # ============================================================
 # Daily 23:00 IST jobs (Linux / production):
-#   1) Released PO Daily Report  → Daily Report Assignment
-#   2) Mapping Required brand mail → Mapping Required Assignment
+#   1) Released PO Daily Report  -> Daily Report Assignment
+#   2) Mapping Required brand mail -> Mapping Required Assignment
 #
 # Crontab (Asia/Kolkata):
 #   0 23 * * * /var/www/html/sap_reports/cli/schedule_daily_esign_report.sh
 #
-# Or install with:
-#   sudo bash /var/www/html/sap_reports/cli/install_daily_esign_cron.sh
+# Install (no sudo needed - user crontab):
+#   bash /var/www/html/sap_reports/cli/install_daily_esign_cron.sh
 # ============================================================
 set -u
 
@@ -24,7 +24,6 @@ KEY="${EVOLV_DAILY_REPORT_KEY:-evolv-daily-esign-2300}"
 
 # Prefer local HTTP (same machine Apache has ODBC/SQLSRV). Override with EVOLV_CRON_BASE.
 BASE="${EVOLV_CRON_BASE:-http://127.0.0.1/sap_reports}"
-# Fallbacks if vhost needs host header / alternate base
 ALT_BASES=(
   "http://10.103.10.32/sap_reports"
   "https://apps.evolvclothing.com/sap_reports"
@@ -71,9 +70,8 @@ if [[ "$HTTP_OK" -eq 1 ]]; then
   exit 0
 fi
 
-echo "HTTP failed — CLI fallback" >> "$LOG"
+echo "HTTP failed - CLI fallback" >> "$LOG"
 
-# Find PHP CLI (prefer php with odbc/sqlsrv)
 PHP_BIN=""
 for cand in /usr/bin/php /usr/local/bin/php php; do
   if command -v "$cand" >/dev/null 2>&1 || [[ -x "$cand" ]]; then
