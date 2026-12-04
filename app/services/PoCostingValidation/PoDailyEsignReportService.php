@@ -429,31 +429,25 @@ class PoDailyEsignReportService
         <td style="padding:8px 24px 18px;">
             <table width="100%" cellpadding="0" cellspacing="0">
             <tr>
-                <td width="25%" style="padding:4px;">
-                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 6px;text-align:center;">
-                    <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#64748b;text-transform:uppercase;">Total POs</div>
-                    <div style="font-size:22px;font-weight:800;color:#0f172a;margin-top:4px;">{$totalN}</div>
-                </div>
-                </td>
-                <td width="25%" style="padding:4px;">
+                <td width="33%" style="padding:4px;">
                 <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px 6px;text-align:center;">
                     <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#047857;text-transform:uppercase;">Valid</div>
                     <div style="font-size:22px;font-weight:800;color:#15803d;margin-top:4px;">{$validN}</div>
-                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$validPct}%</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$validPct}% of {$totalN}</div>
                 </div>
                 </td>
-                <td width="25%" style="padding:4px;">
+                <td width="33%" style="padding:4px;">
                 <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 6px;text-align:center;">
                     <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#c2410c;text-transform:uppercase;">Need to Review</div>
                     <div style="font-size:22px;font-weight:800;color:#c2410c;margin-top:4px;">{$needN}</div>
-                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$needPct}%</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$needPct}% of {$totalN}</div>
                 </div>
                 </td>
-                <td width="25%" style="padding:4px;">
+                <td width="34%" style="padding:4px;">
                 <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 6px;text-align:center;">
                     <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#a16207;text-transform:uppercase;">Mapping Required</div>
                     <div style="font-size:22px;font-weight:800;color:#a16207;margin-top:4px;">{$mapN}</div>
-                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$mapPct}%</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$mapPct}% of {$totalN}</div>
                 </div>
                 </td>
             </tr>
