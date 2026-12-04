@@ -5705,35 +5705,41 @@
         const leadEmpty = '<td></td><td></td><td></td><td></td><td></td><td></td>';
         const sumCells = (opts = {}) => {
             const withNums = opts.withNums !== false;
+            // Sub-Total: only SO Wise PO Value + Total Value; other cols blank
+            const valuesOnly = !!opts.valuesOnly;
+            const showNums = withNums && !valuesOnly;
             const valueOverride = opts.valueOverride;
             const soWiseValTxt = valueOverride != null
                 ? money(valueOverride)
-                : (withNums ? money(totals.soWiseVal) : '');
+                : ((withNums || valuesOnly) ? money(totals.soWiseVal) : '');
+            const totValTxt = (withNums || valuesOnly)
+                ? money(valueOverride != null ? valueOverride : totals.totValue)
+                : '';
             return `
                 ${leadEmpty}
-                <td class="num">${withNums ? qty(totals.fgQty) : ''}</td>
-                <td class="num">${withNums ? qty(totals.fgBom) : ''}</td>
+                <td class="num">${showNums ? qty(totals.fgQty) : ''}</td>
+                <td class="num">${showNums ? qty(totals.fgBom) : ''}</td>
                 <td></td><td></td><td></td>
-                <td class="num">${withNums ? qty(totals.compReq) : ''}</td>
-                <td class="num">${withNums ? footNumOrDash(totals.consN, totals.cons, 4) : ''}</td>
-                <td class="num">${withNums ? qty(totals.totalReq) : ''}</td>
-                <td class="num">${withNums ? qty(totals.poQty) : ''}</td>
-                <td class="num">${withNums ? qty(totals.soQty) : ''}</td>
-                <td class="num">${withNums ? qty(totals.soWiseQty) : ''}</td>
+                <td class="num">${showNums ? qty(totals.compReq) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.consN, totals.cons, 4) : ''}</td>
+                <td class="num">${showNums ? qty(totals.totalReq) : ''}</td>
+                <td class="num">${showNums ? qty(totals.poQty) : ''}</td>
+                <td class="num">${showNums ? qty(totals.soQty) : ''}</td>
+                <td class="num">${showNums ? qty(totals.soWiseQty) : ''}</td>
                 <td class="num">${soWiseValTxt}</td>
                 <td></td>
-                <td class="num">${withNums ? footNumOrDash(totals.perRateN, totals.perRate, 4) : ''}</td>
-                <td class="num">${withNums ? money(valueOverride != null ? valueOverride : totals.totValue) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.perRateN, totals.perRate, 4) : ''}</td>
+                <td class="num">${totValTxt}</td>
                 <td></td>
-                <td class="num">${withNums ? footNumOrDash(totals.budgetConsN, totals.budgetCons, 4) : ''}</td>
-                <td class="num">${withNums ? footNumOrDash(totals.budgetPerPriceN, totals.budgetPerPrice, 4) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.budgetConsN, totals.budgetCons, 4) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.budgetPerPriceN, totals.budgetPerPrice, 4) : ''}</td>
                 <td></td>
-                <td class="num">${withNums ? footNumOrDash(totals.budgetConvRtN, totals.budgetConvRt, 4) : ''}</td>
-                <td class="num">${withNums ? footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4) : ''}</td>
-                <td class="num">${withNums ? footNumOrDash(totals.unitConvN, totals.unitConv, 4) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.budgetConvRtN, totals.budgetConvRt, 4) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.unitConvN, totals.unitConv, 4) : ''}</td>
                 <td></td>
-                <td class="num">${withNums ? footNumOrDash(totals.poRateN, totals.poRate, 4) : ''}</td>
-                <td class="num">${withNums ? footNumOrDash(totals.actualN, totals.actual, 4) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.poRateN, totals.poRate, 4) : ''}</td>
+                <td class="num">${showNums ? footNumOrDash(totals.actualN, totals.actual, 4) : ''}</td>
                 <td></td>`;
         };
 
@@ -5761,7 +5767,7 @@
         return `
             <tr class="psc-ex-sum-row is-subtotal">
                 <th class="psc-ex-sum-label">SUB-TOTAL</th>
-                ${sumCells({ withNums: true })}
+                ${sumCells({ valuesOnly: true })}
             </tr>
             ${chargeRowHtml('Other Charges', ch.other)}
             ${chargeRowHtml('MOQ Charges', ch.moq)}

@@ -291,7 +291,7 @@ $totalVisibleCards = ($canUtil ? 1 : 0) + ($canFabric ? 1 : 0) + ($canTrims ? 1 
 
             <?php if ($canPoCosting): ?>
             <!-- 8. PO Costing Validation — full-page lookup -->
-            <a class="hub-bento-card is-po-costing animate-card" style="--stagger: 8;" href="<?= e(url('po-costing')) ?>" data-category="orders" data-keywords="bulk po validation costing purchase order cost budget actual supplier plant net value orders workbench">
+            <a class="hub-bento-card is-po-costing animate-card" style="--stagger: 8;" href="<?= e(url('posalecosting')) ?>" data-category="orders" data-keywords="bulk po validation costing purchase order cost budget actual supplier plant net value orders workbench">
                 <div class="hub-bento-ambient-glow"></div>
                 <div class="hub-bento-shine"></div>
                 <div class="hub-bento-head">
