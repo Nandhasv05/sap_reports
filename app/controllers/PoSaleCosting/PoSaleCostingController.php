@@ -44,8 +44,9 @@ class PoSaleCostingController extends ReportsController
             'home'          => sap_reports_evol_url('portal_dashboard.php'),
             'catalogHome'   => url('/'),
             'logoUrl'       => sap_reports_logo_url(),
-            'validateUrl'   => url('purchase-order/validate'),
-            'passUrl'       => url('purchase-order/pass'),
+            'validateUrl'       => url('purchase-order/validate'),
+            'validateBulkUrl'   => url('posalecosting/validate-bulk'),
+            'passUrl'           => url('purchase-order/pass'),
             'manualMapUrl'      => url('purchase-order/manual-map'),
             'chargesUrl'        => url('purchase-order/charges'),
             'portalRevertUrl'   => url('purchase-order/portal-revert'),
@@ -122,6 +123,172 @@ class PoSaleCostingController extends ReportsController
                 'data'    => [],
             ], 500);
         }
+    }
+
+    /*
+     * POST/GET posalecosting/validate-bulk — validate many POs in one HTTP call
+     * Body/query: pos[] / pos=4000...,4000...&mat_cat=all&mode=validated
+     */
+    public function validateBulk(): void
+    {
+        if (function_exists('sap_reports_user_can_access')
+            && !sap_reports_user_can_access('posalecosting')) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Access restricted.',
+                'error'   => 'Access restricted.',
+                'data'    => ['results' => []],
+            ], 403);
+            return;
+        }
+
+        if (!is_file(base_path('app/services/PoCostValidationService.php'))) {
+            $message = 'PO costing validation is not deployed on this server.';
+            $this->jsonResponse([
+                'success' => false,
+                'message' => $message,
+                'error'   => $message,
+                'data'    => ['results' => []],
+            ], 503);
+            return;
+        }
+
+        require_once base_path('app/services/PoCostValidationService.php');
+
+        $rawPos = $_POST['pos'] ?? $_GET['pos'] ?? null;
+        if ($rawPos === null) {
+            $jsonBody = json_decode((string) file_get_contents('php://input'), true);
+            if (is_array($jsonBody)) {
+                $rawPos = $jsonBody['pos'] ?? $jsonBody['purchase_orders'] ?? null;
+                if (isset($jsonBody['mat_cat']) && !isset($_GET['mat_cat']) && !isset($_POST['mat_cat'])) {
+                    $_GET['mat_cat'] = $jsonBody['mat_cat'];
+                }
+                if (isset($jsonBody['mode']) && !isset($_GET['mode']) && !isset($_POST['mode'])) {
+                    $_GET['mode'] = $jsonBody['mode'];
+                }
+            }
+        }
+
+        $pos = [];
+        if (is_array($rawPos)) {
+            foreach ($rawPos as $p) {
+                $d = preg_replace('/\D/', '', (string) $p) ?? '';
+                if ($d !== '' && preg_match('/^\d{1,10}$/', $d)) {
+                    $pos[$d] = $d;
+                }
+            }
+        } else {
+            foreach (preg_split('/[,\s]+/', (string) $rawPos) ?: [] as $p) {
+                $d = preg_replace('/\D/', '', (string) $p) ?? '';
+                if ($d !== '' && preg_match('/^\d{1,10}$/', $d)) {
+                    $pos[$d] = $d;
+                }
+            }
+        }
+        $pos = array_values($pos);
+        if ($pos === []) {
+            $message = 'Provide at least one purchase order (pos).';
+            $this->jsonResponse([
+                'success' => false,
+                'message' => $message,
+                'error'   => $message,
+                'data'    => ['results' => []],
+            ], 422);
+            return;
+        }
+
+        // Cap to one list page to keep the single request bounded.
+        $pos = array_slice($pos, 0, 20);
+        $category = strtolower(trim((string) ($_GET['mat_cat'] ?? $_POST['mat_cat'] ?? 'all')));
+        if (!in_array($category, ['all', 'fabric', 'trims'], true)) {
+            $category = 'all';
+        }
+        $mode = strtolower(trim((string) ($_GET['mode'] ?? $_POST['mode'] ?? 'validated')));
+        if (!in_array($mode, ['validated', 'non_validated'], true)) {
+            $mode = 'validated';
+        }
+
+        @set_time_limit(max(120, count($pos) * 30));
+        @ini_set('max_execution_time', (string) max(120, count($pos) * 30));
+
+        $svc = new PoCostValidationService();
+        $mapSvc = null;
+        if (is_file(base_path('app/services/PoManualCostingMapService.php'))) {
+            require_once base_path('app/services/PoManualCostingMapService.php');
+            $mapSvc = new PoManualCostingMapService();
+        }
+
+        // Parallel SAP OData fetches (curl_multi), light mode skips charges/PDF hub.
+        $payloads = $svc->validateMany($pos, $category, $mode, true);
+
+        $results = [];
+        $ok = 0;
+        $fail = 0;
+        foreach ($pos as $po) {
+            $payload = $payloads[$po] ?? $payloads[ltrim($po, '0')] ?? null;
+            if (!is_array($payload)) {
+                $fail++;
+                $results[$po] = [
+                    'success' => false,
+                    'message' => 'No validation payload',
+                    'error'   => 'No validation payload',
+                    'data'    => [
+                        'purchase_order' => $po,
+                        'records'        => [],
+                        'success'        => false,
+                        'error'          => 'No validation payload',
+                    ],
+                ];
+                continue;
+            }
+            try {
+                if (!empty($payload['records']) && is_array($payload['records']) && $mapSvc) {
+                    $payload['records'] = $mapSvc->applyToRecords($po, $payload['records']);
+                    $payload['manual_mappings'] = $mapSvc->listForPo($po);
+                } else {
+                    $payload['manual_mappings'] = $payload['manual_mappings'] ?? [];
+                }
+                $payload['purchase_order'] = $po;
+                $success = !empty($payload['success']);
+                if ($success) {
+                    $ok++;
+                } else {
+                    $fail++;
+                }
+                $results[$po] = [
+                    'success' => $success,
+                    'message' => $payload['error'] ?? ($success ? 'Validation complete' : 'Validation failed'),
+                    'data'    => $payload,
+                ];
+            } catch (Throwable $e) {
+                $fail++;
+                $results[$po] = [
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'error'   => $e->getMessage(),
+                    'data'    => [
+                        'purchase_order' => $po,
+                        'records'        => [],
+                        'success'        => false,
+                        'error'          => $e->getMessage(),
+                    ],
+                ];
+            }
+        }
+
+        $this->jsonResponse([
+            'success' => $ok > 0 || $fail === 0,
+            'message' => $fail > 0
+                ? "Validated {$ok} PO(s) · {$fail} failed"
+                : "Validated {$ok} PO(s)",
+            'data'    => [
+                'results'  => $results,
+                'ok'       => $ok,
+                'fail'     => $fail,
+                'mat_cat'  => $category,
+                'mode'     => $mode,
+            ],
+        ]);
     }
 }
 ?>

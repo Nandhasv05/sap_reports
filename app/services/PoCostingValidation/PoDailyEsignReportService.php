@@ -2,8 +2,9 @@
 /*
  * AUTHOR : NANDHAKUMAR S V
  * DATE : 20/11/2026
- * DESCRIPTION : Daily PO E-Signature report — KPIs + pending table from
- *               dbo.po_esign_requests (+ optional SAP), emailed to daily_report assignees at 23:00 IST
+ * DESCRIPTION : Daily Released PO report — same KPIs as Released PO screen
+ *               (Total / Valid / Need to Review / Mapping Required / Total Value),
+ *               emailed to Daily Report Assignment recipients at 23:00 IST
 */
 require_once base_path('app/core/Database.php');
 
@@ -52,7 +53,7 @@ class PoDailyEsignReportService
         $mailCfg = function_exists('config') ? config('mail') : [];
         $fromEmail = (string) ($mailCfg['from']['address'] ?? 'apps@evolvclothing.com');
         $fromName = (string) ($mailCfg['from']['name'] ?? 'apps');
-        $subject = 'PO E-Signature Report — ' . $asOf->format('d M Y');
+        $subject = 'Released PO Daily Report — ' . $asOf->format('d M Y');
         $html = $this->buildEmailHtml($report, $asOf);
 
         $mailer = new SimpleMailService($mailCfg);
@@ -85,89 +86,59 @@ class PoDailyEsignReportService
     {
         $asOf = $asOf ?? new DateTimeImmutable('now', new DateTimeZone(self::TZ));
         $summary = $this->emptySummary();
-        $pending = [];
 
         try {
-            $pdo = Database::connection();
+            $snap = $this->loadReleasedPoSnapshot();
         } catch (Throwable $e) {
             return [
                 'success' => false,
                 'summary' => $summary,
                 'pending' => [],
                 'live_url' => $this->liveReportUrl(),
-                'error' => 'Database unavailable: ' . $e->getMessage(),
+                'error' => 'Released PO snapshot failed: ' . $e->getMessage(),
             ];
         }
 
-        $latestByPo = [];
-        $sourceNotes = [];
-
-        // 1) Primary: dbo.po_esign_requests (workflow statuses)
-        if ($this->tableExists($pdo, 'po_esign_requests')) {
-            try {
-                $latestByPo = $this->loadFromEsignRequests($pdo);
-                $sourceNotes[] = 'po_esign_requests=' . count($latestByPo);
-            } catch (Throwable $e) {
-                return [
-                    'success' => false,
-                    'summary' => $summary,
-                    'pending' => [],
-                    'live_url' => $this->liveReportUrl(),
-                    'error' => 'po_esign_requests query failed: ' . $e->getMessage(),
-                ];
-            }
-        } else {
-            $sourceNotes[] = 'po_esign_requests=missing';
+        if (empty($snap['success'])) {
+            return [
+                'success' => false,
+                'summary' => $summary,
+                'pending' => [],
+                'live_url' => $this->liveReportUrl(),
+                'error' => (string) ($snap['error'] ?? 'Unable to build Released PO daily report'),
+            ];
         }
 
-        // 2) Fallback / merge: dbo.Pass_po_validtion (portal e-sign log)
-        if ($this->tableExists($pdo, 'Pass_po_validtion')) {
-            try {
-                $fromPass = $this->loadFromPassPoValidation($pdo);
-                $sourceNotes[] = 'Pass_po_validtion=' . count($fromPass);
-                foreach ($fromPass as $po => $row) {
-                    if (!isset($latestByPo[$po])) {
-                        $latestByPo[$po] = $row;
-                        continue;
-                    }
-                    // Prefer richer pending status from po_esign_requests; fill dates from Pass log if missing
-                    if (empty($latestByPo[$po]['UploadedAt']) && !empty($row['UploadedAt'])) {
-                        $latestByPo[$po]['UploadedAt'] = $row['UploadedAt'];
-                    }
-                    if (empty($latestByPo[$po]['SignedAt']) && !empty($row['SignedAt'])) {
-                        $latestByPo[$po]['SignedAt'] = $row['SignedAt'];
-                    }
-                }
-            } catch (Throwable $e) {
-                $sourceNotes[] = 'Pass_po_validtion_error=' . $e->getMessage();
-            }
-        }
-
-        // Optional SAP ping so the job always touches SAP as well (best-effort)
-        $sapTouch = $this->touchSapPurchaseOrders($asOf);
-
-        // KPI cards + open list = Draft / Review / Released / Approved (PO Validation Report)
-        $valuation = $this->loadValuationSnapshot();
-        $statusKpis = $valuation['summary'];
-        $pending = $valuation['open_rows'];
-        $sourceNotes[] = 'status_kpis=draft:' . $statusKpis['draft']
-            . ',review:' . $statusKpis['review']
-            . ',released:' . $statusKpis['released']
-            . ',approved:' . $statusKpis['approved'];
-        $sourceNotes[] = 'open_list=' . count($pending);
+        $total = (int) ($snap['total'] ?? 0);
+        $valid = (int) ($snap['valid'] ?? 0);
+        $needReview = (int) ($snap['need_review'] ?? 0);
+        $mapping = (int) ($snap['mapping_required'] ?? 0);
+        $pending = is_array($snap['all_rows'] ?? null)
+            ? $snap['all_rows']
+            : (is_array($snap['attention_rows'] ?? null) ? $snap['attention_rows'] : []);
 
         $summary = [
-            'draft' => $statusKpis['draft'],
-            'review' => $statusKpis['review'],
-            'released' => $statusKpis['released'],
-            'approved' => $statusKpis['approved'],
-            'total' => $statusKpis['total'],
+            // Released PO screen KPIs
+            'total_pos' => $total,
+            'valid' => $valid,
+            'need_review' => $needReview,
+            'mapping_required' => $mapping,
+            'currency' => (string) ($snap['currency'] ?? 'INR'),
+            'valid_pct' => $total > 0 ? (int) round(($valid / $total) * 100) : 0,
+            'need_review_pct' => $total > 0 ? (int) round(($needReview / $total) * 100) : 0,
+            'mapping_pct' => $total > 0 ? (int) round(($mapping / $total) * 100) : 0,
+            // Backward-compatible aliases for CLI / older callers
+            'draft' => 0,
+            'review' => $needReview,
+            'released' => $total,
+            'approved' => $valid,
+            'total' => $total,
             'pending_for_sign' => count($pending),
             'as_of' => $asOf->format('d/m/Y H:i'),
-            'sap_touched' => !empty($sapTouch['ok']),
-            'sap_note' => (string) ($sapTouch['note'] ?? ''),
-            'source_note' => implode('; ', $sourceNotes),
-            'rows_scanned' => count($latestByPo) + (int) ($valuation['records_total'] ?? 0),
+            'sap_touched' => true,
+            'sap_note' => (string) ($snap['note'] ?? 'Released PO list + costing validate'),
+            'source_note' => (string) ($snap['source_note'] ?? 'released_po'),
+            'rows_scanned' => $total,
         ];
 
         return [
@@ -376,222 +347,338 @@ class PoDailyEsignReportService
         $pending = is_array($report['pending'] ?? null) ? $report['pending'] : [];
         $liveUrl = htmlspecialchars((string) ($report['live_url'] ?? '#'), ENT_QUOTES, 'UTF-8');
         $dateLabel = htmlspecialchars($asOf->format('d/m/Y H:i'), ENT_QUOTES, 'UTF-8');
-        $draftN = (int) ($summary['draft'] ?? 0);
-        $reviewN = (int) ($summary['review'] ?? 0);
-        $releasedN = (int) ($summary['released'] ?? 0);
-        $approvedN = (int) ($summary['approved'] ?? 0);
-        $pendingN = (int) ($summary['pending_for_sign'] ?? count($pending));
+
+        $totalN = (int) ($summary['total_pos'] ?? $summary['total'] ?? 0);
+        $validN = (int) ($summary['valid'] ?? $summary['approved'] ?? 0);
+        $needN = (int) ($summary['need_review'] ?? $summary['review'] ?? 0);
+        $mapN = (int) ($summary['mapping_required'] ?? 0);
+        $validPct = (int) ($summary['valid_pct'] ?? ($totalN > 0 ? (int) round(($validN / $totalN) * 100) : 0));
+        $needPct = (int) ($summary['need_review_pct'] ?? ($totalN > 0 ? (int) round(($needN / $totalN) * 100) : 0));
+        $mapPct = (int) ($summary['mapping_pct'] ?? ($totalN > 0 ? (int) round(($mapN / $totalN) * 100) : 0));
+        $listN = count($pending);
 
         $badgeStyles = [
-            'draft' => 'background:#dbeafe;color:#1d4ed8;',
-            'review' => 'background:#ffedd5;color:#c2410c;',
-            'released' => 'background:#ccfbf1;color:#0f766e;',
-            'approved' => 'background:#dcfce7;color:#15803d;',
+            'MAPPING_REQUIRED' => 'background:#fef3c7;color:#a16207;',
+            'NEED_TO_REVIEW' => 'background:#ffedd5;color:#c2410c;',
+            'PASSED' => 'background:#dcfce7;color:#15803d;',
         ];
 
         $rowsHtml = '';
         if ($pending === []) {
-            $rowsHtml = '<tr><td colspan="4" style="padding:16px;text-align:center;color:#64748b;font-size:13px;">No open POs in Draft / Review / Released.</td></tr>';
+            $rowsHtml = '<tr><td colspan="5" style="padding:16px;text-align:center;color:#64748b;font-size:13px;">No Released POs right now.</td></tr>';
         } else {
             foreach ($pending as $r) {
-                $po = htmlspecialchars('#' . (string) ($r['purchase_order'] ?? ''), ENT_QUOTES, 'UTF-8');
-                $up = htmlspecialchars((string) ($r['uploaded_at'] ?? '-'), ENT_QUOTES, 'UTF-8');
-                $tg = htmlspecialchars((string) ($r['target_at'] ?? '-'), ENT_QUOTES, 'UTF-8');
-                $detail = htmlspecialchars((string) ($r['status_detail'] ?? ''), ENT_QUOTES, 'UTF-8');
-                $bucket = strtolower(trim((string) ($r['bucket'] ?? 'draft')));
+                $po = htmlspecialchars((string) ($r['purchase_order'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $poDate = htmlspecialchars((string) ($r['po_date'] ?? '-'), ENT_QUOTES, 'UTF-8');
+                $brand = htmlspecialchars((string) ($r['brand_name'] ?? '-'), ENT_QUOTES, 'UTF-8');
+                $items = htmlspecialchars((string) ($r['items_count'] ?? '0'), ENT_QUOTES, 'UTF-8');
+                $bucket = strtoupper(trim((string) ($r['bucket'] ?? 'MAPPING_REQUIRED')));
                 if (!isset($badgeStyles[$bucket])) {
-                    $bucket = 'draft';
+                    $bucket = 'MAPPING_REQUIRED';
                 }
-                $statusText = htmlspecialchars((string) ($r['status'] ?? ucfirst($bucket)), ENT_QUOTES, 'UTF-8');
+                $statusText = htmlspecialchars((string) ($r['status'] ?? $bucket), ENT_QUOTES, 'UTF-8');
                 $badgeCss = $badgeStyles[$bucket];
                 $rowsHtml .= <<<HTML
     <tr>
-    <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0f172a;font-size:13px;">{$po}</td>
-    <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:12px;">{$up}</td>
-    <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:12px;border-left:3px solid #a16207;">{$tg}</td>
-    <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;">
+    <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0f172a;font-size:13px;">{$po}</td>
+    <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:12px;">{$poDate}</td>
+    <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:12px;">{$brand}</td>
+    <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#334155;font-size:12px;text-align:center;">{$items}</td>
+    <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">
         <span style="display:inline-block;padding:3px 10px;border-radius:999px;{$badgeCss}font-size:11px;font-weight:800;">{$statusText}</span>
-        <div style="margin-top:4px;font-size:11px;color:#64748b;">{$detail}</div>
     </td>
     </tr>
     HTML;
-                }
             }
+        }
 
-            return <<<HTML
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-    <body style="margin:0;padding:0;background:#eef2f7;font-family:Segoe UI,Arial,sans-serif;">
-    <table width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:20px 12px;">
-        <tr><td align="center">
-        <table width="680" cellpadding="0" cellspacing="0" style="max-width:680px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
+        return <<<HTML
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#eef2f7;font-family:Segoe UI,Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:20px 12px;">
+    <tr><td align="center">
+    <table width="720" cellpadding="0" cellspacing="0" style="max-width:720px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
+        <tr>
+        <td style="padding:22px 24px;background:#0f172a;color:#fff;">
+            <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;">EVOLV · RELEASED PO</div>
+            <div style="font-size:22px;font-weight:800;margin-top:4px;">Daily Report</div>
+            <div style="font-size:12px;margin-top:6px;opacity:.8;">Snapshot {$dateLabel}</div>
+        </td>
+        </tr>
+        <tr>
+        <td style="padding:18px 24px 8px;">
+            <a href="{$liveUrl}" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none;font-size:13px;font-weight:800;">View Released PO</a>
+        </td>
+        </tr>
+        <tr>
+        <td style="padding:8px 24px 18px;">
+            <table width="100%" cellpadding="0" cellspacing="0">
             <tr>
-            <td style="padding:22px 24px;background:#0f172a;color:#fff;">
-                <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;">EVOLV · PO E-SIGNATURE</div>
-                <div style="font-size:22px;font-weight:800;margin-top:4px;">Daily Report</div>
-                <div style="font-size:12px;margin-top:6px;opacity:.8;">Snapshot {$dateLabel}</div>
-            </td>
+                <td width="25%" style="padding:4px;">
+                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 6px;text-align:center;">
+                    <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#64748b;text-transform:uppercase;">Total POs</div>
+                    <div style="font-size:22px;font-weight:800;color:#0f172a;margin-top:4px;">{$totalN}</div>
+                </div>
+                </td>
+                <td width="25%" style="padding:4px;">
+                <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px 6px;text-align:center;">
+                    <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#047857;text-transform:uppercase;">Valid</div>
+                    <div style="font-size:22px;font-weight:800;color:#15803d;margin-top:4px;">{$validN}</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$validPct}%</div>
+                </div>
+                </td>
+                <td width="25%" style="padding:4px;">
+                <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 6px;text-align:center;">
+                    <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#c2410c;text-transform:uppercase;">Need to Review</div>
+                    <div style="font-size:22px;font-weight:800;color:#c2410c;margin-top:4px;">{$needN}</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$needPct}%</div>
+                </div>
+                </td>
+                <td width="25%" style="padding:4px;">
+                <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 6px;text-align:center;">
+                    <div style="font-size:9px;font-weight:800;letter-spacing:.05em;color:#a16207;text-transform:uppercase;">Mapping Required</div>
+                    <div style="font-size:22px;font-weight:800;color:#a16207;margin-top:4px;">{$mapN}</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:2px;">{$mapPct}%</div>
+                </div>
+                </td>
             </tr>
-            <tr>
-            <td style="padding:18px 24px 8px;">
-                <a href="{$liveUrl}" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none;font-size:13px;font-weight:800;">View live report</a>
-            </td>
+            </table>
+        </td>
+        </tr>
+        <tr>
+        <td style="padding:4px 24px 8px;">
+            <div style="font-size:14px;font-weight:800;color:#0f172a;">Released POs ({$listN})</div>
+        </td>
+        </tr>
+        <tr>
+        <td style="padding:0 16px 20px;">
+            <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+            <tr style="background:#f8fafc;">
+                <th align="left" style="padding:10px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">PO Number</th>
+                <th align="left" style="padding:10px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">PO Date</th>
+                <th align="left" style="padding:10px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">Brand</th>
+                <th align="center" style="padding:10px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">Items</th>
+                <th align="left" style="padding:10px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">Status</th>
             </tr>
-            <tr>
-            <td style="padding:8px 24px 18px;">
-                <table width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                    <td width="25%" style="padding:4px;">
-                    <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:14px 8px;text-align:center;">
-                        <div style="font-size:10px;font-weight:800;letter-spacing:.06em;color:#1d4ed8;text-transform:uppercase;">Draft</div>
-                        <div style="font-size:26px;font-weight:800;color:#1e40af;margin-top:4px;">{$draftN}</div>
-                    </div>
-                    </td>
-                    <td width="25%" style="padding:4px;">
-                    <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 8px;text-align:center;">
-                        <div style="font-size:10px;font-weight:800;letter-spacing:.06em;color:#b45309;text-transform:uppercase;">Review</div>
-                        <div style="font-size:26px;font-weight:800;color:#c2410c;margin-top:4px;">{$reviewN}</div>
-                    </div>
-                    </td>
-                    <td width="25%" style="padding:4px;">
-                    <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;padding:14px 8px;text-align:center;">
-                        <div style="font-size:10px;font-weight:800;letter-spacing:.06em;color:#0f766e;text-transform:uppercase;">Released</div>
-                        <div style="font-size:26px;font-weight:800;color:#0f766e;margin-top:4px;">{$releasedN}</div>
-                    </div>
-                    </td>
-                    <td width="25%" style="padding:4px;">
-                    <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:14px 8px;text-align:center;">
-                        <div style="font-size:10px;font-weight:800;letter-spacing:.06em;color:#047857;text-transform:uppercase;">Approved</div>
-                        <div style="font-size:26px;font-weight:800;color:#15803d;margin-top:4px;">{$approvedN}</div>
-                    </div>
-                    </td>
-                </tr>
-                </table>
-            </td>
-            </tr>
-            <tr>
-            <td style="padding:4px 24px 8px;">
-                <div style="font-size:14px;font-weight:800;color:#0f172a;">Open POs - Draft / Review / Released ({$pendingN})</div>
-            </td>
-            </tr>
-            <tr>
-            <td style="padding:0 16px 20px;">
-                <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
-                <tr style="background:#f8fafc;">
-                    <th align="left" style="padding:10px 14px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">PO No.</th>
-                    <th align="left" style="padding:10px 14px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">Updated</th>
-                    <th align="left" style="padding:10px 14px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">Target (+5D)</th>
-                    <th align="left" style="padding:10px 14px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;">Status</th>
-                </tr>
-                {$rowsHtml}
-                </table>
-            </td>
-            </tr>
-            <tr>
-            <td style="padding:12px 24px 18px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;">
-                Automated daily report · Evolv Clothing · SAP Insight · Sent at 23:00 IST
-            </td>
-            </tr>
-        </table>
-        </td></tr>
+            {$rowsHtml}
+            </table>
+        </td>
+        </tr>
+        <tr>
+        <td style="padding:12px 24px 18px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;">
+            Automated daily report · Released PO costing · Sent at 23:00 IST to Daily Report Assignment
+        </td>
+        </tr>
     </table>
-    </body>
-    </html>
-    HTML;
+    </td></tr>
+</table>
+</body>
+</html>
+HTML;
     }
 
     /**
-     * Snapshot from PO Validation Report — KPIs + open (non-approved) rows for the email list.
+     * Released PO screen snapshot — Total / Valid / Need Review / Mapping Required / Value.
      *
-     * @return array{
-     *   summary:array{draft:int,review:int,released:int,approved:int,total:int},
-     *   open_rows:list<array<string,mixed>>,
-     *   records_total:int
-     * }
+     * @return array<string,mixed>
      */
-    private function loadValuationSnapshot(): array
+    private function loadReleasedPoSnapshot(): array
     {
-        $summary = [
-            'draft' => 0,
-            'review' => 0,
-            'released' => 0,
-            'approved' => 0,
-            'total' => 0,
+        require_once base_path('app/services/PoCostValidationService.php');
+        $listSvc = new PoCostValidationService();
+        $filters = [
+            'range' => 'all',
+            'from' => '',
+            'to' => '',
+            'approved_status' => 'NotApproved',
+            'mat_cat' => 'all',
+            'page' => 1,
+            'page_size' => 100,
         ];
-        $openRows = [];
-        $recordsTotal = 0;
-        try {
-            $path = base_path('app/services/PoValuationReportService.php');
-            if (!is_file($path)) {
-                return ['summary' => $summary, 'open_rows' => [], 'records_total' => 0];
-            }
-            require_once $path;
-            $res = (new PoValuationReportService())->report([]);
-            $sum = is_array($res['summary'] ?? null) ? $res['summary'] : [];
-            $summary['draft'] = (int) ($sum['draft'] ?? 0);
-            $summary['review'] = (int) ($sum['review'] ?? 0);
-            $summary['released'] = (int) ($sum['released'] ?? 0);
-            $summary['approved'] = (int) ($sum['approved'] ?? 0);
-            $summary['total'] = (int) ($sum['total'] ?? (
-                $summary['draft'] + $summary['review'] + $summary['released'] + $summary['approved']
-            ));
 
-            $records = is_array($res['records'] ?? null) ? $res['records'] : [];
-            $recordsTotal = count($records);
-            foreach ($records as $row) {
-                if (!is_array($row)) {
-                    continue;
-                }
-                $bucket = strtolower(trim((string) ($row['bucket'] ?? '')));
-                if (!in_array($bucket, ['draft', 'review', 'released'], true)) {
-                    continue;
-                }
-                $po = $this->normalizePo((string) ($row['purchase_order'] ?? ''));
-                if ($po === '') {
-                    continue;
-                }
-                $whenRaw = trim((string) ($row['created_at'] ?? ''));
-                $uploadedAt = $this->parseDt($whenRaw !== '' ? $whenRaw : null);
-                $targetAt = $uploadedAt ? $uploadedAt->modify('+' . self::TARGET_DAYS . ' days') : null;
-                $owner = trim((string) ($row['user'] ?? ''));
-                $status = trim((string) ($row['status'] ?? ucfirst($bucket)));
-                $remarks = trim((string) ($row['remarks'] ?? ''));
-                $detail = $owner !== '' ? ($status . ' - ' . $owner) : $status;
-                if ($remarks !== '') {
-                    $detail .= ($owner !== '' ? ' | ' : ' - ') . $remarks;
-                }
-                $openRows[] = [
-                    'purchase_order' => $po,
-                    'uploaded_at' => $uploadedAt ? $uploadedAt->format('d/m/Y H:i') : ($whenRaw !== '' ? $whenRaw : '-'),
-                    'uploaded_raw' => $uploadedAt ? $uploadedAt->format('Y-m-d H:i:s') : $whenRaw,
-                    'target_at' => $targetAt ? $targetAt->format('d/m/Y H:i') : '-',
-                    'status' => $status !== '' ? $status : ucfirst($bucket),
-                    'bucket' => $bucket,
-                    'status_detail' => $detail,
-                    'owner' => $owner,
-                    'raw_status' => $bucket,
+        $allRecords = [];
+        $page = 1;
+        $total = null;
+        $currency = 'INR';
+        do {
+            $filters['page'] = $page;
+            $payload = $listSvc->listNotApprovedPurchaseOrders($filters);
+            if (($payload['error'] ?? null) !== null && empty($payload['records'])) {
+                return [
+                    'success' => false,
+                    'error' => 'Unable to fetch Released POs: ' . (string) $payload['error'],
                 ];
             }
+            $rows = is_array($payload['records'] ?? null) ? $payload['records'] : [];
+            foreach ($rows as $r) {
+                if (is_array($r)) {
+                    $allRecords[] = $r;
+                }
+            }
+            $total = (int) ($payload['total'] ?? count($allRecords));
+            $totals = is_array($payload['totals'] ?? null) ? $payload['totals'] : [];
+            $currency = (string) ($totals['currency'] ?? $currency);
+            $page++;
+        } while ($page <= 20 && count($allRecords) < $total && $rows !== []);
 
-            usort($openRows, static function ($a, $b) {
-                return strcmp((string) ($b['uploaded_raw'] ?? ''), (string) ($a['uploaded_raw'] ?? ''));
-            });
-        } catch (Throwable $e) {
-            error_log('PoDailyEsignReportService loadValuationSnapshot: ' . $e->getMessage());
+        if ($allRecords === []) {
+            return [
+                'success' => true,
+                'total' => 0,
+                'valid' => 0,
+                'need_review' => 0,
+                'mapping_required' => 0,
+                'currency' => $currency,
+                'all_rows' => [],
+                'attention_rows' => [],
+                'source_note' => 'released_po=0',
+                'note' => 'No Released POs',
+            ];
         }
 
+        $pos = [];
+        foreach ($allRecords as $r) {
+            $po = $this->normalizePo((string) ($r['purchase_order'] ?? ''));
+            if ($po !== '') {
+                $pos[$po] = true;
+            }
+        }
+        $posList = array_keys($pos);
+        $validated = $listSvc->validateMany($posList, 'all', 'validated', true);
+
+        $valid = 0;
+        $needReview = 0;
+        $mapping = 0;
+        $allRows = [];
+
+        foreach ($allRecords as $r) {
+            $po = $this->normalizePo((string) ($r['purchase_order'] ?? ''));
+            if ($po === '') {
+                continue;
+            }
+            $payload = $validated[$po] ?? $validated[ltrim($po, '0')] ?? null;
+            if (!is_array($payload)) {
+                $bucket = 'MAPPING_REQUIRED';
+            } else {
+                $bucket = $this->statusFromValidate($payload);
+            }
+
+            if ($bucket === 'PASSED') {
+                $valid++;
+                $statusLabel = 'Valid';
+            } elseif ($bucket === 'NEED_TO_REVIEW') {
+                $needReview++;
+                $statusLabel = 'Need to Review';
+            } else {
+                $mapping++;
+                $bucket = 'MAPPING_REQUIRED';
+                $statusLabel = 'Mapping Required';
+            }
+
+            $poDateRaw = trim((string) ($r['po_date'] ?? ''));
+            $poDateFmt = $poDateRaw;
+            $dt = $this->parseDt($poDateRaw !== '' ? $poDateRaw : null);
+            if ($dt) {
+                $poDateFmt = $dt->format('d-M-Y');
+            }
+
+            $allRows[] = [
+                'purchase_order' => $po,
+                'po_date' => $poDateFmt,
+                'brand_name' => (string) ($r['brand_name'] ?? '-'),
+                'items_count' => (int) ($r['items_count'] ?? 0),
+                'bucket' => $bucket,
+                'status' => $statusLabel,
+                'status_detail' => $statusLabel,
+            ];
+        }
+
+        usort($allRows, static function (array $a, array $b): int {
+            $rank = static function (string $bkt): int {
+                if ($bkt === 'MAPPING_REQUIRED') {
+                    return 0;
+                }
+                if ($bkt === 'NEED_TO_REVIEW') {
+                    return 1;
+                }
+                return 2;
+            };
+            $cmp = $rank((string) ($a['bucket'] ?? '')) <=> $rank((string) ($b['bucket'] ?? ''));
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+            return strcmp((string) ($b['po_date'] ?? ''), (string) ($a['po_date'] ?? ''));
+        });
+
         return [
-            'summary' => $summary,
-            'open_rows' => $openRows,
-            'records_total' => $recordsTotal,
+            'success' => true,
+            'total' => count($allRecords),
+            'valid' => $valid,
+            'need_review' => $needReview,
+            'mapping_required' => $mapping,
+            'currency' => $currency,
+            'all_rows' => $allRows,
+            'attention_rows' => $allRows,
+            'source_note' => 'released_po=' . count($allRecords)
+                . ';valid=' . $valid
+                . ';need_review=' . $needReview
+                . ';mapping=' . $mapping,
+            'note' => 'Released PO list + costing validateMany',
         ];
     }
 
-    /** @return array{draft:int,review:int,released:int,approved:int,total:int,pending_for_sign:int,as_of:string,sap_touched:bool,sap_note:string} */
+    /** @param array<string,mixed> $payload */
+    private function statusFromValidate(array $payload): string
+    {
+        $summary = is_array($payload['summary'] ?? null) ? $payload['summary'] : [];
+        $exceptions = (int) ($summary['exceptions'] ?? 0);
+        $needsReview = (int) ($summary['needs_review'] ?? 0);
+        $passed = (int) ($summary['passed'] ?? 0);
+        if ($exceptions > 0) {
+            return 'MAPPING_REQUIRED';
+        }
+        if ($needsReview > 0) {
+            return 'NEED_TO_REVIEW';
+        }
+        if ($passed > 0 || !empty($summary['can_pass_po'])) {
+            return 'PASSED';
+        }
+        return 'MAPPING_REQUIRED';
+    }
+
+    private function formatIndianMoney(float $amount): string
+    {
+        $neg = $amount < 0;
+        $amount = abs($amount);
+        $parts = explode('.', number_format($amount, 2, '.', ''));
+        $int = $parts[0];
+        $dec = $parts[1] ?? '00';
+        $last3 = substr($int, -3);
+        $rest = substr($int, 0, -3);
+        if ($rest !== '' && $rest !== false) {
+            $rest = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest) ?? $rest;
+            $int = $rest . ',' . $last3;
+        } else {
+            $int = $last3;
+        }
+        return ($neg ? '-' : '') . $int . '.' . $dec;
+    }
+
+    /** @return array<string,mixed> */
     private function emptySummary(): array
     {
         return [
+            'total_pos' => 0,
+            'valid' => 0,
+            'need_review' => 0,
+            'mapping_required' => 0,
+            'total_value' => 0.0,
+            'currency' => 'INR',
+            'valid_pct' => 0,
+            'need_review_pct' => 0,
+            'mapping_pct' => 0,
             'draft' => 0,
             'review' => 0,
             'released' => 0,
@@ -628,7 +715,7 @@ class PoDailyEsignReportService
                 $appUrl = $production;
             }
         }
-        return $appUrl . '/po-costing?panel=valuation';
+        return $appUrl . '/po-costing';
     }
 
     private function normalizePo(string $po): string

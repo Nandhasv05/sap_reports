@@ -16,6 +16,9 @@ class PoWorkflowAssignmentService
     public const ROLE_VIEWER = 'viewer';
     public const ROLE_APPROVER = 'approver';
     public const ROLE_DAILY_REPORT = 'daily_report';
+    /** Brand-wise Mapping Required mail recipients (purchase_order key = __BRAND__:{code}). */
+    public const ROLE_MAPPING_REQUIRED = 'mapping_required';
+    public const BRAND_KEY_PREFIX = '__BRAND__:';
 
     public const VIEWER_STATUSES = [
         'Assigned',
@@ -157,10 +160,36 @@ class PoWorkflowAssignmentService
         if ($r === 'daily' || $r === 'dailyreport' || $r === 'daily-report') {
             $r = self::ROLE_DAILY_REPORT;
         }
-        if ($r === self::ROLE_VIEWER || $r === self::ROLE_APPROVER || $r === self::ROLE_DAILY_REPORT) {
+        if ($r === 'mapping' || $r === 'mappingrequired' || $r === 'mapping-required') {
+            $r = self::ROLE_MAPPING_REQUIRED;
+        }
+        if (
+            $r === self::ROLE_VIEWER
+            || $r === self::ROLE_APPROVER
+            || $r === self::ROLE_DAILY_REPORT
+            || $r === self::ROLE_MAPPING_REQUIRED
+        ) {
             return $r;
         }
         return null;
+    }
+
+    public static function brandConfigKey(string $brandCode): string
+    {
+        $code = strtoupper(trim($brandCode));
+        $code = preg_replace('/\s+/', '', $code) ?? $code;
+        return self::BRAND_KEY_PREFIX . $code;
+    }
+
+    public static function brandFromConfigKey(string $key): ?string
+    {
+        $raw = trim($key);
+        if ($raw === '' || !str_starts_with($raw, self::BRAND_KEY_PREFIX)) {
+            return null;
+        }
+        $code = strtoupper(substr($raw, strlen(self::BRAND_KEY_PREFIX)));
+        $code = preg_replace('/\s+/', '', $code) ?? $code;
+        return $code !== '' ? $code : null;
     }
 
     private function defaultStatus(string $role, bool $global = false): string
@@ -181,6 +210,14 @@ class PoWorkflowAssignmentService
         $list = $this->listByKey(self::GLOBAL_KEY, null);
         $list['is_global'] = true;
         $list['current_user_approver'] = null;
+        $map = $this->listMappingRequiredByBrand();
+        $list['mapping_required_by_brand'] = $map['by_brand'] ?? [];
+        $list['mapping_required_brand_count'] = (int) ($map['brand_count'] ?? 0);
+        $list['mapping_required_total'] = (int) ($map['recipient_count'] ?? 0);
+        if (is_array($list['summary'] ?? null)) {
+            $list['summary']['mapping_required_brand_count'] = $list['mapping_required_brand_count'];
+            $list['summary']['mapping_required_total'] = $list['mapping_required_total'];
+        }
         return $list;
     }
 
@@ -192,8 +229,16 @@ class PoWorkflowAssignmentService
      * @param list<array{id?:int|string|null,username?:string,email?:string}> $dailyReporters
      * @return array{success:bool,viewers:list,approvers:list,daily_reporters:list,summary:array,error:?string,is_global:bool}
      */
-    public function saveGlobalConfig(array $viewers, array $approvers, string $assignedBy, array $dailyReporters = []): array
-    {
+    /**
+     * @param array<string, list<array{id?:int|string|null,username?:string,email?:string,is_external?:bool}>> $mappingRequiredByBrand
+     */
+    public function saveGlobalConfig(
+        array $viewers,
+        array $approvers,
+        string $assignedBy,
+        array $dailyReporters = [],
+        array $mappingRequiredByBrand = []
+    ): array {
         try {
             $this->ensureTable();
             $pdo = Database::connection();
@@ -203,6 +248,7 @@ class PoWorkflowAssignmentService
                     'viewers' => [],
                     'approvers' => [],
                     'daily_reporters' => [],
+                    'mapping_required_by_brand' => [],
                     'summary' => $this->emptySummary(),
                     'is_global' => true,
                     'error' => 'Workflow table dbo.' . self::TABLE . ' is missing. Ask a DBA to create it.',
@@ -213,11 +259,13 @@ class PoWorkflowAssignmentService
             $this->syncRole($pdo, self::GLOBAL_KEY, self::ROLE_VIEWER, $viewers, $assignedBy, true);
             $this->syncRole($pdo, self::GLOBAL_KEY, self::ROLE_APPROVER, $approvers, $assignedBy, true);
             $this->syncRole($pdo, self::GLOBAL_KEY, self::ROLE_DAILY_REPORT, $dailyReporters, $assignedBy, true);
+            $this->saveMappingRequiredByBrand($mappingRequiredByBrand, $assignedBy);
 
             $this->auditWorkflow(self::GLOBAL_KEY, 'config_save', [
                 'viewers' => $viewers,
                 'approvers' => $approvers,
                 'daily_reporters' => $dailyReporters,
+                'mapping_required_brands' => array_keys($mappingRequiredByBrand),
                 'assigned_by' => $assignedBy,
             ], true);
 
@@ -227,6 +275,9 @@ class PoWorkflowAssignmentService
                 'viewers' => $cfg['viewers'],
                 'approvers' => $cfg['approvers'],
                 'daily_reporters' => $cfg['daily_reporters'],
+                'mapping_required_by_brand' => $cfg['mapping_required_by_brand'] ?? [],
+                'mapping_required_brand_count' => $cfg['mapping_required_brand_count'] ?? 0,
+                'mapping_required_total' => $cfg['mapping_required_total'] ?? 0,
                 'summary' => $cfg['summary'],
                 'is_global' => true,
                 'error' => null,
@@ -237,11 +288,179 @@ class PoWorkflowAssignmentService
                 'viewers' => [],
                 'approvers' => [],
                 'daily_reporters' => [],
+                'mapping_required_by_brand' => [],
                 'summary' => $this->emptySummary(),
                 'is_global' => true,
                 'error' => $e->getMessage(),
             ];
         }
+    }
+
+    /**
+     * Load Mapping Required mail recipients grouped by brand code.
+     *
+     * @return array{success:bool,by_brand:array<string,list<array>>,brand_count:int,recipient_count:int,error:?string}
+     */
+    public function listMappingRequiredByBrand(): array
+    {
+        try {
+            $this->ensureTable();
+            $pdo = Database::connection();
+            if (!$this->tableExists($pdo)) {
+                return [
+                    'success' => true,
+                    'by_brand' => [],
+                    'brand_count' => 0,
+                    'recipient_count' => 0,
+                    'error' => null,
+                ];
+            }
+            $stmt = $pdo->prepare("
+                SELECT id, purchase_order, role, user_id, username, email, status, remarks,
+                       assigned_by, assigned_at, email_sent_at, email_count,
+                       viewed_at, signed_at, decided_at, is_active, created_at, updated_at
+                FROM [dbo].[" . self::TABLE . "]
+                WHERE is_active = 1
+                  AND CAST(role AS NVARCHAR(20)) = ?
+                  AND CAST(purchase_order AS NVARCHAR(40)) LIKE ?
+                ORDER BY CAST(purchase_order AS NVARCHAR(40)) ASC, CAST(username AS NVARCHAR(100)) ASC, id ASC
+            ");
+            $stmt->bindValue(1, self::ROLE_MAPPING_REQUIRED, PDO::PARAM_STR);
+            $stmt->bindValue(2, self::BRAND_KEY_PREFIX . '%', PDO::PARAM_STR);
+            $stmt->execute();
+
+            $byBrand = [];
+            $recipientCount = 0;
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+                $brand = self::brandFromConfigKey((string) ($row['purchase_order'] ?? ''));
+                if ($brand === null) {
+                    continue;
+                }
+                $mapped = $this->mapRow($row);
+                $mapped['brand'] = $brand;
+                if (!isset($byBrand[$brand])) {
+                    $byBrand[$brand] = [];
+                }
+                $byBrand[$brand][] = $mapped;
+                $recipientCount++;
+            }
+            ksort($byBrand);
+
+            return [
+                'success' => true,
+                'by_brand' => $byBrand,
+                'brand_count' => count($byBrand),
+                'recipient_count' => $recipientCount,
+                'error' => null,
+            ];
+        } catch (Throwable $e) {
+            return [
+                'success' => false,
+                'by_brand' => [],
+                'brand_count' => 0,
+                'recipient_count' => 0,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Save Mapping Required recipients per brand. Empty user list clears that brand.
+     * Brands present in DB but omitted from $byBrand are cleared.
+     *
+     * @param array<string, list<array{id?:int|string|null,username?:string,email?:string,is_external?:bool}>> $byBrand
+     * @return array{success:bool,by_brand:array,brand_count:int,recipient_count:int,error:?string}
+     */
+    public function saveMappingRequiredByBrand(array $byBrand, string $assignedBy): array
+    {
+        try {
+            $this->ensureTable();
+            $pdo = Database::connection();
+            if (!$this->tableExists($pdo)) {
+                return [
+                    'success' => false,
+                    'by_brand' => [],
+                    'brand_count' => 0,
+                    'recipient_count' => 0,
+                    'error' => 'Workflow table dbo.' . self::TABLE . ' is missing.',
+                ];
+            }
+
+            $normalized = [];
+            foreach ($byBrand as $brandCode => $users) {
+                $code = strtoupper(trim((string) $brandCode));
+                $code = preg_replace('/\s+/', '', $code) ?? $code;
+                if ($code === '' || str_starts_with($code, '__')) {
+                    continue;
+                }
+                $normalized[$code] = is_array($users) ? $users : [];
+            }
+
+            $existing = $this->listMappingRequiredByBrand();
+            $existingBrands = array_keys($existing['by_brand'] ?? []);
+
+            foreach ($normalized as $code => $users) {
+                $this->syncRole(
+                    $pdo,
+                    self::brandConfigKey($code),
+                    self::ROLE_MAPPING_REQUIRED,
+                    $users,
+                    $assignedBy,
+                    true
+                );
+            }
+            foreach ($existingBrands as $code) {
+                if (!array_key_exists($code, $normalized)) {
+                    $this->syncRole(
+                        $pdo,
+                        self::brandConfigKey($code),
+                        self::ROLE_MAPPING_REQUIRED,
+                        [],
+                        $assignedBy,
+                        true
+                    );
+                }
+            }
+
+            return $this->listMappingRequiredByBrand();
+        } catch (Throwable $e) {
+            return [
+                'success' => false,
+                'by_brand' => [],
+                'brand_count' => 0,
+                'recipient_count' => 0,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Recipients for Mapping Required mail for a brand (VINY, G-ST, …).
+     *
+     * @return list<array{username:?string,email:?string,user_id:?int,is_external:bool}>
+     */
+    public function recipientsForMappingRequiredBrand(string $brandCode): array
+    {
+        $code = strtoupper(trim($brandCode));
+        $code = preg_replace('/\s+/', '', $code) ?? $code;
+        if ($code === '') {
+            return [];
+        }
+        $all = $this->listMappingRequiredByBrand();
+        $rows = $all['by_brand'][$code] ?? [];
+        $out = [];
+        foreach ($rows as $r) {
+            if (!is_array($r)) {
+                continue;
+            }
+            $out[] = [
+                'user_id' => $r['user_id'] ?? null,
+                'username' => $r['username'] ?? null,
+                'email' => $r['email'] ?? null,
+                'is_external' => !empty($r['is_external']),
+            ];
+        }
+        return $out;
     }
 
     /**

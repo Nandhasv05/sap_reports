@@ -3756,3 +3756,151 @@ body.psc-confirm-open {
 .psc-confirm-modal.is-warn .psc-confirm-foot .rpt-tb-btn-primary:hover {
     background: #9a3412;
 }
+
+/* —— Released PO: clean professional loader —— */
+@keyframes psc-loader-sweep {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(280%); }
+}
+@keyframes psc-loader-pulse {
+    0%, 100% { opacity: 0.55; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.04); }
+}
+
+body:has(#pscPage) .rpt-spinner,
+body:has(#pscPage) .rpt-spinner.is-boot,
+body:has(#pscPage) .rpt-spinner.is-solid,
+body:has(#pscPage) .rpt-spinner.is-colorful {
+    background:
+        radial-gradient(900px 480px at 50% 35%, rgba(124, 58, 237, 0.16), transparent 60%),
+        rgba(248, 250, 252, 0.78) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-boot-card,
+body:has(#pscPage) .rpt-spinner .rpt-spinner-card {
+    min-width: 320px;
+    max-width: min(92vw, 420px);
+    padding: 28px 32px 26px !important;
+    border-radius: 18px !important;
+    border: 1px solid #e9d5ff !important;
+    background: #ffffff !important;
+    box-shadow:
+        0 24px 48px rgba(15, 23, 42, 0.10),
+        0 0 0 1px rgba(124, 58, 237, 0.04) !important;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-spinner-card::before {
+    display: none !important;
+}
+
+/* Kicker pill above spinner */
+body:has(#pscPage) .rpt-spinner .rpt-loader-kicker {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px !important;
+    padding: 5px 12px !important;
+    border-radius: 999px !important;
+    background: #f3e8ff !important;
+    border: 1px solid #e9d5ff !important;
+    color: #7c3aed !important;
+    -webkit-text-fill-color: #7c3aed !important;
+    font-size: 10px !important;
+    letter-spacing: 0.14em !important;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-kicker[hidden] {
+    display: none !important;
+}
+
+/* SVG spinner + logo */
+body:has(#pscPage) .rpt-spinner .rpt-loader {
+    width: 88px;
+    height: 88px;
+    margin: 0 auto 18px;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-track,
+body:has(#pscPage) .rpt-spinner .rpt-loader-ring {
+    display: none !important;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-svg {
+    display: block !important;
+    inset: -4px;
+    width: calc(100% + 8px);
+    height: calc(100% + 8px);
+    margin: auto;
+    animation: rpt-spin 0.9s linear infinite;
+    filter: drop-shadow(0 0 10px rgba(124, 58, 237, 0.28));
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-svg-track {
+    stroke: #ede9fe;
+    stroke-width: 3.25;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-svg-arc {
+    stroke: url(#pscLoaderGrad);
+    stroke: #7c3aed;
+    stroke-width: 3.5;
+    stroke-dasharray: 78 126;
+    animation: none;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-logo {
+    inset: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow:
+        0 0 0 2px #f3e8ff,
+        0 4px 14px rgba(15, 23, 42, 0.08);
+    animation: psc-loader-pulse 2.2s ease-in-out infinite;
+}
+
+body:has(#pscPage) .rpt-spinner #rptLoaderMsg {
+    margin: 0 0 6px !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    -webkit-text-fill-color: #0f172a !important;
+    letter-spacing: -0.015em;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-hint {
+    margin: 0 0 18px !important;
+    max-width: 300px;
+    font-size: 12px !important;
+    color: #64748b !important;
+    -webkit-text-fill-color: #64748b !important;
+}
+
+/* Hide fake % — use indeterminate shimmer bar instead */
+body:has(#pscPage) .rpt-spinner .rpt-loader-pct {
+    display: none !important;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-bar,
+body:has(#pscPage) .rpt-spinner .rpt-boot-bar {
+    width: 220px;
+    height: 6px;
+    margin: 0 auto;
+    background: #f1f5f9 !important;
+    border-radius: 999px;
+    overflow: hidden;
+    box-shadow: none !important;
+}
+
+body:has(#pscPage) .rpt-spinner .rpt-loader-bar i,
+body:has(#pscPage) .rpt-spinner .rpt-boot-bar i {
+    width: 38% !important;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #7c3aed, #a78bfa) !important;
+    background-size: 100% 100% !important;
+    box-shadow: none !important;
+    animation: psc-loader-sweep 1.15s ease-in-out infinite !important;
+    transition: none !important;
+}

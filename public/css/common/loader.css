@@ -93,6 +93,27 @@ body.is-poc-loader-scoped #rptSpinner.is-content-scoped {
     margin: 0 auto 16px;
 }
 
+.rpt-spinner .rpt-loader-svg {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+.rpt-spinner .rpt-loader-svg-track {
+    stroke: #e2e8f0;
+    stroke-width: 3.5;
+}
+.rpt-spinner .rpt-loader-svg-arc {
+    stroke: #6366f1;
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    stroke-dasharray: 90 126;
+    animation: rpt-spin 0.85s linear infinite;
+    transform-origin: 24px 24px;
+}
+
 .rpt-spinner .rpt-loader-track {
     position: absolute;
     inset: 0;
@@ -113,24 +134,32 @@ body.is-poc-loader-scoped #rptSpinner.is-content-scoped {
     inset: 0;
     border-radius: 50%;
     border: 3px solid transparent;
-    animation: rpt-spin 0.9s linear infinite;
+    box-sizing: border-box;
+    animation: rpt-spin 0.85s linear infinite;
+    will-change: transform;
 }
 .rpt-spinner .rpt-loader-ring.ring-1 {
+    inset: 0;
+    border-width: 3.5px;
     border-top-color: #06b6d4;
     border-right-color: #6366f1;
-    inset: 0;
+    filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.35));
 }
 .rpt-spinner .rpt-loader-ring.ring-2 {
-    inset: 5px;
+    inset: 6px;
+    border-width: 2.5px;
     border-top-color: #ec4899;
     border-left-color: #a855f7;
-    animation: rpt-spin-rev 1.15s linear infinite;
+    animation: rpt-spin-rev 1.2s linear infinite;
+    opacity: 0.85;
 }
 .rpt-spinner .rpt-loader-ring.ring-3 {
-    inset: 10px;
+    inset: 12px;
+    border-width: 2px;
     border-bottom-color: #f59e0b;
     border-right-color: #22c55e;
-    animation: rpt-spin 1.4s linear infinite;
+    animation: rpt-spin 1.55s linear infinite;
+    opacity: 0.7;
 }
 
 .rpt-spinner .rpt-loader-orbit {
@@ -157,6 +186,18 @@ body.is-poc-loader-scoped #rptSpinner.is-content-scoped {
     display: block;
 }
 
+.rpt-spinner .rpt-loader-kicker {
+    margin: 0 0 8px !important;
+    font-family: Outfit, Inter, system-ui, sans-serif;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.12em !important;
+    text-transform: uppercase !important;
+    color: #6366f1 !important;
+    -webkit-text-fill-color: #6366f1 !important;
+    background: none !important;
+}
+
 .rpt-spinner .rpt-boot-card p,
 .rpt-spinner #rptLoaderMsg {
     margin: 0 0 8px !important;
@@ -167,6 +208,20 @@ body.is-poc-loader-scoped #rptSpinner.is-content-scoped {
     letter-spacing: -0.01em;
     background: none !important;
     -webkit-text-fill-color: #1e293b !important;
+}
+
+.rpt-spinner .rpt-loader-hint {
+    margin: -2px 0 12px !important;
+    font-family: Outfit, Inter, system-ui, sans-serif;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.45 !important;
+    color: #64748b !important;
+    -webkit-text-fill-color: #64748b !important;
+    background: none !important;
+    max-width: 280px;
+    margin-left: auto !important;
+    margin-right: auto !important;
 }
 
 .rpt-spinner .rpt-loader-pct {
@@ -201,7 +256,7 @@ body.is-poc-loader-scoped #rptSpinner.is-content-scoped {
 .rpt-spinner .rpt-loader-bar i {
     display: block;
     height: 100%;
-    width: 42%;
+    width: 0%;
     border-radius: 999px;
     background: linear-gradient(
         90deg,
@@ -211,15 +266,14 @@ body.is-poc-loader-scoped #rptSpinner.is-content-scoped {
         #f59e0b 100%
     ) !important;
     background-size: 200% 100% !important;
-    animation:
-        rpt-boot-bar 1.15s ease-in-out infinite,
-        rpt-bar-shine 1.6s linear infinite !important;
+    animation: rpt-bar-shine 1.6s linear infinite !important;
     box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+    transition: width .28s ease;
+    transform: none !important;
 }
 
 .rpt-spinner.is-progress .rpt-boot-bar i,
 .rpt-spinner.is-progress .rpt-loader-bar i {
-    width: 0;
     animation: rpt-bar-shine 1.6s linear infinite !important;
     background: linear-gradient(
         90deg,
@@ -229,7 +283,7 @@ body.is-poc-loader-scoped #rptSpinner.is-content-scoped {
         #f59e0b 100%
     ) !important;
     background-size: 200% 100% !important;
-    transition: width .35s ease;
+    transition: width .28s ease;
 }
 
 body.rpt-loading {

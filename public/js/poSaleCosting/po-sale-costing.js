@@ -43,6 +43,7 @@
 
     const cfg = {
         validateUrl: page.dataset.validateUrl || 'purchase-order/validate',
+        validateBulkUrl: page.dataset.validateBulkUrl || 'posalecosting/validate-bulk',
         passUrl: page.dataset.passUrl || 'purchase-order/pass',
         manualMapUrl: page.dataset.manualMapUrl || 'purchase-order/manual-map',
         chargesUrl: page.dataset.chargesUrl || 'purchase-order/charges',
@@ -82,7 +83,6 @@
     let listRuntimeRunning = false;
     let listRuntimeToken = 0;
     let listValidatingPos = new Set();
-    const LIST_VALIDATE_CONCURRENCY = 4;
     let validatePayload = null;
     let costLines = [];
     let asideItems = [];
@@ -100,18 +100,69 @@
     /** Chart.js instances for Overall Summary modal */
     const overallCharts = { bom: null, zcost: null, sales: null, quote: null };
 
-    function setLoading(on, message) {
+    /** Delay before showing overlay so fast APIs do not flash a long spinner. */
+    let loadingShowTimer = null;
+    let loadingToken = 0;
+
+    function setLoading(on, message, opts = {}) {
         if (!window.rptLoader) return;
+        if (loadingShowTimer) {
+            clearTimeout(loadingShowTimer);
+            loadingShowTimer = null;
+        }
         if (on) {
-            window.rptLoader.show({
-                solid: true,
-                message: message || 'Loading…',
-                steps: message
-                    ? [String(message), 'Fetching from SAP…', 'Preparing results…']
-                    : ['Connecting…', 'Loading PO…', 'Preparing validation…'],
-            });
-        } else if (typeof window.rptLoader.hide === 'function') {
-            window.rptLoader.hide(true);
+            const msg = String(message || opts.message || 'Loading Released PO…');
+            const mode = String(opts.mode || '').toLowerCase();
+            let steps = Array.isArray(opts.steps) ? opts.steps.filter(Boolean) : null;
+            let hint = opts.hint != null ? String(opts.hint) : '';
+            if (!steps || !steps.length) {
+                if (mode === 'list') {
+                    steps = [
+                        'Loading purchase orders…',
+                        'Connecting to SAP…',
+                        'Building Released PO list…',
+                    ];
+                    hint = hint || 'Please wait while we fetch data from SAP';
+                } else if (mode === 'validate' || mode === 'bulk') {
+                    steps = [
+                        'Validating purchase orders…',
+                        'Matching lines to costing…',
+                        'Updating status badges…',
+                    ];
+                    hint = hint || 'Bulk validation in progress — this may take a moment';
+                } else if (mode === 'detail') {
+                    steps = [
+                        msg,
+                        'Loading PO items…',
+                        'Validating costing lines…',
+                    ];
+                    hint = hint || 'Opening purchase order detail';
+                } else {
+                    steps = [msg, 'Fetching from SAP…', 'Preparing results…'];
+                }
+            }
+            const token = ++loadingToken;
+            const showNow = () => {
+                if (token !== loadingToken) return;
+                window.rptLoader.show({
+                    solid: true,
+                    kicker: opts.kicker || 'Released PO',
+                    message: steps[0] || msg,
+                    hint,
+                    steps,
+                });
+            };
+            // Skip delay when caller needs an immediate overlay (long SAP calls).
+            const delayMs = opts.immediate === true
+                ? 0
+                : Math.max(0, Number(opts.delayMs != null ? opts.delayMs : 160));
+            if (delayMs === 0) showNow();
+            else loadingShowTimer = setTimeout(showNow, delayMs);
+        } else {
+            loadingToken += 1;
+            if (typeof window.rptLoader.hide === 'function') {
+                window.rptLoader.hide(true);
+            }
         }
     }
 
@@ -2712,8 +2763,6 @@
         updateHdrBrandTriggerUI(parseBrandCodes(hiddenInput?.value || listBrand));
     }
 
-    const COST_STATUS_STORE = 'pcwCostListStatus:v2';
-
     function poStatusKey(po) {
         return String(po || '').replace(/\D/g, '').replace(/^0+/, '') || String(po || '');
     }
@@ -2724,41 +2773,38 @@
         return !!ka && !!kb && ka === kb;
     }
 
-    /** Clear costing list status on every page load/refresh so bulk never keeps stale Valid. */
-    function clearCostStatusStore() {
-        try {
-            localStorage.removeItem(COST_STATUS_STORE);
-            localStorage.removeItem('pcwCostListStatus:v1');
-        } catch (_) { /* ignore */ }
-    }
-    clearCostStatusStore();
+    // Never persist costing status in localStorage — session memory only (listItemCache).
+    try {
+        localStorage.removeItem('pcwCostListStatus:v2');
+        localStorage.removeItem('pcwCostListStatus:v1');
+    } catch (_) { /* ignore */ }
 
-    function readCostStatusStore() {
-        try {
-            const raw = localStorage.getItem(COST_STATUS_STORE);
-            const obj = raw ? JSON.parse(raw) : {};
-            return (obj && typeof obj === 'object') ? obj : {};
-        } catch (_) {
-            return {};
-        }
-    }
-
-    function writeCostStatusForPo(po, payload) {
-        const key = poStatusKey(po);
-        if (!key || !payload) return;
-        try {
-            const all = readCostStatusStore();
-            all[key] = { ...payload, at: Date.now() };
-            localStorage.setItem(COST_STATUS_STORE, JSON.stringify(all));
-        } catch (_) { /* ignore quota */ }
+    /** Session cache of full validate payloads — validate once per PO, then reuse from memory. */
+    function getCachedValidatePayload(po) {
+        const poKey = String(po || '');
+        if (!poKey) return null;
+        const bare = poKey.replace(/^0+/, '') || poKey;
+        const digitKey = poStatusKey(poKey);
+        const padded = bare.length < 10 ? bare.padStart(10, '0') : '';
+        const hit = listItemCache[poKey]
+            || listItemCache[bare]
+            || (digitKey ? listItemCache[digitKey] : null)
+            || (padded ? listItemCache[padded] : null)
+            || null;
+        if (hit && Array.isArray(hit.records)) return hit;
+        return null;
     }
 
-    function storedCostStatus(po) {
-        const key = poStatusKey(po);
-        if (!key) return null;
-        const row = readCostStatusStore()[key];
-        if (!row || !row.status) return null;
-        return row;
+    function clearValidateCache(po) {
+        const poKey = String(po || '');
+        if (!poKey) return;
+        const bare = poKey.replace(/^0+/, '') || poKey;
+        const digitKey = poStatusKey(poKey);
+        const padded = bare.length < 10 ? bare.padStart(10, '0') : '';
+        delete listItemCache[poKey];
+        delete listItemCache[bare];
+        if (digitKey) delete listItemCache[digitKey];
+        if (padded) delete listItemCache[padded];
     }
 
     /*
@@ -2805,14 +2851,7 @@
         return '—';
     }
 
-    function listStatusBadge(st, po) {
-        const poKey = String(po || '');
-        if (poKey && listValidatingPos.has(poKey)) {
-            return `<span class="psc-status-badge is-validating" title="Validating…">
-                <span class="psc-badge-spin" aria-hidden="true"></span>
-                <em>Validating…</em>
-            </span>`;
-        }
+    function listStatusBadge(st) {
         const s = String(st || 'PENDING').toUpperCase().replace(/\s+/g, '_');
         let cls = 'is-pending';
         let icon = 'schedule';
@@ -2885,37 +2924,25 @@
 
     function normalizeListRow(rec) {
         const po = String(rec.purchase_order || '');
-        const cached = listItemCache[po] || listItemCache[po.replace(/^0+/, '')] || listItemCache[poStatusKey(po)] || null;
+        const cached = getCachedValidatePayload(po);
         const items = Number(rec.items_count || 0) || 0;
         let st = workflowListStatus(rec);
         let passed = 0;
         let exceptions = 0;
         let pending = 0;
         const hasCache = !!(cached && Array.isArray(cached.records) && cached.records.length);
-        const stored = storedCostStatus(po);
         if (hasCache) {
             const rollup = costingListStatusFromRecords(cached.records);
             st = rollup.status;
             passed = rollup.passed;
             exceptions = rollup.review;
             pending = rollup.mapping;
-            writeCostStatusForPo(po, {
-                status: rollup.status,
-                passed: rollup.passed,
-                review: rollup.review,
-                mapping: rollup.mapping,
-            });
-        } else if (stored && stored.status) {
-            st = String(stored.status).toUpperCase().replace(/\s+/g, '_');
-            passed = Number(stored.passed || 0) || (st === 'PASSED' ? (items || 1) : 0);
-            exceptions = Number(stored.review || 0) || (st === 'NEED_TO_REVIEW' ? (items || 1) : 0);
-            pending = Number(stored.mapping || 0) || (st === 'MAPPING_REQUIRED' ? (items || 1) : 0);
-            if (st === 'PENDING') pending = items || 1;
         } else if (st === 'PASSED') {
             passed = items || 1;
         } else if (st === 'NEED_TO_REVIEW') {
             exceptions = items || 1;
         } else {
+            // Until validate fills listItemCache, keep counts in Pending (not fake Mapping Required).
             pending = items || 1;
         }
         const totvalue = Number(rec.total_value ?? rec.totvalue ?? rec.net_value ?? 0) || 0;
@@ -2927,7 +2954,7 @@
             _passed: passed,
             _exceptions: exceptions,
             _pending: pending,
-            _validated: hasCache || !!(stored && stored.status),
+            _validated: hasCache,
             items_count: items,
             total_value: totvalue,
             totvalue,
@@ -3131,7 +3158,7 @@
                 footValue += amt;
                 return `<tr class="pcb-row">
                     <td class="num">${sno}</td>
-                    <td>${listStatusBadge(r._validation_status, r.purchase_order)}</td>
+                    <td>${listStatusBadge(r._validation_status)}</td>
                     <td><a class="pcb-po-link" href="${esc(detailUrl(r.purchase_order))}"
                            target="_blank" rel="noopener noreferrer"
                            data-po="${esc(r.purchase_order)}"
@@ -3271,13 +3298,6 @@
         listItemCache[poKey] = prepared;
         if (bare !== poKey) listItemCache[bare] = prepared;
         if (digitKey && digitKey !== poKey && digitKey !== bare) listItemCache[digitKey] = prepared;
-        const rollup = costingListStatusFromRecords(prepared.records || []);
-        writeCostStatusForPo(poKey, {
-            status: rollup.status,
-            passed: rollup.passed,
-            review: rollup.review,
-            mapping: rollup.mapping,
-        });
         syncListRow(poKey);
         if (bare !== poKey) syncListRow(bare);
         // Refresh bulk table badges when detail/list validate finishes
@@ -3287,110 +3307,92 @@
         return prepared;
     }
 
-    async function validateListOne(po) {
-        const poKey = String(po || '');
-        const bare = poKey.replace(/^0+/, '') || poKey;
-        if (listItemCache[poKey] && Array.isArray(listItemCache[poKey].records)) {
-            return listItemCache[poKey];
-        }
-        if (bare !== poKey && listItemCache[bare] && Array.isArray(listItemCache[bare].records)) {
-            listItemCache[poKey] = listItemCache[bare];
-            return listItemCache[bare];
-        }
-        const mat = selectedMat();
-        const params = new URLSearchParams({
-            po: poKey,
-            mat_cat: mat,
-            mode: 'validated',
-            _: String(Date.now()),
-        });
-        const res = await fetch(`${cfg.validateUrl}?${params}`, {
-            headers: { Accept: 'application/json' },
-            credentials: 'same-origin',
-            cache: 'no-store',
-        });
-        const json = await res.json().catch(() => null);
-        if (!res.ok || !json || json.success === false) {
-            throw new Error(json?.message || json?.error || `Validate failed for ${poKey}`);
-        }
-        return cacheListValidateResult(poKey, json.data || json);
-    }
-
-    function enqueueListValidation(pos = []) {
-        pos.map(String).filter((po) => po && !listItemCache[po]).forEach((po) => {
-            if (!listValidateQueue.includes(po)) listValidateQueue.push(po);
-        });
-        if (listValidateQueue.length) void drainListValidateQueue();
-    }
-
-    async function drainListValidateQueue() {
-        if (listRuntimeRunning) return;
-        if (!listValidateQueue.length) {
+    /** One HTTP call for many POs — results stored in listItemCache (memory). */
+    async function validateListBulk(pos = []) {
+        const need = [...new Set(
+            pos.map(String).filter((po) => po && !getCachedValidatePayload(po))
+        )];
+        if (!need.length) {
             setListRuntimeStatus(false);
-            return;
+            listValidatingPos.clear();
+            setLoading(false);
+            return { ok: 0, fail: 0 };
         }
 
         const token = ++listRuntimeToken;
         listRuntimeRunning = true;
-        let done = 0;
-        let fail = 0;
-        const startedWith = listValidateQueue.length;
-        // Inline status only — never re-open full-screen loader for each PO
-        setLoading(false);
-        setListRuntimeStatus(true, `Validating 0/${startedWith}`);
-        renderListTable();
+        listValidateQueue = need.slice();
+        listValidatingPos.clear();
+        setListRuntimeStatus(false);
+        // Full-page loader only — no per-row Validating… badges
+        setLoading(true, `Validating ${need.length} purchase order${need.length === 1 ? '' : 's'}…`, {
+            mode: 'bulk',
+            hint: 'Running a single bulk validation against SAP costing data',
+        });
 
-        const workers = Array.from(
-            { length: Math.min(LIST_VALIDATE_CONCURRENCY, Math.max(1, listValidateQueue.length)) },
-            async () => {
-                while (token === listRuntimeToken) {
-                    const po = listValidateQueue.shift();
-                    if (!po) return;
-                    if (listItemCache[po]) {
-                        done += 1;
-                        continue;
-                    }
-                    listValidatingPos.add(po);
-                    renderListTable();
-                    try {
-                        await validateListOne(po);
-                        if (token !== listRuntimeToken) return;
-                        syncListRow(po);
-                    } catch (_) {
-                        fail += 1;
-                    } finally {
-                        listValidatingPos.delete(po);
-                    }
-                    done += 1;
-                    if (token !== listRuntimeToken) return;
-                    const remaining = listValidateQueue.length;
-                    const total = done + remaining;
-                    setListRuntimeStatus(true, `Validating ${done}/${total}`);
-                    applyListFilter();
+        let ok = 0;
+        let fail = 0;
+        try {
+            const res = await fetch(cfg.validateBulkUrl, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                    pos: need,
+                    mat_cat: selectedMat(),
+                    mode: 'validated',
+                }),
+            });
+            const json = await res.json().catch(() => null);
+            if (token !== listRuntimeToken) return { ok: 0, fail: 0 };
+            if (!res.ok || !json || json.success === false) {
+                throw new Error(json?.message || json?.error || 'Bulk validation failed');
+            }
+            const results = json.data?.results && typeof json.data.results === 'object'
+                ? json.data.results
+                : {};
+            need.forEach((po) => {
+                const row = results[po] || results[po.replace(/^0+/, '')] || null;
+                if (row && row.data) {
+                    cacheListValidateResult(po, row.data);
+                    if (row.success !== false) ok += 1;
+                    else fail += 1;
+                } else {
+                    fail += 1;
+                }
+            });
+            ok = Number(json.data?.ok != null ? json.data.ok : ok) || ok;
+            fail = Number(json.data?.fail != null ? json.data.fail : fail) || fail;
+        } catch (err) {
+            fail = need.length;
+            toast(err.message || 'Bulk validation failed');
+        } finally {
+            if (token === listRuntimeToken) {
+                listRuntimeRunning = false;
+                listValidateQueue = [];
+                listValidatingPos.clear();
+                setListRuntimeStatus(false);
+                setLoading(false);
+                applyListFilter();
+                if (ok > 0 || fail > 0) {
+                    toast(
+                        fail
+                            ? `Validated ${ok} PO(s) · ${fail} failed`
+                            : `Validated ${ok} PO(s)`
+                    );
                 }
             }
-        );
-
-        await Promise.all(workers);
-        if (token !== listRuntimeToken) return;
-
-        listRuntimeRunning = false;
-        listValidatingPos.clear();
-        applyListFilter();
-
-        if (listValidateQueue.length) {
-            void drainListValidateQueue();
-            return;
         }
+        return { ok, fail };
+    }
 
-        setListRuntimeStatus(false);
-        if (done > 0) {
-            toast(
-                fail
-                    ? `Validated ${done - fail} PO(s) · ${fail} failed`
-                    : `Validated ${done} PO(s)`
-            );
-        }
+    function enqueueListValidation(pos = []) {
+        void validateListBulk(pos);
     }
 
     async function fetchList(opts = {}) {
@@ -3419,7 +3421,12 @@
 
         listFetching = true;
         showList();
-        setLoading(true, po ? `Loading PO ${po}…` : 'Loading purchase orders…');
+        setLoading(true, po ? `Loading PO ${po}…` : 'Loading purchase orders…', {
+            mode: 'list',
+            hint: po
+                ? `Searching released purchase order ${po}`
+                : 'Loading the Released PO list from SAP',
+        });
         if ($('pscListBody')) {
             $('pscListBody').innerHTML = '<tr class="pcb-empty"><td colspan="19">Loading purchase orders…</td></tr>';
         }
@@ -3439,26 +3446,25 @@
             listServerTotal = Number(data.total || records.length) || 0;
             listPageCount = Number(data.page_count || Math.max(1, Math.ceil(listServerTotal / listPageSize))) || 1;
             listTotals = data.totals && typeof data.totals === 'object' ? data.totals : null;
-            if (opts.resetCache !== false) listItemCache = Object.create(null);
+            // Only wipe session validate cache on explicit filter/approval refresh — never on paging.
+            if (opts.resetCache === true) listItemCache = Object.create(null);
+            // List payload → listRows (memory). Then validate only missing POs into listItemCache.
             listRows = records.map((r) => normalizeListRow(r));
             listLoadedOnce = true;
             listQuickQ = String($('pscListSearch')?.value || '');
             applyListFilter();
             setUrlPo('', { list: true });
-            setLoading(false);
             listFetching = false;
-            // Always re-validate visible rows this session (do not trust stale localStorage Valid
-            // when detail already shows Mapping Required for the same PO).
             const needValidate = listRows
                 .map((r) => String(r.purchase_order || ''))
-                .filter((po) => {
-                    if (!po) return false;
-                    if (listItemCache[po] || listItemCache[po.replace(/^0+/, '')] || listItemCache[poStatusKey(po)]) {
-                        return false;
-                    }
-                    return true;
-                });
-            if (needValidate.length) enqueueListValidation(needValidate);
+                .filter((po) => po && !getCachedValidatePayload(po));
+            if (needValidate.length) {
+                // Keep full-page loader through bulk validate (no row-wise spinners).
+                void validateListBulk(needValidate);
+            } else {
+                setListRuntimeStatus(false);
+                setLoading(false);
+            }
         } catch (err) {
             listRows = [];
             listFiltered = [];
@@ -3467,9 +3473,9 @@
             listTotals = null;
             renderListTable();
             toast(err.message || 'Unable to load purchase orders');
+            setLoading(false);
         } finally {
             listFetching = false;
-            setLoading(false);
         }
     }
 
@@ -4282,7 +4288,11 @@
         return `No PO items found for ${d || '—'}. Check the full PO number and try again.`;
     }
 
-    async function openPo(po) {
+    /**
+     * @param {string} po
+     * @param {{ force?: boolean, quiet?: boolean, keepItem?: boolean }} [opts]
+     */
+    async function openPo(po, opts = {}) {
         const clean = digits(po);
         if (!clean) {
             const err = $('pscLookupError');
@@ -4299,18 +4309,45 @@
         showDetail();
         setUrlPo(activePo);
 
+        const force = opts.force === true;
+        const quiet = opts.quiet === true;
+        const keepItemKey = opts.keepItem ? String(activeItemKey || '') : '';
+        if (force) clearValidateCache(activePo);
+
         try {
-            setLoading(true, `Validating PO ${activePo}…`);
-            let json = await fetchValidatePayload(activePo);
-            applyValidatePayload(json);
+            // Reuse session validate cache — avoid calling /validate again for the same PO.
+            const cachedPayload = force ? null : getCachedValidatePayload(activePo);
+            let json;
+            if (cachedPayload) {
+                // Memory hit is instant — never leave a full-page spinner on cache opens.
+                json = { success: true, data: cachedPayload };
+                applyValidatePayload(json);
+            } else {
+                if (!quiet) {
+                    setLoading(true, `Validating PO ${activePo}…`, {
+                        mode: 'detail',
+                        immediate: true,
+                    });
+                }
+                json = await fetchValidatePayload(activePo);
+                applyValidatePayload(json);
+            }
 
             // Incomplete short PO → retry left-padded 10-digit (same as SAP EBELN)
             if (!asideItems.length && activePo.length < 10) {
                 const padded = activePo.padStart(10, '0');
                 if (padded !== activePo) {
-                    setLoading(true, `Validating PO ${padded}…`);
+                    const cachedPadded = force ? null : getCachedValidatePayload(padded);
+                    if (!cachedPadded && !quiet) {
+                        setLoading(true, `Validating PO ${padded}…`, {
+                            mode: 'detail',
+                            immediate: true,
+                        });
+                    }
                     try {
-                        const paddedJson = await fetchValidatePayload(padded);
+                        const paddedJson = cachedPadded
+                            ? { success: true, data: cachedPadded }
+                            : await fetchValidatePayload(padded);
                         const paddedRecords = applyValidatePayload(paddedJson);
                         if (paddedRecords.length) {
                             activePo = padded.replace(/^0+/, '') || padded;
@@ -4328,7 +4365,10 @@
             renderDetailShell();
             syncPassButton();
             if (asideItems.length) {
-                selectItem(asideItems[0].key, { openMap: false });
+                const nextKey = keepItemKey && asideItems.some((it) => it.key === keepItemKey)
+                    ? keepItemKey
+                    : asideItems[0].key;
+                selectItem(nextKey, { openMap: false });
                 void loadChargesFromSap(activePo);
             } else {
                 renderEmptyItem();
@@ -4351,6 +4391,30 @@
             renderDetailShell();
             renderEmptyItem();
             syncPassButton();
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    /** After manual map: refresh from SAP without blocking the UI on a full-page spinner. */
+    async function softRefreshActivePo() {
+        const po = activePo;
+        if (!po) return;
+        clearValidateCache(po);
+        try {
+            const json = await fetchValidatePayload(po);
+            if (digits(activePo) !== digits(po)) return;
+            applyValidatePayload(json);
+            renderDetailShell();
+            const keep = String(activeItemKey || '');
+            const nextKey = keep && asideItems.some((it) => it.key === keep)
+                ? keep
+                : (asideItems[0]?.key || '');
+            if (nextKey) selectItem(nextKey, { openMap: false });
+            syncPassButton();
+            void loadChargesFromSap(po, { force: true });
+        } catch (_) {
+            // Keep the locally applied mapping UI if silent refresh fails.
         } finally {
             setLoading(false);
         }
@@ -6685,23 +6749,38 @@
         }
         const wasRemap = String($('pscMatchApplyLabel')?.textContent || '').includes('Update')
             || hasCostingLink(matchRow);
-        // Same order as workbench: apply locally → persist → refresh
+        const keepItem = String(activeItemKey || matchRow?.key || '');
+        // Same order as workbench: apply locally → persist → refresh UI (no stuck full-page spinner)
         matchRow.matched_line_key = matchPickKey;
         applyCostLineToRow(matchRow, line);
-        const saved = await persistManualMapping(matchRow, line);
-        if (applyBtn) {
-            applyBtn.disabled = false;
-            applyBtn.removeAttribute('aria-busy');
-        }
-        closeMatchPicker();
-        if (saved) {
-            toast(wasRemap ? 'Mapping updated — revalidating…' : 'Mapping saved — revalidating…');
-            if (activePo) await openPo(activePo);
-        } else {
+        try {
+            const saved = await persistManualMapping(matchRow, line);
+            closeMatchPicker();
             asideItems = buildAsideItems(validatePayload?.records || []);
+            if (activePo && validatePayload) {
+                cacheListValidateResult(activePo, validatePayload);
+            }
             renderDetailShell();
-            selectItem(activeItemKey || asideItems[0]?.key, { openMap: false });
+            const nextKey = keepItem && asideItems.some((it) => it.key === keepItem)
+                ? keepItem
+                : (asideItems[0]?.key || '');
+            if (nextKey) selectItem(nextKey, { openMap: false });
             syncPassButton();
+            if (saved) {
+                toast(wasRemap ? 'Mapping updated' : 'Mapping saved');
+                // Background SAP refresh — do not block UI with "Opening from session cache"
+                void softRefreshActivePo();
+            } else {
+                toast('Mapped locally — server save failed', 4500);
+            }
+        } catch (err) {
+            toast(err?.message || 'Could not apply mapping', 4500);
+        } finally {
+            if (applyBtn) {
+                applyBtn.disabled = false;
+                applyBtn.removeAttribute('aria-busy');
+            }
+            setLoading(false);
         }
     }
 

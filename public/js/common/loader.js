@@ -8,6 +8,8 @@
 
     const overlay = document.getElementById('rptSpinner');
     const msgEl = document.getElementById('rptLoaderMsg');
+    const hintEl = document.getElementById('rptLoaderHint');
+    const kickerEl = document.getElementById('rptLoaderKicker');
     const pctEl = document.getElementById('rptLoaderPct');
     const stepEl = document.getElementById('rptLoaderStep');
     const barEl = document.getElementById('rptLoaderBar');
@@ -43,11 +45,37 @@
         overlay.setAttribute('aria-label', String(text));
     }
 
+    function setHint(text) {
+        if (!hintEl) return;
+        const t = text == null ? '' : String(text).trim();
+        if (!t) {
+            hintEl.hidden = true;
+            hintEl.textContent = '';
+            return;
+        }
+        hintEl.hidden = false;
+        hintEl.textContent = t;
+    }
+
+    function setKicker(text) {
+        if (!kickerEl) return;
+        const t = text == null ? '' : String(text).trim();
+        if (!t) {
+            kickerEl.hidden = true;
+            kickerEl.textContent = '';
+            return;
+        }
+        kickerEl.hidden = false;
+        kickerEl.textContent = t;
+    }
+
     function setPct(value) {
         pct = Math.max(0, Math.min(100, Math.round(value)));
         if (pctEl) pctEl.textContent = pct + '%';
-        if (determinate && barEl) {
+        // Keep bar width in sync with % (indeterminate + determinate).
+        if (barEl) {
             barEl.style.width = pct + '%';
+            barEl.style.transform = 'none';
         }
     }
 
@@ -86,7 +114,11 @@
     function start() {
         if (timer) return;
         determinate = false;
-        if (barEl) barEl.style.width = '';
+        overlay.classList.add('is-progress');
+        if (barEl) {
+            barEl.style.width = '0%';
+            barEl.style.transform = 'none';
+        }
         setPct(0);
         timer = setInterval(tick, 120);
         startStepCycle();
@@ -139,6 +171,8 @@
         const msg = options.message || options.title || options.label || '';
         if (msg) setMessage(msg);
         else if (steps.length) setMessage(steps[0]);
+        setHint(options.hint || options.subtitle || '');
+        setKicker(options.kicker || options.eyebrow || '');
 
         visible = true;
         overlay.hidden = false;
@@ -175,14 +209,22 @@
         setPct(100);
         stop();
         clearSafety();
-        window.setTimeout(function () {
+        const finish = function () {
             if (visible) return;
             overlay.hidden = true;
             overlay.classList.remove('is-solid', 'is-progress');
             document.body.classList.remove('rpt-loading');
             if (barEl) barEl.style.width = '';
             setPct(0);
-        }, 120);
+            setHint('');
+            setKicker('');
+        };
+        // Force-hide immediately so API success never leaves a stuck spinner
+        if (force) {
+            finish();
+            return;
+        }
+        window.setTimeout(finish, 80);
     }
 
     window.rptLoader = {
@@ -190,6 +232,8 @@
         show: show,
         hide: hide,
         message: setMessage,
+        hint: setHint,
+        kicker: setKicker,
         progress(done, total, message) {
             if (!visible || overlay.hidden) show();
             determinate = true;

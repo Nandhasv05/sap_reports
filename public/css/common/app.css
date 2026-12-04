@@ -1,4 +1,4 @@
-/*
+﻿/*
  * AUTHOR : NANDHAKUMAR S V
  * DATE : 03/09/2026
  * DESCRIPTION : App CSS
@@ -542,8 +542,8 @@ body.rpt-body {
 }
 .proc-table .proc-pr-table thead th.is-sortable { cursor: pointer; }
 .proc-table .proc-pr-table thead th.is-sortable:hover { color: #be123c; }
-.proc-table .proc-pr-table thead th.is-sorted-asc::after { content: ' ▲'; font-size: 8px; color: #be123c; }
-.proc-table .proc-pr-table thead th.is-sorted-desc::after { content: ' ▼'; font-size: 8px; color: #be123c; }
+.proc-table .proc-pr-table thead th.is-sorted-asc::after { content: ' â–²'; font-size: 8px; color: #be123c; }
+.proc-table .proc-pr-table thead th.is-sorted-desc::after { content: ' â–¼'; font-size: 8px; color: #be123c; }
 .proc-table .proc-pr-table tbody tr:nth-child(even) td { background: #fcfcfd; }
 .proc-table .proc-pr-table tbody tr:hover td { background: #fff1f2; }
 .proc-table .proc-pr-table tfoot th {
@@ -3350,8 +3350,8 @@ body.so-canvas-open {
 .is-purchase-order .rpt-table thead tr.rpt-header-row th.is-sortable:hover { background: #e0e7ff; }
 .is-purchase-order .rpt-table thead tr.rpt-header-row th.is-sorted-asc,
 .is-purchase-order .rpt-table thead tr.rpt-header-row th.is-sorted-desc { background: #c7d2fe; color: #312e81; }
-.po-page-table thead th.is-sorted-asc .th-content span::after { content: ' ▲'; font-size: 9px; }
-.po-page-table thead th.is-sorted-desc .th-content span::after { content: ' ▼'; font-size: 9px; }
+.po-page-table thead th.is-sorted-asc .th-content span::after { content: ' â–²'; font-size: 9px; }
+.po-page-table thead th.is-sorted-desc .th-content span::after { content: ' â–¼'; font-size: 9px; }
 .po-page-table .po-desc { white-space: normal; min-width: 220px; max-width: 340px; line-height: 1.4; }
 .po-page-table td.po-col-sos { white-space: normal; min-width: 150px; }
 .po-page-table td.po-value { font-weight: 700; color: #0f172a; }
@@ -3448,7 +3448,7 @@ body.so-canvas-open {
 .po-back-nav .material-icons-round {
     font-size: 18px;
 }
-/* Purchase Order list header — brand | filters | profile */
+/* Purchase Order list header â€” brand | filters | profile */
 .is-purchase-order.is-po-list .rpt-bar {
     display: flex;
     flex-direction: row;
@@ -4452,7 +4452,7 @@ body.po-drawer-open { overflow: hidden; }
     }
 }
 
-/* Header-embedded pills bar — override the standalone style */
+/* Header-embedded pills bar â€” override the standalone style */
 .rpt-trims-bar {
     display: flex;
     flex-wrap: wrap;
@@ -4788,7 +4788,7 @@ body.po-drawer-open { overflow: hidden; }
 .rpt-cat-badge.cat-other        { color: #64748b; background: #f8fafc; border-color: #cbd5e1; }
 
 /* ============================================================
-   Group By — Category Header Rows
+   Group By â€” Category Header Rows
    ============================================================ */
 .rpt-group-header-row td {
     background: linear-gradient(90deg, #f8fafc 0%, #f1f5f9 100%);
@@ -4832,7 +4832,7 @@ body.po-drawer-open { overflow: hidden; }
 }
 .rpt-group-header-row.is-collapsed .rpt-group-chevron { transform: rotate(180deg); }
 
-/* ── BOM Qty Trend Indicators (Cards & Table Row-by-Row) ── */
+/* â”€â”€ BOM Qty Trend Indicators (Cards & Table Row-by-Row) â”€â”€ */
 
 .stat-value-wrap {
     display: flex;
@@ -5141,9 +5141,9 @@ body.po-drawer-open { overflow: hidden; }
     .rpt-tb-legend   { display: none; }
 }
 
-/* ── Mobile Responsive ─────────────────────────────────── */
+/* â”€â”€ Mobile Responsive â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
-/* Tablet – up to 900px */
+/* Tablet â€“ up to 900px */
 @media (max-width: 900px) {
     .rpt-stats {
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -5181,7 +5181,7 @@ body.po-drawer-open { overflow: hidden; }
     }
 }
 
-/* Mobile – up to 600px */
+/* Mobile â€“ up to 600px */
 @media (max-width: 600px) {
     .rpt-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5266,7 +5266,7 @@ body.po-drawer-open { overflow: hidden; }
     }
 }
 
-/* Very small – up to 400px */
+/* Very small â€“ up to 400px */
 @media (max-width: 400px) {
     .rpt-stats {
         grid-template-columns: 1fr 1fr;
@@ -6821,7 +6821,7 @@ body.proc-drawer-open {
     color: #dc2626;
 }
 
-/* Admin modals — User Access Control / Audit Log */
+/* Admin modals â€” User Access Control / Audit Log */
 body.hub-modal-open { overflow: hidden; }
 .hub-modal-backdrop {
     position: fixed;
@@ -8280,7 +8280,7 @@ td[data-hover-type]:hover {
     opacity: .72;
 }
 
-/* Sent PO modal — user + auto email + remarks + send mail */
+/* Sent PO modal â€” user + auto email + remarks + send mail */
 body.pcw-sent-open { overflow: hidden; }
 .pcw-sent-shell {
     position: fixed;
@@ -9662,7 +9662,7 @@ td[data-col-id="actions"] {
     opacity: .45;
     cursor: not-allowed;
 }
-/* Manual Costing Mapping — right offcanvas (not full screen) */
+/* Manual Costing Mapping â€” right offcanvas (not full screen) */
 body.pcw-match-offcanvas-open { overflow: hidden; }
 .pcw-match-offcanvas {
     position: fixed;
@@ -9715,7 +9715,7 @@ body.pcw-match-offcanvas-open { overflow: hidden; }
     padding: 12px 14px 14px;
     overflow: hidden;
 }
-/* Full-width PO values — 2 rows only */
+/* Full-width PO values â€” 2 rows only */
 .pcw-match-meta {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -10172,7 +10172,7 @@ body.pcw-match-offcanvas-open { overflow: hidden; }
     width: 100%;
 }
 
-/* Manual Costing Mapping — responsive breakpoints */
+/* Manual Costing Mapping â€” responsive breakpoints */
 @media (max-width: 1200px) {
     .pcw-match-layout {
         overflow: auto;
@@ -11751,16 +11751,16 @@ body.pcw-card-offcanvas-open { overflow: hidden; }
 }
 .pcw-unified-table .pcw-row.is-review-row td.pcw-hl-cost,
 .pcw-unified-table .pcw-row.is-unmatched-row td.pcw-hl-cost {
-    background: #fef08a !important; /* Mapping Required / Ambiguous — yellow */
+    background: #fef08a !important; /* Mapping Required / Ambiguous â€” yellow */
     color: #854d0e;
 }
 .pcw-unified-table .pcw-row.is-fail-row td.pcw-hl-cost,
 .pcw-unified-table .pcw-row.is-cost-mismatch td.pcw-hl-cost,
 .pcw-unified-table td.pcw-hl-cost.is-cost-over {
-    background: #fecaca !important; /* Actual > Budget — red */
+    background: #fecaca !important; /* Actual > Budget â€” red */
     color: #991b1b;
 }
-/* Actual ≤ Budget (e.g. 1.8 ≤ 2.2491) — green; cell class wins over row fail */
+/* Actual â‰¤ Budget (e.g. 1.8 â‰¤ 2.2491) â€” green; cell class wins over row fail */
 .pcw-unified-table .pcw-row.is-pass-row td.pcw-hl-cost,
 .pcw-unified-table td.pcw-hl-cost.is-cost-under {
     background: #bbf7d0 !important;
@@ -12141,7 +12141,7 @@ body.pcw-pdf-open { overflow: hidden; }
     min-height: 36px;
     padding: 0 16px;
 }
-/* Full table view — no Scroll Body Only / Expand Table; page scrolls, table shows all rows */
+/* Full table view â€” no Scroll Body Only / Expand Table; page scrolls, table shows all rows */
 .is-costing-workbench .rpt-table-wrap,
 .is-costing-workbench .rpt-table-wrap.is-full-view,
 .is-costing-workbench .rpt-table-wrap.is-scroll-body,
@@ -12561,7 +12561,7 @@ body.pcw-pdf-open { overflow: hidden; }
     transition: width .2s ease;
 }
 
-/* KPI cards — clean modern stat cards */
+/* KPI cards â€” clean modern stat cards */
 .pcb-kpis {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -13015,7 +13015,7 @@ body.pcw-pdf-open { overflow: hidden; }
     -webkit-overflow-scrolling: touch;
 }
 
-/* Released Po — first-screen filter lookup (Fabric Utilization style) */
+/* Released Po â€” first-screen filter lookup (Fabric Utilization style) */
 .rpt-app.is-po-costing.is-released-lookup .poc-released-header-filters {
     display: none !important;
 }
@@ -13023,7 +13023,7 @@ body.pcw-pdf-open { overflow: hidden; }
 .rpt-app.is-po-costing.is-released-lookup .poc-landing {
     background: transparent;
 }
-/* Flush shell under topbar — no inset gap beside sidenav */
+/* Flush shell under topbar â€” no inset gap beside sidenav */
 .rpt-app.is-po-costing.is-released-lookup .poc-body.is-full-width .poc-landing {
     padding: 0;
     overflow: hidden;
@@ -14023,7 +14023,7 @@ body.pcb-offcanvas-open { overflow: hidden; }
     accent-color: #4f46e5;
     cursor: pointer;
 }
-/* Outer wrap stays panel-width; only inner .pcb-oc-table-scrollx scrolls L→R */
+/* Outer wrap stays panel-width; only inner .pcb-oc-table-scrollx scrolls Lâ†’R */
 .pcb-oc-table-wrap.pcw-table-wrap,
 .pcb-oc-table-wrap {
     border: 1px solid #cbd5e1;
@@ -14041,7 +14041,7 @@ body.pcb-offcanvas-open { overflow: hidden; }
     align-self: stretch;
     box-sizing: border-box;
 }
-/* Horizontal scroll only — height follows all rows */
+/* Horizontal scroll only â€” height follows all rows */
 .pcb-oc-table-wrap .pcb-oc-table-scrollx {
     display: block;
     width: 100%;
@@ -15035,7 +15035,7 @@ button.pcb-remarks-btn:active {
 }
 
 /* ==========================================================================
-   Fabric Sale Order — Production-style lookup → dashboard → 90% offcanvas
+   Fabric Sale Order â€” Production-style lookup â†’ dashboard â†’ 90% offcanvas
    ========================================================================== */
 .rpt-app.is-fabric-sale {
     --rpt: #0e7490;
@@ -16058,7 +16058,7 @@ html, body {
     }
 }
 
-/* 10. Catalog Hub (.hub-header, .hub-cards-grid) — 4 cards / row on desktop */
+/* 10. Catalog Hub (.hub-header, .hub-cards-grid) â€” 4 cards / row on desktop */
 .hub-cards-grid {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -16131,7 +16131,7 @@ html, body {
 }
 
 /* ==========================================================================
-   PO Costing Validation — ops console (v2 light rail + open lookup)
+   PO Costing Validation â€” ops console (v2 light rail + open lookup)
    ========================================================================== */
 html:has(.rpt-app.is-po-costing),
 body:has(.rpt-app.is-po-costing) {
@@ -16184,7 +16184,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing > .hub-footer {
     margin-top: 0;
     flex-shrink: 0;
-    /* Flex sibling pins the footer — sticky caused it to paint over the Launch CTA */
+    /* Flex sibling pins the footer â€” sticky caused it to paint over the Launch CTA */
     position: relative;
     bottom: auto;
     z-index: 20;
@@ -16614,7 +16614,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     box-shadow: 0 8px 18px rgba(29, 78, 216, .22);
 }
 
-/* Theme: Receive (teal → cyan) */
+/* Theme: Receive (teal â†’ cyan) */
 .rpt-app.is-po-costing .poc-panel-frame.is-theme-receive .poc-panel-bar {
     background: linear-gradient(135deg, #7c3aed 0%, #7c3aed 55%, #8b5cf6 100%);
 }
@@ -16626,7 +16626,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     box-shadow: none;
 }
 
-/* Theme: Sent (sky → indigo) */
+/* Theme: Sent (sky â†’ indigo) */
 .rpt-app.is-po-costing .poc-panel-frame.is-theme-sent .poc-panel-bar {
     background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 60%, #4338ca 100%);
 }
@@ -16638,7 +16638,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     box-shadow: none;
 }
 
-/* Theme: Approved (emerald → lime) */
+/* Theme: Approved (emerald â†’ lime) */
 .rpt-app.is-po-costing .poc-panel-frame.is-theme-approved .poc-panel-bar {
     background: linear-gradient(135deg, #047857 0%, #059669 50%, #65a30d 100%);
 }
@@ -16736,7 +16736,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
 }
 .rpt-app.is-po-costing .poc-aside-empty.is-error { color: #b91c1c; }
 
-/* Receive / Sent mailbox table — full width */
+/* Receive / Sent mailbox table â€” full width */
 .rpt-app.is-po-costing .poc-mailbox-table-wrap {
     width: 100%;
     flex: 1;
@@ -16797,7 +16797,7 @@ body.rpt-body:has(.rpt-app.is-po-costing) {
     background: #eff6ff;
 }
 
-/* Receive / Sent — workbench-style summary cards + rpt table */
+/* Receive / Sent â€” workbench-style summary cards + rpt table */
 .rpt-app.is-po-costing .poc-panel-frame.is-rpt-style {
     background: #f4f7f5;
     border-color: #d7e3dc;
@@ -18061,7 +18061,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     font-size: 12px;
 }
 
-/* PO Validation History — report-table UI + full viewport */
+/* PO Validation History â€” report-table UI + full viewport */
 .rpt-app.is-po-validation-history {
     --rpt: #7c3aed;
     --rpt-soft: #f3e8ff;
@@ -18400,7 +18400,7 @@ a.rpt-app.is-po-costing .poc-submit.is-related {
     }
 }
 
-/* Past PO Log — header filters + table */
+/* Past PO Log â€” header filters + table */
 .rpt-app.is-po-pass-log {
     --rpt: #7c3aed;
     --rpt-soft: #f3e8ff;
@@ -19160,7 +19160,7 @@ body.pcw-pass-only .pcw-esign-drag-ghost {
 .pcw-esign-panel.is-tools-collapsed .pcw-esign-tools-toggle {
     display: inline-flex;
 }
-/* Hide toggle while split view is open — use side-foot Hide instead */
+/* Hide toggle while split view is open â€” use side-foot Hide instead */
 .pcw-esign-side-collapse {
     display: inline-flex;
     align-items: center;
@@ -19652,7 +19652,7 @@ body.pcw-esign-dragging-sig .pcw-esign-pdf-page {
     border-color: #4f46e5;
     color: #fff;
 }
-/* Approved only after Pass PO — eSign toolbar open keeps it hidden */
+/* Approved only after Pass PO â€” eSign toolbar open keeps it hidden */
 #pcwEsignApprove,
 #pcwEsignApproveHint {
     display: none !important;
@@ -19890,7 +19890,7 @@ body.pcw-esign-dragging-sig .pcw-esign-pdf-page {
     user-select: none;
 }
 .pcw-esign-stamp.is-live {
-    /* placed signature + Mumbai time — no blue box */
+    /* placed signature + Mumbai time â€” no blue box */
 }
 .pcw-esign-stamp:active {
     cursor: grabbing;
@@ -20071,7 +20071,7 @@ body.pcw-esign-dragging-sig .pcw-esign-pdf-page {
 
 
 /* ==========================================================================
-   PO COSTING VALIDATION — MODERN COLORFUL & FULLY RESPONSIVE UI
+   PO COSTING VALIDATION â€” MODERN COLORFUL & FULLY RESPONSIVE UI
    ========================================================================== */
 
 html:has(.rpt-app.is-po-costing),
@@ -20094,7 +20094,7 @@ body:has(.rpt-app.is-po-costing) {
     overflow: hidden;
 }
 
-/* 1. Main Header — pinned in the fixed shell (does not scroll) */
+/* 1. Main Header â€” pinned in the fixed shell (does not scroll) */
 .rpt-app.is-po-costing > .rpt-bar {
     position: relative;
     z-index: 50;
@@ -20102,7 +20102,7 @@ body:has(.rpt-app.is-po-costing) {
     box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
 }
 
-/* 2. Top Navigation Tabs Bar (legacy — navigation moved to left aside) */
+/* 2. Top Navigation Tabs Bar (legacy â€” navigation moved to left aside) */
 .rpt-app.is-po-costing .poc-top-nav-bar {
     display: none !important;
 }
@@ -20239,7 +20239,7 @@ body:has(.rpt-app.is-po-costing) {
     border-color: #ffffff;
 }
 
-/* 3. Main Body & Panels — left icon aside + content */
+/* 3. Main Body & Panels â€” left icon aside + content */
 .rpt-app.is-po-costing .poc-body.is-full-width {
     width: 100%;
     flex: 1;
@@ -20279,7 +20279,7 @@ body:has(.rpt-app.is-po-costing) {
     justify-content: flex-start;
     padding: clamp(18px, 3.5vh, 32px) 24px 28px;
 }
-/* Dashboard Find PO — keep shell centered without clipping the Launch button */
+/* Dashboard Find PO â€” keep shell centered without clipping the Launch button */
 .rpt-app.is-po-costing.is-lookup .poc-body.is-full-width .poc-panel[data-panel="dashboard"].is-active {
     width: min(640px, 100%);
     flex: 0 0 auto;
@@ -20876,14 +20876,26 @@ body:has(.rpt-app.is-po-costing) {
     }
 }
 
-/* ===== PO Costing Workflow Assignment ===== */
+/* ===== PO Costing Workflow Assignment (classic board) ===== */
 .pcw-workflow {
+    --wf-ink: #0f172a;
+    --wf-muted: #64748b;
+    --wf-line: #e2e8e4;
     margin: 12px 14px 8px;
     padding: 14px 16px 12px;
     border: 1px solid #d7e3dc;
     border-radius: 14px;
     background: linear-gradient(180deg, #f7fbf9 0%, #fff 48%);
     box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
+    box-sizing: border-box;
+}
+.pcw-workflow *,
+.pcw-workflow *::before,
+.pcw-workflow *::after { box-sizing: border-box; }
+.pcw-workflow.is-classic {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 .pcw-workflow-head {
     display: flex;
@@ -20891,13 +20903,13 @@ body:has(.rpt-app.is-po-costing) {
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
 }
 .pcw-workflow-head-left {
     display: flex;
     gap: 12px;
     align-items: flex-start;
     min-width: 0;
+    flex: 1;
 }
 .pcw-workflow-ico {
     width: 40px;
@@ -20921,19 +20933,22 @@ body:has(.rpt-app.is-po-costing) {
 .pcw-workflow-head h3 {
     margin: 2px 0 4px;
     font-size: 1.05rem;
-    color: #0f172a;
+    color: var(--wf-ink);
     letter-spacing: -.01em;
+    font-weight: 800;
 }
 .pcw-workflow-sub {
     margin: 0;
     font-size: 12.5px;
-    color: #64748b;
-    max-width: 52ch;
+    color: var(--wf-muted);
+    max-width: 62ch;
+    line-height: 1.4;
 }
 .pcw-workflow-summary {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    align-items: center;
 }
 .pcw-wf-pill {
     display: inline-flex;
@@ -20946,43 +20961,23 @@ body:has(.rpt-app.is-po-costing) {
     white-space: nowrap;
 }
 .pcw-wf-pill .material-icons-round { font-size: 15px; }
-.pcw-wf-pill.is-viewer { background: #e0f2fe; color: #0369a1; }
 .pcw-wf-pill.is-approver { background: #dcfce7; color: #15803d; }
 .pcw-wf-pill.is-daily { background: #ffedd5; color: #c2410c; }
+.pcw-wf-pill.is-mapping { background: #fef9c3; color: #a16207; }
+
 .pcw-workflow-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
-}
-.pcw-workflow-card[data-role="daily_report"] .pcw-workflow-card-head .material-icons-round {
-    color: #c2410c;
-    background: #ffedd5;
-}
-.pcw-workflow-card[data-role="daily_report"] .pcw-wf-chip {
-    background: #ffedd5;
-    color: #9a3412;
-    border-color: #fdba74;
-}
-.pcw-wf-chip.is-external {
-    background: #fff7ed;
-    border-style: dashed;
-}
-.pcw-wf-chip .pcw-wf-chip-ico {
-    font-size: 14px !important;
-    opacity: .85;
-}
-.pcw-workflow-suggest .is-external-email strong {
-    color: #c2410c;
-}
-.pcw-workflow-suggest .is-external-email span {
-    color: #9a3412;
+    align-items: stretch;
 }
 .pcw-workflow-card {
     position: relative;
     padding: 12px;
-    border: 1px solid #e2e8e4;
+    border: 1px solid var(--wf-line);
     border-radius: 12px;
     background: #fff;
+    min-width: 0;
 }
 .pcw-workflow-card-head {
     display: flex;
@@ -21002,20 +20997,68 @@ body:has(.rpt-app.is-po-costing) {
     flex-shrink: 0;
 }
 .pcw-workflow-card[data-role="approver"] .pcw-workflow-card-head > .material-icons-round {
-    background: #f3e8ff;
+    background: #dcfce7;
     color: #15803d;
+}
+.pcw-workflow-card[data-role="daily_report"] .pcw-workflow-card-head > .material-icons-round {
+    background: #ffedd5;
+    color: #c2410c;
+}
+.pcw-workflow-card.is-mapping-required {
+    border-color: #fde68a;
+    background: linear-gradient(180deg, #fffbeb 0%, #fff 42%);
+}
+.pcw-workflow-card.is-mapping-required .pcw-workflow-card-head > .material-icons-round {
+    background: #fef08a;
+    color: #a16207;
 }
 .pcw-workflow-card-head strong {
     display: block;
     font-size: 13.5px;
-    color: #0f172a;
+    color: var(--wf-ink);
+    font-weight: 800;
 }
 .pcw-workflow-card-head p {
     margin: 2px 0 0;
     font-size: 11.5px;
-    color: #64748b;
+    color: var(--wf-muted);
     line-height: 1.35;
 }
+
+.pcw-wf-map-toolbar {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+    align-items: stretch;
+}
+.pcw-wf-brand-select {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+}
+.pcw-wf-brand-select select {
+    width: 100%;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid #d7e0dc;
+    border-radius: 10px;
+    background: #f8faf9;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    outline: none;
+}
+.pcw-wf-brand-select select:focus {
+    border-color: #ca8a04;
+    box-shadow: 0 0 0 3px rgba(202, 138, 4, .15);
+    background: #fff;
+}
+
 .pcw-workflow-search {
     display: flex;
     align-items: center;
@@ -21031,6 +21074,22 @@ body:has(.rpt-app.is-po-costing) {
     box-shadow: 0 0 0 3px rgba(124, 58, 237, .12);
     background: #fff;
 }
+.pcw-workflow-card[data-role="approver"] .pcw-workflow-search:focus-within {
+    border-color: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, .12);
+}
+.pcw-workflow-card[data-role="daily_report"] .pcw-workflow-search:focus-within {
+    border-color: #ea580c;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, .12);
+}
+.pcw-workflow-search.is-map:focus-within {
+    border-color: #ca8a04;
+    box-shadow: 0 0 0 3px rgba(202, 138, 4, .12);
+}
+.pcw-workflow-search.is-map input:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
 .pcw-workflow-search .material-icons-round { font-size: 18px; color: #94a3b8; }
 .pcw-workflow-search input {
     flex: 1;
@@ -21042,11 +21101,12 @@ body:has(.rpt-app.is-po-costing) {
     font-weight: 600;
     outline: none;
 }
+
 .pcw-workflow-suggest {
     position: absolute;
     left: 12px;
     right: 12px;
-    z-index: 8;
+    z-index: 12;
     margin-top: 4px;
     max-height: 200px;
     overflow: auto;
@@ -21062,6 +21122,7 @@ body:has(.rpt-app.is-po-costing) {
     text-align: left;
     gap: 8px;
     align-items: center;
+    justify-content: space-between;
     padding: 9px 12px;
     border: 0;
     border-bottom: 1px solid #f1f5f9;
@@ -21073,6 +21134,9 @@ body:has(.rpt-app.is-po-costing) {
 .pcw-workflow-suggest button:hover { background: #faf5ff; }
 .pcw-workflow-suggest button strong { color: #0f172a; }
 .pcw-workflow-suggest button span { color: #64748b; font-size: 11px; }
+.pcw-workflow-suggest .is-external-email strong { color: #c2410c; }
+.pcw-workflow-suggest .is-external-email span { color: #9a3412; }
+
 .pcw-workflow-chips {
     display: flex;
     flex-wrap: wrap;
@@ -21084,18 +21148,32 @@ body:has(.rpt-app.is-po-costing) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    max-width: 100%;
     padding: 4px 8px;
     border-radius: 999px;
-    background: #f3e8ff;
-    color: #7c3aed;
-    font-size: 12px;
-    font-weight: 700;
-    border: 1px solid #a7f3d0;
-}
-.pcw-workflow-card[data-role="approver"] .pcw-wf-chip {
     background: #f0fdf4;
     color: #15803d;
-    border-color: #bbf7d0;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid #bbf7d0;
+}
+.pcw-workflow-card[data-role="daily_report"] .pcw-wf-chip {
+    background: #ffedd5;
+    color: #9a3412;
+    border-color: #fdba74;
+}
+.pcw-workflow-card.is-mapping-required .pcw-wf-chip {
+    background: #fef9c3;
+    color: #854d0e;
+    border-color: #fde047;
+}
+.pcw-wf-chip.is-external {
+    background: #fff7ed;
+    border-style: dashed;
+}
+.pcw-wf-chip .pcw-wf-chip-ico {
+    font-size: 14px !important;
+    opacity: .85;
 }
 .pcw-wf-chip button {
     border: 0;
@@ -21108,6 +21186,7 @@ body:has(.rpt-app.is-po-costing) {
     line-height: 1;
 }
 .pcw-wf-chip button .material-icons-round { font-size: 15px; }
+
 .pcw-workflow-status-list {
     list-style: none;
     margin: 10px 0 0;
@@ -21115,7 +21194,7 @@ body:has(.rpt-app.is-po-costing) {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-height: 160px;
+    max-height: 180px;
     overflow: auto;
 }
 .pcw-workflow-status-list li {
@@ -21129,7 +21208,7 @@ body:has(.rpt-app.is-po-costing) {
     border: 1px solid #eef2f0;
     font-size: 12px;
 }
-.pcw-workflow-status-list .pcw-wf-user { font-weight: 700; color: #1e293b; }
+.pcw-workflow-status-list .pcw-wf-user { font-weight: 700; color: #1e293b; min-width: 0; }
 .pcw-workflow-status-list .pcw-wf-st {
     display: inline-flex;
     padding: 2px 8px;
@@ -21138,11 +21217,19 @@ body:has(.rpt-app.is-po-costing) {
     font-weight: 800;
     background: #e2e8f0;
     color: #475569;
+    flex-shrink: 0;
 }
 .pcw-workflow-status-list .pcw-wf-st.is-ok { background: #dcfce7; color: #15803d; }
 .pcw-workflow-status-list .pcw-wf-st.is-warn { background: #ffedd5; color: #c2410c; }
 .pcw-workflow-status-list .pcw-wf-st.is-fail { background: #fee2e2; color: #b91c1c; }
 .pcw-workflow-status-list .pcw-wf-st.is-info { background: #e0f2fe; color: #0369a1; }
+.pcw-workflow-status-list .pcw-wf-map-row { cursor: pointer; }
+.pcw-workflow-status-list .pcw-wf-map-row.is-active-brand {
+    border-color: #facc15;
+    background: #fefce8;
+}
+.pcw-workflow-status-list .pcw-wf-map-row:hover { background: #fffbeb; }
+
 .pcw-workflow-decide {
     margin-top: 12px;
     padding: 12px;
@@ -21155,7 +21242,6 @@ body:has(.rpt-app.is-po-costing) {
 .pcw-workflow-decide > p { margin: 4px 0 8px; font-size: 12px; color: #3f6212; }
 .pcw-workflow-decide textarea {
     width: 100%;
-    box-sizing: border-box;
     border: 1px solid #86efac;
     border-radius: 10px;
     padding: 8px 10px;
@@ -21164,31 +21250,19 @@ body:has(.rpt-app.is-po-costing) {
     resize: vertical;
     min-height: 56px;
 }
-.pcw-workflow-decide-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-    flex-wrap: wrap;
-}
-.pcw-wf-btn-approve {
-    background: #15803d !important;
-    color: #fff !important;
-    border-color: #15803d !important;
-}
-.pcw-wf-btn-reject {
-    background: #fff !important;
-    color: #b91c1c !important;
-    border-color: #fecaca !important;
-}
+.pcw-workflow-decide-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.pcw-wf-btn-approve { background: #15803d !important; color: #fff !important; border-color: #15803d !important; }
+.pcw-wf-btn-reject { background: #fff !important; color: #b91c1c !important; border-color: #fecaca !important; }
+
 .pcw-workflow-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
-    margin-top: 12px;
+    margin-top: 4px;
     padding-top: 10px;
-    border-top: 1px solid #e2e8e4;
+    border-top: 1px solid var(--wf-line);
 }
 .pcw-workflow-msg {
     margin: 0;
@@ -21202,6 +21276,7 @@ body:has(.rpt-app.is-po-costing) {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    margin-left: auto;
 }
 .pcw-workflow-actions .rpt-tb-btn {
     display: inline-flex;
@@ -21210,18 +21285,28 @@ body:has(.rpt-app.is-po-costing) {
     min-width: 148px;
     justify-content: center;
 }
+.pcw-workflow-actions .rpt-tb-btn-primary,
+.pcw-workflow #pocWfSaveFlowBtn {
+    background: #7c3aed !important;
+    border-color: #7c3aed !important;
+    color: #fff !important;
+    font-weight: 800;
+}
+.pcw-workflow-actions .rpt-tb-btn-primary:hover,
+.pcw-workflow #pocWfSaveFlowBtn:hover {
+    background: #6d28d9 !important;
+    border-color: #6d28d9 !important;
+}
+.pcw-workflow-actions .rpt-tb-btn-primary .material-icons-round,
+.pcw-workflow #pocWfSaveFlowBtn .material-icons-round { color: #fff !important; }
 .pcw-workflow-actions .pcw-wf-spin {
     display: none;
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(124, 58, 237, .25);
-    border-top-color: #7c3aed;
+    border: 2px solid rgba(255,255,255,.35);
+    border-top-color: #fff;
     border-radius: 50%;
     animation: pcw-sent-spin .7s linear infinite;
-}
-.pcw-workflow-actions .rpt-tb-btn-primary .pcw-wf-spin {
-    border-color: rgba(255,255,255,.35);
-    border-top-color: #fff;
 }
 .pcw-workflow-actions .rpt-tb-btn.is-loading .pcw-wf-spin { display: inline-block; }
 .pcw-workflow-actions .rpt-tb-btn.is-loading .pcw-wf-ico { display: none; }
@@ -21231,22 +21316,77 @@ body:has(.rpt-app.is-po-costing) {
     cursor: wait;
     pointer-events: none;
 }
-@media (max-width: 900px) {
+
+/* Responsive classic board */
+@media (max-width: 1180px) {
+    .pcw-workflow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pcw-workflow-card.is-mapping-required { grid-column: 1 / -1; }
+}
+@media (max-width: 820px) {
     .pcw-workflow-grid { grid-template-columns: 1fr; }
-    .pcw-workflow { margin: 10px 10px 6px; padding: 12px; }
+    .pcw-workflow-card.is-mapping-required { grid-column: auto; }
+}
+@media (max-width: 720px) {
+    .pcw-workflow {
+        margin: 10px;
+        padding: 12px;
+    }
+    .pcw-workflow-head {
+        flex-direction: column;
+    }
+    .pcw-workflow-summary {
+        width: 100%;
+    }
+    .pcw-workflow-status-list {
+        max-height: none;
+    }
+    .pcw-workflow-foot {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .pcw-workflow-actions,
+    .pcw-workflow-actions .rpt-tb-btn,
+    .pcw-workflow #pocWfSaveFlowBtn {
+        width: 100%;
+        margin-left: 0;
+        min-width: 0;
+    }
 }
 
 /* ===== PO Flow page (aside: Workflow Assignment) ===== */
+/* App shell is overflow:hidden — scroll must live on this frame (higher specificity than is-native). */
+.rpt-app.is-po-costing.is-workflow .poc-body.is-full-width .poc-landing {
+    overflow: hidden;
+    min-height: 0;
+}
+.rpt-app.is-po-costing .poc-body.is-full-width .poc-panel-frame.is-native.is-po-flow,
 .rpt-app.is-po-costing .poc-panel-frame.is-po-flow {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 14px 14px 18px;
-    overflow: auto;
-    max-height: calc(100vh - 120px);
+    gap: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    max-height: none;
+    height: 100%;
+    min-height: 0;
+    background: transparent;
+    container-type: inline-size;
+    container-name: wf-assign;
 }
 .rpt-app.is-po-costing .poc-flow-page {
     margin: 0;
+}
+.rpt-app.is-po-costing .poc-flow-page.is-board,
+.rpt-app.is-po-costing .poc-flow-page.is-tabs,
+.rpt-app.is-po-costing .poc-flow-page.is-classic {
+    flex: 0 0 auto;
+    min-height: min-content;
+}
+.rpt-app.is-po-costing .poc-flow-page.is-classic.pcw-workflow {
+    margin: 12px 14px 16px;
 }
 .rpt-app.is-po-costing .poc-flow-po-row {
     display: flex;
@@ -22043,7 +22183,7 @@ body:has(.rpt-app.is-po-costing) {
 .rpt-app.is-po-costing .poc-related-loading-overlay {
     position: absolute;
     inset: 0;
-    z-index: 40; /* above sticky thead (z-index 9–10) */
+    z-index: 40; /* above sticky thead (z-index 9â€“10) */
     display: flex;
     align-items: flex-start;
     justify-content: center;
@@ -22690,15 +22830,22 @@ body:has(.rpt-app.is-po-costing) {
     border-color: #fed7aa;
     color: #c2410c;
 }
-.rpt-app.is-po-costing .pvr-stage-chip.is-teal {
-    background: #f3e8ff;
-    border-color: #a7f3d0;
-    color: #047857;
+.rpt-app.is-po-costing .pvr-stage-chip.is-green {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #15803d;
 }
+.rpt-app.is-po-costing .pvr-stage-chip.is-violet,
+.rpt-app.is-po-costing .pvr-stage-chip.is-teal {
+    background: #faf5ff;
+    border-color: #d8b4fe;
+    color: #7c3aed;
+}
+.rpt-app.is-po-costing .pvr-stage-chip.is-sky,
 .rpt-app.is-po-costing .pvr-stage-chip.is-slate {
-    background: #f5f3ff;
-    border-color: #ddd6fe;
-    color: #5b21b6;
+    background: #f0f9ff;
+    border-color: #7dd3fc;
+    color: #0369a1;
 }
 .rpt-app.is-po-costing .pvr-when-cell {
     display: flex;
@@ -22758,12 +22905,37 @@ body:has(.rpt-app.is-po-costing) {
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+    border: 1px solid transparent;
     background: #e2e8f0;
     color: #334155;
 }
-.rpt-app.is-po-costing .pvr-badge.is-amber { background: #ffedd5; color: #c2410c; }
-.rpt-app.is-po-costing .pvr-badge.is-teal { background: #ede9fe; color: #7c3aed; }
-.rpt-app.is-po-costing .pvr-badge.is-slate { background: #e6f7ff; color: #096dd9; }
+/* STATUS column â€” distinct colors per stage */
+.rpt-app.is-po-costing .pvr-badge.is-green,
+.rpt-app.is-po-costing .pvr-badge.is-approved {
+    background: #dcfce7;
+    color: #15803d;
+    border-color: #86efac;
+}
+.rpt-app.is-po-costing .pvr-badge.is-violet,
+.rpt-app.is-po-costing .pvr-badge.is-teal,
+.rpt-app.is-po-costing .pvr-badge.is-released {
+    background: #f3e8ff;
+    color: #7c3aed;
+    border-color: #d8b4fe;
+}
+.rpt-app.is-po-costing .pvr-badge.is-amber,
+.rpt-app.is-po-costing .pvr-badge.is-review {
+    background: #ffedd5;
+    color: #c2410c;
+    border-color: #fdba74;
+}
+.rpt-app.is-po-costing .pvr-badge.is-sky,
+.rpt-app.is-po-costing .pvr-badge.is-slate,
+.rpt-app.is-po-costing .pvr-badge.is-draft {
+    background: #e0f2fe;
+    color: #0369a1;
+    border-color: #7dd3fc;
+}
 .rpt-app.is-po-costing .pvr-steps {
     display: flex;
     align-items: center;
@@ -23134,7 +23306,7 @@ body.pvr-modal-open { overflow: hidden; }
     }
 }
 
-/* Utilization / Purchase Order / Procurement — module chrome */
+/* Utilization / Purchase Order / Procurement â€” module chrome */
 @media (max-width: 1024px) {
     .rpt-app.is-purchase-order .rpt-bar,
     .rpt-app.is-procurement .rpt-bar,
@@ -23192,7 +23364,7 @@ body.pvr-modal-open { overflow: hidden; }
 }
 
 /* ==========================================================================
-   PO Detail header tools — keep PO # / Sync / Download in one row on mobile
+   PO Detail header tools â€” keep PO # / Sync / Download in one row on mobile
    ========================================================================== */
 .rpt-app.is-purchase-order.is-po-detail .po-detail-tools {
     display: flex;
@@ -23292,3 +23464,5 @@ body.pvr-modal-open { overflow: hidden; }
         height: 36px !important;
     }
 }
+
+

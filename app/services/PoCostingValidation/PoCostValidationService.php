@@ -56,7 +56,8 @@ class PoCostValidationService
         ?string $quotationOverride = null,
         string $mode = 'validated',
         string $customerQuote = '',
-        string $endUserQuote = ''
+        string $endUserQuote = '',
+        bool $listLight = false
     ): array {
         $category = strtolower(trim($category));
         if (!in_array($category, ['all', 'fabric', 'trims'], true)) {
@@ -237,15 +238,19 @@ class PoCostValidationService
                 ];
             }
 
-            // SAP ZI_PO_CONDITION_HUB only (MOQ / Freight / Other / Screen / Bank) — no local TEMPFIN
-            $chargeTrigger = $this->fetchPoChargesTrigger($poDigits);
-            if (!empty($chargeTrigger['charges']) && is_array($chargeTrigger['charges'])) {
-                $this->stampChargeBucketsOntoRecords($records, $chargeTrigger['charges']);
+            // List bulk badges only need line status — skip extra charges/PDF hub round-trips.
+            $chargeTrigger = ['charges' => [], 'error' => null];
+            if (!$listLight) {
+                $chargeTrigger = $this->fetchPoChargesTrigger($poDigits);
+                if (!empty($chargeTrigger['charges']) && is_array($chargeTrigger['charges'])) {
+                    $this->stampChargeBucketsOntoRecords($records, $chargeTrigger['charges']);
+                }
             }
             $summary = $this->summarize($records);
-            // PDF Total P.O Value = full PO net (ZI_PurchaseOrderAPI_HUB) + conditions + IGST
-            // — not the filtered costing-sheet line sum.
-            $summary = $this->applyPdfStylePoTotals($summary, $poDigits, $chargeTrigger);
+            if (!$listLight) {
+                // PDF Total P.O Value = full PO net (ZI_PurchaseOrderAPI_HUB) + conditions + IGST
+                $summary = $this->applyPdfStylePoTotals($summary, $poDigits, $chargeTrigger);
+            }
             $header = $cds['header'];
             $header['cost_sheets'] = count($quotations);
             $header['quotations'] = $quotations;
@@ -284,8 +289,8 @@ class PoCostValidationService
                     'error'        => null,
                 ],
                 // Mode-filtered lines for compare; full expand for Map Costing picker
-                'cost_lines'     => $displayLines,
-                'all_cost_lines' => $allCostLines,
+                'cost_lines'     => $listLight ? [] : $displayLines,
+                'all_cost_lines' => $listLight ? [] : $allCostLines,
                 'flow'           => [
                     'source'            => 'Z_QUOTATIONZCOSTCOM_CDS',
                     'mode'              => $mode,
@@ -301,6 +306,7 @@ class PoCostValidationService
                     'step3_lines'       => count($displayLines),
                     'step3_all_lines'   => count($allCostLines),
                     'step3_error'       => $modeError,
+                    'list_light'        => $listLight,
                 ],
                 'error'          => $modeError,
             ];
@@ -348,9 +354,98 @@ class PoCostValidationService
     }
 
     /**
+     * Prefetched OData rows keyed by PO display number (used by validateMany).
+     *
+     * @var array<string, array{rows:list,error:?string}>
+     */
+    private array $odataPrefetch = [];
+
+    /**
+     * Validate many POs with parallel SAP OData fetches (one curl_multi wave).
+     *
+     * @param list<string> $purchaseOrders
+     * @return array<string, array<string,mixed>> keyed by PO display number
+     */
+    public function validateMany(
+        array $purchaseOrders,
+        string $category = 'all',
+        string $mode = 'validated',
+        bool $listLight = true
+    ): array {
+        $service = (string) ($this->cfg['quotation_costing_service']
+            ?? '/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/Z_QuotationZCostCom');
+
+        $queries = [];
+        $order = [];
+        foreach ($purchaseOrders as $rawPo) {
+            $digits = preg_replace('/\D/', '', (string) $rawPo) ?? '';
+            if ($digits === '' || !preg_match('/^\d{1,10}$/', $digits)) {
+                continue;
+            }
+            $display = $this->displayNumber($digits);
+            if ($display === '' || isset($queries[$display])) {
+                continue;
+            }
+            $padded = str_pad($display, 10, '0', STR_PAD_LEFT);
+            $filter = ($padded !== $display)
+                ? "(PurchaseOrder eq '{$display}' or PurchaseOrder eq '{$padded}')"
+                : "PurchaseOrder eq '{$display}'";
+            $queries[$display] = [
+                '$filter' => $filter,
+                '$expand' => 'to_Fabric,to_Trim,to_Packing,to_Special',
+            ];
+            $order[] = $display;
+        }
+
+        if ($queries === []) {
+            return [];
+        }
+
+        $fetched = $this->odata->fetchMany($service, $queries, min(4, count($queries)));
+        $this->odataPrefetch = [];
+        foreach ($fetched as $poKey => $res) {
+            $this->odataPrefetch[(string) $poKey] = [
+                'rows'  => is_array($res['rows'] ?? null) ? $res['rows'] : [],
+                'error' => $res['error'] ?? null,
+            ];
+            $bare = ltrim((string) $poKey, '0') ?: (string) $poKey;
+            if ($bare !== (string) $poKey) {
+                $this->odataPrefetch[$bare] = $this->odataPrefetch[(string) $poKey];
+            }
+        }
+
+        $out = [];
+        foreach ($order as $po) {
+            try {
+                $out[$po] = $this->validate(
+                    $po,
+                    $category,
+                    '',
+                    null,
+                    null,
+                    $mode,
+                    '',
+                    '',
+                    $listLight
+                );
+            } catch (Throwable $e) {
+                $out[$po] = [
+                    'success'        => false,
+                    'purchase_order' => $po,
+                    'records'        => [],
+                    'summary'        => $this->emptySummary(),
+                    'error'          => $e->getMessage(),
+                ];
+            }
+        }
+        $this->odataPrefetch = [];
+        return $out;
+    }
+
+    /**
      * Bulk PO list from Z_QuotationZCostCom only:
      * $filter=ApprovedStatus eq 'NotApproved' (or PurchaseOrder eq '{po}' when searching)
-     * &$expand=to_Fabric,to_Trim,to_Packing,to_Special
+     * No $expand — list only needs header/item fields (expand made this 20s+).
      *
      * @param array<string,mixed> $filters
      * @return array{records:list,total:int,totals:array,range:array,error:?string}
@@ -396,9 +491,9 @@ class PoCostValidationService
             $filter = "ApprovedStatus eq 'NOTAPPROVED'";
         }
 
+        // List aggregation does not use costing navigations — skip expand for speed.
         $res = $this->odata->fetchResults($service, [
             '$filter' => $filter,
-            '$expand' => 'to_Fabric,to_Trim,to_Packing,to_Special',
         ], 5000);
 
         $emptyTotals = [
@@ -1058,37 +1153,56 @@ class PoCostValidationService
         $rows = [];
         $lastError = null;
 
-        foreach ($poVariants as $poCandidate) {
-            $filterParts = ["PurchaseOrder eq '{$poCandidate}'"];
-            if ($item !== null && trim($item) !== '') {
-                $itemClean = preg_replace('/\D/', '', $item) ?? '';
-                if ($itemClean !== '') {
-                    $itemPadded = str_pad(ltrim($itemClean, '0'), 5, '0', STR_PAD_LEFT);
-                    $filterParts[] = "PurchaseOrderItem eq '{$itemPadded}'";
-                }
-            }
-            if ($quotation !== null && trim($quotation) !== '') {
-                $qClean = str_replace("'", "''", trim($quotation));
-                $filterParts[] = "QuotationNo eq '{$qClean}'";
-            }
-            if ($so !== null && trim($so) !== '') {
-                $soClean = str_replace("'", "''", trim($so));
-                $filterParts[] = "SalesOrderReference eq '{$soClean}'";
-            }
-
-            $query = [
-                '$filter' => implode(' and ', $filterParts),
-                '$expand' => 'to_Fabric,to_Trim,to_Packing,to_Special',
-            ];
-
-            $res = $this->odata->fetchResults($service, $query, 1000);
-            if (!empty($res['rows'])) {
-                $rows = $res['rows'];
+        // validateMany warms this cache with parallel curl_multi results — skip re-fetch.
+        $prefDisplay = $this->displayNumber($poDigits);
+        $prefBare = ltrim($poDigits, '0') ?: $poDigits;
+        $prefetched = $this->odataPrefetch[$prefDisplay]
+            ?? $this->odataPrefetch[$prefBare]
+            ?? $this->odataPrefetch[$poDigits]
+            ?? null;
+        $usedPrefetch = false;
+        if (is_array($prefetched) && $item === null && $quotation === null && $so === null) {
+            $rows = is_array($prefetched['rows'] ?? null) ? $prefetched['rows'] : [];
+            $lastError = isset($prefetched['error']) ? (string) $prefetched['error'] : null;
+            if ($lastError === '') {
                 $lastError = null;
-                break;
             }
-            if (!empty($res['error'])) {
-                $lastError = $res['error'];
+            $usedPrefetch = true;
+        }
+
+        if (!$usedPrefetch) {
+            foreach ($poVariants as $poCandidate) {
+                $filterParts = ["PurchaseOrder eq '{$poCandidate}'"];
+                if ($item !== null && trim($item) !== '') {
+                    $itemClean = preg_replace('/\D/', '', $item) ?? '';
+                    if ($itemClean !== '') {
+                        $itemPadded = str_pad(ltrim($itemClean, '0'), 5, '0', STR_PAD_LEFT);
+                        $filterParts[] = "PurchaseOrderItem eq '{$itemPadded}'";
+                    }
+                }
+                if ($quotation !== null && trim($quotation) !== '') {
+                    $qClean = str_replace("'", "''", trim($quotation));
+                    $filterParts[] = "QuotationNo eq '{$qClean}'";
+                }
+                if ($so !== null && trim($so) !== '') {
+                    $soClean = str_replace("'", "''", trim($so));
+                    $filterParts[] = "SalesOrderReference eq '{$soClean}'";
+                }
+
+                $query = [
+                    '$filter' => implode(' and ', $filterParts),
+                    '$expand' => 'to_Fabric,to_Trim,to_Packing,to_Special',
+                ];
+
+                $res = $this->odata->fetchResults($service, $query, 1000);
+                if (!empty($res['rows'])) {
+                    $rows = $res['rows'];
+                    $lastError = null;
+                    break;
+                }
+                if (!empty($res['error'])) {
+                    $lastError = $res['error'];
+                }
             }
         }
 

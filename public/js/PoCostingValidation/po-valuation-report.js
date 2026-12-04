@@ -195,7 +195,7 @@
             return {
                 stage: 'Approved',
                 badge: 'Approved',
-                badgeTone: 'teal',
+                badgeTone: 'green', // green
                 waiting: false,
                 filterKey: 'approved',
             };
@@ -204,7 +204,7 @@
             return {
                 stage: 'Released',
                 badge: 'Released',
-                badgeTone: 'teal',
+                badgeTone: 'violet', // purple
                 waiting: false,
                 filterKey: 'released',
             };
@@ -213,7 +213,7 @@
             return {
                 stage: 'Review',
                 badge: 'Review',
-                badgeTone: 'amber',
+                badgeTone: 'amber', // orange
                 waiting: true,
                 waitingLabel: 'Awaiting Checker Review',
                 filterKey: 'review',
@@ -223,7 +223,7 @@
             return {
                 stage: 'Comment',
                 badge: 'Draft',
-                badgeTone: 'slate',
+                badgeTone: 'sky', // blue
                 waiting: false,
                 actionLabel: 'Commented by',
                 filterKey: 'draft',
@@ -233,7 +233,7 @@
         return {
             stage: 'Draft',
             badge: 'Draft',
-            badgeTone: 'slate',
+            badgeTone: 'sky', // blue
             waiting: false,
             filterKey: 'draft',
         };

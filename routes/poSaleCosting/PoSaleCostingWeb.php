@@ -27,4 +27,13 @@ $router->get('po-sale-costing', [PoSaleCostingController::class, 'page']);
  */
 $router->get('posalecosting/data', [PoSaleCostingController::class, 'reportData']);
 $router->get('po-sale-costing/data', [PoSaleCostingController::class, 'reportData']);
+
+/*
+ * POST/GET posalecosting/validate-bulk — one HTTP call for many POs (list page)
+ * Example : POST /posalecosting/validate-bulk  { "pos": ["4000008759","4000008757"], "mat_cat": "all" }
+ */
+$router->post('posalecosting/validate-bulk', [PoSaleCostingController::class, 'validateBulk']);
+$router->get('posalecosting/validate-bulk', [PoSaleCostingController::class, 'validateBulk']);
+$router->post('po-sale-costing/validate-bulk', [PoSaleCostingController::class, 'validateBulk']);
+$router->get('po-sale-costing/validate-bulk', [PoSaleCostingController::class, 'validateBulk']);
 ?>

@@ -3,7 +3,7 @@
  * AUTHOR : NANDHAKUMAR S V
  * DATE : 04/11/2026 - Updated: 13/11/2026
  * DESCRIPTION : PO Costing Validation - Modern Unified UI
- *               Left icon sidenav | Unified Data Tables across Receive, Sent & Approved POs
+ *               Left icon sidenav | Unified Data Tables across Receive, Sent & Workflow Approved POs
 */  
 // Keep boot/page loader over main content only - aside + header stay visible
 $loaderContentScoped = true;
@@ -609,19 +609,20 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
             <!-- 3. Workflow Assignment (separate page) -->
             <div class="poc-panel" id="pocPanelWorkflow" data-panel="workflow" hidden>
                 <div class="poc-panel-frame is-native is-theme-approved is-rpt-style is-po-flow" id="pocWorkflowFrame">
-                    <section class="pcw-workflow poc-flow-page" id="pocWorkflowPanel" aria-label="Workflow Assignment">
+                    <?php $wfBrands = is_array($brands ?? null) ? $brands : []; ?>
+                    <section class="pcw-workflow poc-flow-page is-classic" id="pocWorkflowPanel" aria-label="Workflow Assignment">
                         <header class="pcw-workflow-head">
                             <div class="pcw-workflow-head-left">
                                 <span class="pcw-workflow-ico material-icons-round" aria-hidden="true">account_tree</span>
                                 <div>
                                     <p class="pcw-workflow-kicker">PO Costing</p>
                                     <h3>Workflow Assignment</h3>
-                                    <p class="pcw-workflow-sub">Approver Assignment is for PO approval flow. Daily Report Assignment is separate - only those staff get the 11:00 PM daily e-sign report email.</p>
                                 </div>
                             </div>
                             <div class="pcw-workflow-summary" id="pocWorkflowSummary" aria-live="polite">
                                 <span class="pcw-wf-pill is-approver"><span class="material-icons-round">verified_user</span> <b id="pocWfApproverCount">0</b> approvers</span>
                                 <span class="pcw-wf-pill is-daily"><span class="material-icons-round">today</span> <b id="pocWfDailyCount">0</b> daily report</span>
+                                <span class="pcw-wf-pill is-mapping"><span class="material-icons-round">link_off</span> <b id="pocWfMappingCount">0</b> mapping brands</span>
                             </div>
                         </header>
 
@@ -648,7 +649,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                                     <span class="material-icons-round">today</span>
                                     <div>
                                         <strong>Daily Report Assignment</strong>
-                                        <p>Portal users or external email addresses. Only these recipients get the PO E-Signature Daily Report at 11:00 PM IST. Approvers are not emailed this report.</p>
+                                        <p>Portal users or external emails. Auto-sends the <strong>Released PO</strong> Daily Report (Total / Valid / Need to Review / Mapping Required) at <strong>11:00 PM IST</strong>.</p>
                                     </div>
                                 </header>
                                 <label class="pcw-workflow-search">
@@ -659,13 +660,45 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                                 <div class="pcw-workflow-chips" id="pocWfDailyChips" aria-label="Selected daily report recipients"></div>
                                 <ul class="pcw-workflow-status-list" id="pocWfDailyStatus" aria-label="Configured daily report recipients"></ul>
                             </div>
+
+                            <div class="pcw-workflow-card is-mapping-required" data-role="mapping_required" id="pocWfMappingCard">
+                                <header class="pcw-workflow-card-head">
+                                    <span class="material-icons-round">link_off</span>
+                                    <div>
+                                        <strong>Mapping Required Assignment</strong>
+                                        <p>Brand-wise recipients. Auto-calls the Mapping Required API and emails those brands at <strong>11:00 PM IST</strong> (same schedule as Daily Report).</p>
+                                    </div>
+                                </header>
+                                <div class="pcw-wf-map-toolbar">
+                                    <label class="pcw-wf-brand-select">
+                                        <span>Brand</span>
+                                        <select id="pocWfMappingBrand" aria-label="Select brand for Mapping Required recipients">
+                                            <option value="">Select brand…</option>
+                                            <?php foreach ($wfBrands as $b):
+                                                $code = trim((string) ($b['code'] ?? ''));
+                                                $name = trim((string) ($b['name'] ?? $code));
+                                                if ($code === '') continue;
+                                            ?>
+                                                <option value="<?= e($code) ?>"><?= e($code . ($name !== '' && strcasecmp($name, $code) !== 0 ? ' — ' . $name : '')) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </label>
+                                    <label class="pcw-workflow-search is-map">
+                                        <span class="material-icons-round" aria-hidden="true">person_search</span>
+                                        <input type="search" id="pocWfMappingSearch" placeholder="Search users or type an external email…" autocomplete="off" disabled>
+                                    </label>
+                                </div>
+                                <div class="pcw-workflow-suggest" id="pocWfMappingSuggest" hidden role="listbox"></div>
+                                <div class="pcw-workflow-chips" id="pocWfMappingChips" aria-label="Selected Mapping Required recipients for brand"></div>
+                                <ul class="pcw-workflow-status-list" id="pocWfMappingStatus" aria-label="Brand-wise Mapping Required configuration"></ul>
+                            </div>
                         </div>
 
                         <footer class="pcw-workflow-foot">
                             <p class="pcw-workflow-msg" id="pocWorkflowMsg" role="status" hidden></p>
                             <div class="pcw-workflow-actions">
                                 <button type="button" class="rpt-tb-btn rpt-tb-btn-primary" id="pocWfSaveFlowBtn"
-                                        title="Save Approver and Daily Report configuration">
+                                        title="Save Approver, Daily Report, and Mapping Required brand config">
                                     <span class="pcw-wf-spin" aria-hidden="true"></span>
                                     <span class="material-icons-round pcw-wf-ico">save</span>
                                     <span class="pcw-wf-label">Save Workflow Configuration</span>
@@ -1597,12 +1630,16 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         }
     }
 
-    /* ========== PO Flow - Approver + Daily Report Assignment ========== */
+    /* ========== PO Flow - Approver + Daily Report + Mapping Required (brand) ========== */
     var wfApprovers = [];
     var wfDailyReporters = [];
     var wfSelectedApprovers = [];
     var wfSelectedDaily = [];
-    var wfSearchTimers = { approver: null, daily_report: null };
+    /** @type {Object.<string, Array<{id:*,username:string,email:string,is_external?:boolean}>>} */
+    var wfMappingByBrand = {};
+    var wfMappingBrand = '';
+    var wfSelectedMapping = [];
+    var wfSearchTimers = { approver: null, daily_report: null, mapping_required: null };
     var wfConfigLoaded = false;
 
     function wfEl(id) { return document.getElementById(id); }
@@ -1671,6 +1708,18 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 rows: function () { return wfDailyReporters; }
             };
         }
+        if (role === 'mapping_required') {
+            return {
+                chips: 'pocWfMappingChips',
+                status: 'pocWfMappingStatus',
+                count: 'pocWfMappingCount',
+                search: 'pocWfMappingSearch',
+                suggest: 'pocWfMappingSuggest',
+                selected: function () { return wfSelectedMapping; },
+                setSelected: function (list) { wfSelectedMapping = list; },
+                rows: function () { return wfSelectedMapping; }
+            };
+        }
         return {
             chips: 'pocWfApproverChips',
             status: 'pocWfApproverStatus',
@@ -1683,14 +1732,74 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         };
     }
 
+    function wfPersistCurrentMappingBrand() {
+        var brand = String(wfMappingBrand || '').trim().toUpperCase();
+        if (!brand) return;
+        if (wfSelectedMapping.length) {
+            wfMappingByBrand[brand] = wfSelectedMapping.slice();
+        } else {
+            delete wfMappingByBrand[brand];
+        }
+    }
+
+    function wfLoadMappingBrand(brand) {
+        wfPersistCurrentMappingBrand();
+        wfMappingBrand = String(brand || '').trim().toUpperCase();
+        var list = wfMappingBrand && Array.isArray(wfMappingByBrand[wfMappingBrand])
+            ? wfMappingByBrand[wfMappingBrand]
+            : [];
+        wfSelectedMapping = list.map(function (u) {
+            return {
+                id: u.id != null ? u.id : u.user_id,
+                username: u.username,
+                email: u.email,
+                is_external: !!u.is_external || wfIsExternalUser(u)
+            };
+        });
+        var search = wfEl('pocWfMappingSearch');
+        if (search) search.disabled = !wfMappingBrand || !canWorkflow;
+        renderWfChips('mapping_required');
+        renderWfMappingStatus();
+    }
+
+    function renderWfMappingStatus() {
+        var el = wfEl('pocWfMappingStatus');
+        var countEl = wfEl('pocWfMappingCount');
+        if (countEl) countEl.textContent = String(Object.keys(wfMappingByBrand).length);
+        if (!el) return;
+        var brands = Object.keys(wfMappingByBrand).sort();
+        if (!brands.length) {
+            el.innerHTML = '<li><span class="pcw-wf-user" style="color:#94a3b8;font-weight:600;">No brand Mapping Required recipients configured</span></li>';
+            return;
+        }
+        el.innerHTML = brands.map(function (brand) {
+            var users = wfMappingByBrand[brand] || [];
+            var names = users.map(function (u) { return wfUserLabel(u) || u.email || '-'; }).join(', ');
+            var active = brand === wfMappingBrand ? ' is-active-brand' : '';
+            return '<li class="pcw-wf-map-row' + active + '" data-map-brand="' + esc(brand) + '">'
+                + '<span class="pcw-wf-user"><strong>' + esc(brand) + '</strong>'
+                + ' <small style="color:#94a3b8;font-weight:600;">' + users.length + ' recipient'
+                + (users.length === 1 ? '' : 's') + '</small><br>'
+                + '<span style="font-weight:600;color:#475569;">' + esc(names || '—') + '</span></span>'
+                + '<span class="pcw-wf-st is-warn">Mapping Required</span></li>';
+        }).join('');
+    }
+
     function renderWfChips(role) {
         var meta = wfRoleMeta(role);
         var wrap = wfEl(meta.chips);
         var list = meta.selected();
         if (!wrap) return;
         if (!list.length) {
+            var emptyHint = 'No users selected';
+            if (role === 'daily_report') emptyHint = 'No recipients selected';
+            if (role === 'mapping_required') {
+                emptyHint = wfMappingBrand
+                    ? ('No recipients for brand ' + wfMappingBrand)
+                    : 'Select a brand, then add recipients';
+            }
             wrap.innerHTML = '<span style="font-size:11px;color:#94a3b8;font-weight:600;">'
-                + (role === 'daily_report' ? 'No recipients selected' : 'No users selected')
+                + emptyHint
                 + '</span>';
             return;
         }
@@ -1751,16 +1860,41 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 is_external: !!r.is_external || wfIsExternalUser(r)
             };
         });
+        var mapRaw = data.mapping_required_by_brand && typeof data.mapping_required_by_brand === 'object'
+            ? data.mapping_required_by_brand
+            : {};
+        wfMappingByBrand = {};
+        Object.keys(mapRaw).forEach(function (brand) {
+            var code = String(brand || '').trim().toUpperCase();
+            if (!code || !Array.isArray(mapRaw[brand])) return;
+            wfMappingByBrand[code] = mapRaw[brand].map(function (r) {
+                return {
+                    id: r.user_id != null ? r.user_id : r.id,
+                    username: r.username,
+                    email: r.email,
+                    is_external: !!r.is_external || wfIsExternalUser(r)
+                };
+            });
+        });
+        var brandSel = wfEl('pocWfMappingBrand');
+        var keepBrand = wfMappingBrand && wfMappingByBrand[wfMappingBrand]
+            ? wfMappingBrand
+            : (brandSel && brandSel.value ? String(brandSel.value).toUpperCase() : '');
+        if (brandSel && keepBrand && !brandSel.value) brandSel.value = keepBrand;
+        wfLoadMappingBrand(keepBrand || (brandSel ? brandSel.value : ''));
         renderWfChips('approver');
         renderWfChips('daily_report');
         renderWfStatusLists();
+        renderWfMappingStatus();
     }
 
     async function loadGlobalWorkflowConfig(force) {
         if (wfConfigLoaded && !force) {
             renderWfChips('approver');
             renderWfChips('daily_report');
+            renderWfChips('mapping_required');
             renderWfStatusLists();
+            renderWfMappingStatus();
             return;
         }
         if (!workflowUrl) {
@@ -1802,9 +1936,15 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         var query = String(q || '').trim();
         var selectedKeys = {};
         meta.selected().forEach(function (u) { selectedKeys[wfUserKey(u)] = true; });
-        var allowExternal = role === 'daily_report';
+        var allowExternal = role === 'daily_report' || role === 'mapping_required';
         var externalEmail = allowExternal && wfIsValidEmail(query) ? query.toLowerCase() : '';
         var externalAlready = externalEmail && !!selectedKeys[externalEmail];
+
+        if (role === 'mapping_required' && !wfMappingBrand) {
+            suggest.innerHTML = '<div class="pcw-wf-suggest-empty">Select a brand first</div>';
+            suggest.hidden = false;
+            return;
+        }
 
         if (!usersUrl) {
             if (externalEmail && !externalAlready) {
@@ -1858,10 +1998,15 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
 
     function addWfUser(role, user) {
         var meta = wfRoleMeta(role);
+        if (role === 'mapping_required' && !wfMappingBrand) {
+            wfMsg('Select a brand before adding Mapping Required recipients.', true);
+            return;
+        }
         var list = meta.selected().slice();
         var email = String(user.email || '').trim();
         var username = String(user.username || '').trim();
-        var isExternal = !!(user.is_external || user.external || (role === 'daily_report' && !user.id && !user.user_id && wfIsValidEmail(email)));
+        var allowExt = role === 'daily_report' || role === 'mapping_required';
+        var isExternal = !!(user.is_external || user.external || (allowExt && !user.id && !user.user_id && wfIsValidEmail(email)));
         if (isExternal) {
             if (!wfIsValidEmail(email)) return;
             email = email.toLowerCase();
@@ -1885,6 +2030,12 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         if (list.some(function (u) { return wfUserKey(u) === key; })) return;
         list.push(payload);
         meta.setSelected(list);
+        if (role === 'mapping_required') {
+            wfPersistCurrentMappingBrand();
+            renderWfChips(role);
+            renderWfMappingStatus();
+            return;
+        }
         renderWfChips(role);
         renderWfStatusLists();
     }
@@ -1893,6 +2044,12 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         var meta = wfRoleMeta(role);
         var k = String(key || '').toLowerCase();
         meta.setSelected(meta.selected().filter(function (u) { return wfUserKey(u) !== k; }));
+        if (role === 'mapping_required') {
+            wfPersistCurrentMappingBrand();
+            renderWfChips(role);
+            renderWfMappingStatus();
+            return;
+        }
         renderWfChips(role);
         renderWfStatusLists();
     }
@@ -1916,6 +2073,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         setWfBtnLoading(btn, true, 'Save Workflow Configuration');
         wfMsg('');
         try {
+            wfPersistCurrentMappingBrand();
             var saveRes = await fetch(workflowSaveUrl || 'purchase-order/workflow/save', {
                 method: 'POST',
                 headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -1923,7 +2081,8 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 body: JSON.stringify({
                     viewers: [],
                     approvers: wfSelectedApprovers,
-                    daily_reporters: wfSelectedDaily
+                    daily_reporters: wfSelectedDaily,
+                    mapping_required_by_brand: wfMappingByBrand
                 })
             });
             var saveJson = await saveRes.json().catch(function () { return {}; });
@@ -1962,7 +2121,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 if (e.key !== 'Enter') return;
                 e.preventDefault();
                 var q = String(input.value || '').trim();
-                if (role === 'daily_report' && wfIsValidEmail(q)) {
+                if ((role === 'daily_report' || role === 'mapping_required') && wfIsValidEmail(q)) {
                     addWfUser(role, { id: null, username: q.toLowerCase(), email: q.toLowerCase(), is_external: true });
                     input.value = '';
                     if (suggest) suggest.hidden = true;
@@ -1998,8 +2157,9 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         };
         bindSearch('approver');
         bindSearch('daily_report');
+        bindSearch('mapping_required');
 
-        ['pocWfApproverChips', 'pocWfDailyChips'].forEach(function (id) {
+        ['pocWfApproverChips', 'pocWfDailyChips', 'pocWfMappingChips'].forEach(function (id) {
             var el = wfEl(id);
             if (!el) return;
             el.addEventListener('click', function (e) {
@@ -2009,11 +2169,28 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
             });
         });
 
+        var brandSel = wfEl('pocWfMappingBrand');
+        if (brandSel) {
+            brandSel.addEventListener('change', function () {
+                wfLoadMappingBrand(brandSel.value || '');
+            });
+        }
+        var mapStatus = wfEl('pocWfMappingStatus');
+        if (mapStatus) {
+            mapStatus.addEventListener('click', function (e) {
+                var row = e.target.closest('[data-map-brand]');
+                if (!row) return;
+                var code = row.getAttribute('data-map-brand') || '';
+                if (brandSel) brandSel.value = code;
+                wfLoadMappingBrand(code);
+            });
+        }
+
         var saveFlowBtn = wfEl('pocWfSaveFlowBtn');
         if (saveFlowBtn) saveFlowBtn.addEventListener('click', function () { void saveWorkflowConfiguration(); });
 
         if (!canWorkflow) {
-            ['pocWfApproverSearch', 'pocWfDailySearch', 'pocWfSaveFlowBtn'].forEach(function (id) {
+            ['pocWfApproverSearch', 'pocWfDailySearch', 'pocWfMappingSearch', 'pocWfMappingBrand', 'pocWfSaveFlowBtn'].forEach(function (id) {
                 var el = wfEl(id);
                 if (el) el.disabled = true;
             });
@@ -2021,7 +2198,9 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
 
         renderWfChips('approver');
         renderWfChips('daily_report');
+        renderWfChips('mapping_required');
         renderWfStatusLists();
+        renderWfMappingStatus();
     }
 
     function showPanel(name) {

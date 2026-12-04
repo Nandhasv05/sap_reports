@@ -8,6 +8,7 @@ $home = (string) ($home ?? sap_reports_evol_url('portal_dashboard.php'));
 $catalogHome = (string) ($catalogHome ?? url('/'));
 $logoUrl = (string) ($logoUrl ?? sap_reports_logo_url());
 $validateUrl = (string) ($validateUrl ?? url('purchase-order/validate'));
+$validateBulkUrl = (string) ($validateBulkUrl ?? url('posalecosting/validate-bulk'));
 $passUrl = (string) ($passUrl ?? url('purchase-order/pass'));
 $manualMapUrl = (string) ($manualMapUrl ?? url('purchase-order/manual-map'));
 $chargesUrl = (string) ($chargesUrl ?? url('purchase-order/charges'));
@@ -31,6 +32,7 @@ $activePanel = 'sale';
 ?>
 <div class="rpt-app is-po-sale-costing is-psc-lookup" id="pscPage"
      data-validate-url="<?= e($validateUrl) ?>"
+     data-validate-bulk-url="<?= e($validateBulkUrl) ?>"
      data-pass-url="<?= e($passUrl) ?>"
      data-manual-map-url="<?= e($manualMapUrl) ?>"
      data-charges-url="<?= e($chargesUrl) ?>"
@@ -56,8 +58,17 @@ $activePanel = 'sale';
             ? ('Validating PO ' . $startPo . '…')
             : 'Preparing Released PO…';
         $loaderSteps = $startPo !== ''
-            ? ['Connecting…', 'Loading PO…', 'Validating items…']
-            : ['Connecting…', 'Preparing validation…'];
+            ? [
+                'Validating PO ' . $startPo . '…',
+                'Loading PO items from SAP…',
+                'Matching costing lines…',
+                'Building detail view…',
+            ]
+            : [
+                'Preparing Released PO…',
+                'Connecting to SAP…',
+                'Ready for search…',
+            ];
     ?>
 
     <header class="rpt-bar is-pcw-top psc-rpt-bar">

@@ -20,7 +20,7 @@ $rel = preg_replace('#^/sap_reports(?=/|$)#', '', $path) ?: '/';
 $rel = preg_replace('#/index\.php$#', '/', $rel) ?: '/';
 
 // Public PHP entrypoints (no portal session) — cron uses ?key= secret only
-if (preg_match('#^/(login|logout|uac_repair|uac_diag|uac_save_test|cron_daily_esign_report)\.php$#', $rel, $m)) {
+if (preg_match('#^/(login|logout|uac_repair|uac_diag|uac_save_test|cron_daily_esign_report|cron_mapping_required_check)\.php$#', $rel, $m)) {
     require EVOLV_ROOT . '/public/' . $m[1] . '.php';
     exit;
 }

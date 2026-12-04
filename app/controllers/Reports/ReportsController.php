@@ -2539,6 +2539,9 @@ HTML;
                     'viewers' => $res['viewers'],
                     'approvers' => $res['approvers'],
                     'daily_reporters' => $res['daily_reporters'] ?? [],
+                    'mapping_required_by_brand' => $res['mapping_required_by_brand'] ?? [],
+                    'mapping_required_brand_count' => $res['mapping_required_brand_count'] ?? 0,
+                    'mapping_required_total' => $res['mapping_required_total'] ?? 0,
                     'summary' => $res['summary'],
                     'current_user' => $username,
                 ],
@@ -2592,6 +2595,9 @@ HTML;
         $viewers = []; // Viewer assignment removed from UI
         $approvers = is_array($input['approvers'] ?? null) ? $input['approvers'] : [];
         $dailyReporters = is_array($input['daily_reporters'] ?? null) ? $input['daily_reporters'] : [];
+        $mappingRequiredByBrand = is_array($input['mapping_required_by_brand'] ?? null)
+            ? $input['mapping_required_by_brand']
+            : [];
         $current = function_exists('portal_user') ? portal_user() : null;
         $assignedBy = trim((string) ($current['username'] ?? ($_SESSION['username'] ?? 'system')));
 
@@ -2605,7 +2611,7 @@ HTML;
         }
 
         $svc = new PoWorkflowAssignmentService();
-        $res = $svc->saveGlobalConfig($viewers, $approvers, $assignedBy, $dailyReporters);
+        $res = $svc->saveGlobalConfig($viewers, $approvers, $assignedBy, $dailyReporters, $mappingRequiredByBrand);
         if (empty($res['success'])) {
             $this->jsonResponse([
                 'success' => false,
@@ -2616,12 +2622,15 @@ HTML;
         }
         $this->jsonResponse([
             'success' => true,
-            'message' => 'Workflow configuration saved. Approver emails send when a PO enters the flow.',
+            'message' => 'Workflow configuration saved. Mapping Required mail uses brand-wise recipients.',
             'data'    => [
                 'is_global' => true,
                 'viewers' => $res['viewers'],
                 'approvers' => $res['approvers'],
                 'daily_reporters' => $res['daily_reporters'] ?? [],
+                'mapping_required_by_brand' => $res['mapping_required_by_brand'] ?? [],
+                'mapping_required_brand_count' => $res['mapping_required_brand_count'] ?? 0,
+                'mapping_required_total' => $res['mapping_required_total'] ?? 0,
                 'summary' => $res['summary'],
             ],
         ]);
