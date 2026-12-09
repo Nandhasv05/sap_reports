@@ -886,6 +886,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 u = new URL(String(poBaseUrl || 'purchase-order').replace(/\/?$/, '') + '/pdf', window.location.origin);
             }
             u.searchParams.set('po', digits);
+            // Chrome built-in PDF viewer only
             return u.toString();
         } catch (_) {
             return (pdfBaseUrl || 'purchase-order/pdf') + '?po=' + encodeURIComponent(digits);

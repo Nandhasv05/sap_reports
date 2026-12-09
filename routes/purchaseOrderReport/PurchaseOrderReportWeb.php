@@ -28,8 +28,13 @@ if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderPdf')) {
      * Request URL : http://APP-PROD.evolvclothing.com:8000/sap/opu/odata/sap/ZCOST_SRV/POPDFSet(EBELN='01000000543')/$value
      * Request Payload : {"EBELN":"1000000543"}
      * Example : GET /purchase-order/pdf?po=1000000543
+     * Browser open → Chrome built-in PDF viewer only
      */
     $router->get('purchase-order/pdf', [PurchaseOrderReportController::class, 'purchaseOrderPdf']);
+}
+if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderPdfView')) {
+    // Alias → redirects to native /purchase-order/pdf (Chrome viewer)
+    $router->get('purchase-order/pdf-view', [PurchaseOrderReportController::class, 'purchaseOrderPdfView']);
 }
 if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderPass')) {
     /*

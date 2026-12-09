@@ -675,12 +675,24 @@ class PoCostValidationService
             $records = [];
         }
 
+        // Show ALL release_log Released POs here (same set as Draft PO → Released filter).
+        // Do not hide by e-sign / Pass logs — that emptied this list while Draft still showed them.
+
+        // Oldest POs first — priority approval (first page = oldest waiting)
         usort($records, static function (array $a, array $b): int {
-            return strcmp((string) ($b['po_date'] ?? ''), (string) ($a['po_date'] ?? ''))
-                ?: strcmp((string) ($b['purchase_order'] ?? ''), (string) ($a['purchase_order'] ?? ''));
+            return strcmp((string) ($a['po_date'] ?? ''), (string) ($b['po_date'] ?? ''))
+                ?: strcmp((string) ($a['purchase_order'] ?? ''), (string) ($b['purchase_order'] ?? ''));
         });
 
         $total = count($records);
+        // Full PO set (before page slice) — used for grand Valid / status KPI totals
+        $allPurchaseOrders = [];
+        foreach ($records as $r) {
+            $poNum = trim((string) ($r['purchase_order'] ?? ''));
+            if ($poNum !== '') {
+                $allPurchaseOrders[] = $poNum;
+            }
+        }
         $offset = ($page - 1) * $pageSize;
         $pageRows = array_slice($records, $offset, $pageSize);
 
@@ -711,6 +723,7 @@ class PoCostValidationService
             'page'          => $page,
             'page_size'     => $pageSize,
             'page_count'    => max(1, (int) ceil($total / $pageSize)),
+            'all_purchase_orders' => $allPurchaseOrders,
             'totals'        => [
                 'pos_count'       => $total,
                 'items_count'     => $totalItems,

@@ -108,7 +108,8 @@
     let hiddenCols = new Set();
     let pcbTablePrefManager = null;
     let pcbItemTablePrefManager = null;
-    let currentSort = { key: null, dir: null };
+    // Oldest PO date first — priority approval on page 1
+    let currentSort = { key: 'date', dir: 'asc' };
     const NUMERIC_SORT_KEYS = new Set([
         'sno', 'items', 'passed', 'exceptions', 'pending', 'totvalue',
     ]);
@@ -1568,7 +1569,7 @@
     function sortValue(r, key) {
         switch (key) {
             case 'po': return String(r.purchase_order || '');
-            case 'date': return String(r.date || ''); // ISO yyyy-mm-dd sorts correctly
+            case 'date': return String(r.po_date || r.date || ''); // ISO yyyy-mm-dd; oldest first by default
             case 'vendor_code': return String(r.supplier || '');
             case 'vendor_name': return String(r.supplier_full_name || '');
             case 'brand_name': return String(r.brand_name || '');
@@ -1997,23 +1998,40 @@
         let missing = 0;
         let value = 0;
 
-        // Row badges use costing validate when cached; KPIs follow the same source.
-        // Workflow listTotals are only used before any page validate has run.
+        // Row badges use costing validate when cached; KPIs use grand totals (all pages).
         const source = filtered.length ? filtered : allRows;
-        const anyCosting = source.some((r) => {
-            const po = String(r.purchase_order || '');
-            return !!(po && itemCache[po] && Array.isArray(itemCache[po].records));
+        const cachedBare = Object.create(null);
+        Object.keys(itemCache || {}).forEach((k) => {
+            const bare = String(k || '').replace(/\D/g, '').replace(/^0+/, '') || String(k || '');
+            if (bare && itemCache[k] && Array.isArray(itemCache[k].records)) cachedBare[bare] = itemCache[k];
         });
+        const anyCosting = Object.keys(cachedBare).length > 0;
 
         if (anyCosting) {
+            const seen = Object.create(null);
+            Object.keys(cachedBare).forEach((bare) => {
+                if (seen[bare]) return;
+                seen[bare] = true;
+                const payload = cachedBare[bare];
+                const rollup = costingListStatusFromRecords(payload.records || []);
+                const status = String(rollup.status || '');
+                if (status === 'PASSED') passed++;
+                else if (status === 'NEED_TO_REVIEW' || status === 'NEEDS_REVIEW') review++;
+                else missing++;
+            });
             source.forEach((r) => {
+                const bare = String(r.purchase_order || '').replace(/\D/g, '').replace(/^0+/, '')
+                    || String(r.purchase_order || '');
+                if (!bare || seen[bare]) return;
+                seen[bare] = true;
                 const st = String(r._validation_status || workflowListStatus(r));
                 if (st === 'PASSED') passed++;
                 else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review++;
                 else missing++;
             });
-            if (total > source.length) {
-                missing += Math.max(0, total - source.length);
+            const known = passed + review + missing;
+            if (total > known) {
+                missing += (total - known);
             }
         } else {
             const hasWorkflowTotals = listTotals
@@ -2023,6 +2041,7 @@
                     || listTotals.status_not_started != null);
 
             if (hasWorkflowTotals) {
+                // Server totals are grand (all pages), not current page
                 passed = Number(listTotals.status_completed || listTotals.status_validated || 0) || 0;
                 review = (Number(listTotals.status_in_review || 0) || 0)
                     + (Number(listTotals.status_rejected || 0) || 0);

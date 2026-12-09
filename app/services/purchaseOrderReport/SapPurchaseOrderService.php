@@ -888,6 +888,18 @@ class SapPurchaseOrderService
             $page = $pageCount;
         }
         $offset = ($page - 1) * $pageSize;
+        // Full PO set before page slice — grand Valid / status KPI totals
+        $allPos = [];
+        foreach ($records as $rec) {
+            if (!is_array($rec)) {
+                continue;
+            }
+            $poNum = trim((string) ($rec['purchase_order'] ?? ''));
+            if ($poNum !== '') {
+                $allPos[] = $poNum;
+            }
+        }
+        $payload['all_purchase_orders'] = $allPos;
         $payload['records'] = array_slice($records, $offset, $pageSize);
         $payload['total'] = $total;
         $payload['page'] = $page;

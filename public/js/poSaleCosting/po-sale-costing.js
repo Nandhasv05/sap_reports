@@ -76,8 +76,9 @@
     let listLoadedOnce = false;
     let listQuickQ = '';
     let listStatusFilter = ''; // '', PASSED, NEED_TO_REVIEW, MAPPING_REQUIRED
-    let listSortKey = 'po';
-    let listSortDir = 'desc';
+    // Default: oldest PO date first (priority approval on page 1)
+    let listSortKey = 'date';
+    let listSortDir = 'asc';
     let listItemCache = Object.create(null);
     let listValidateQueue = [];
     let listRuntimeRunning = false;
@@ -460,7 +461,8 @@
         const u = new URL(base, window.location.href);
         u.searchParams.set('po', clean);
         u.searchParams.set('_', String(Date.now()));
-        return `${u.toString()}#page=2&toolbar=0&navpanes=0&scrollbar=0&view=FitH`;
+        // Chrome built-in PDF viewer only
+        return u.toString();
     }
 
     function listRemarksCell(r) {
@@ -2966,26 +2968,56 @@
         return `${Math.round((n / total) * 100)}%`;
     }
 
+    /** Unique PO keys currently held in the session validate cache (across pages). */
+    function listCachedPoKeys() {
+        const keys = Object.create(null);
+        Object.keys(listItemCache || {}).forEach((k) => {
+            const bare = String(k || '').replace(/\D/g, '').replace(/^0+/, '') || String(k || '');
+            if (bare) keys[bare] = true;
+        });
+        return Object.keys(keys);
+    }
+
     function fillListKpis() {
         const total = listServerTotal || listRows.length;
         let passed = 0;
         let review = 0;
         let missing = 0;
         let value = Number(listTotals?.total_value ?? 0) || 0;
-        // KPI status counts always use full loaded page (not status-filtered subset)
         const source = listRows.length ? listRows : listFiltered;
-        const anyCosting = source.some((r) => !!r._validated);
+        const cachedKeys = listCachedPoKeys();
+        const anyCosting = cachedKeys.length > 0
+            || source.some((r) => !!r._validated);
 
         if (anyCosting || listRuntimeRunning) {
+            // Grand Valid/Review/Mapping from full session cache (not current page only)
+            const seen = Object.create(null);
+            cachedKeys.forEach((bare) => {
+                if (seen[bare]) return;
+                seen[bare] = true;
+                const payload = getCachedValidatePayload(bare);
+                if (!payload || !Array.isArray(payload.records)) return;
+                const rollup = costingListStatusFromRecords(payload.records);
+                const st = String(rollup.status || '');
+                if (st === 'PASSED') passed += 1;
+                else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review += 1;
+                else missing += 1;
+            });
+            // Also count current-page rows not yet in cache (workflow / pending)
             source.forEach((r) => {
+                const bare = String(r.purchase_order || '').replace(/\D/g, '').replace(/^0+/, '')
+                    || String(r.purchase_order || '');
+                if (!bare || seen[bare]) return;
+                seen[bare] = true;
                 const st = String(r._validation_status || '');
                 if (st === 'PASSED') passed += 1;
                 else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review += 1;
                 else if (st === 'MAPPING_REQUIRED' || st === 'MISSING_REQUIRED') missing += 1;
-                // PENDING / validating — exclude from Mapping Required until costing says so
             });
-            if (total > source.length) {
-                // Unloaded pages stay pending, not Mapping Required
+            const known = passed + review + missing;
+            if (total > known) {
+                // Unvalidated / unloaded POs stay in Mapping Required bucket for KPI completeness
+                missing += (total - known);
             }
         } else {
             const hasWorkflowTotals = listTotals
@@ -2995,10 +3027,17 @@
                     || listTotals.status_not_started != null);
 
             if (hasWorkflowTotals) {
+                // Server totals are grand (all pages), not current page
                 passed = Number(listTotals.status_completed || listTotals.status_validated || 0) || 0;
                 review = (Number(listTotals.status_in_review || 0) || 0)
                     + (Number(listTotals.status_rejected || 0) || 0);
                 missing = Number(listTotals.status_mapping || listTotals.status_unmatched || 0) || 0;
+                const accounted = passed + review + missing;
+                if (accounted === 0 && total > 0) {
+                    missing = total;
+                } else if (accounted < total) {
+                    missing += (total - accounted);
+                }
             } else {
                 source.forEach((r) => {
                     const st = String(r._validation_status || '');
@@ -3006,6 +3045,9 @@
                     else if (st === 'NEED_TO_REVIEW' || st === 'NEEDS_REVIEW') review += 1;
                     else if (st === 'MAPPING_REQUIRED' || st === 'MISSING_REQUIRED') missing += 1;
                 });
+                if (total > source.length) {
+                    missing += Math.max(0, total - source.length);
+                }
             }
         }
         if (!listTotals) {
@@ -3088,8 +3130,9 @@
                 av = String(a.purchase_order || '');
                 bv = String(b.purchase_order || '');
             } else if (key === 'date') {
-                av = String(a.date || '');
-                bv = String(b.date || '');
+                // Prefer ISO po_date so oldest→newest sorts correctly
+                av = String(a.po_date || a.date || '');
+                bv = String(b.po_date || b.date || '');
             } else if (key === 'status') {
                 av = String(a._validation_status || '');
                 bv = String(b._validation_status || '');
@@ -6342,10 +6385,33 @@
         window.open(workbenchUrl(activePo, 'pass'), 'pscPassEsign');
     }
 
-    /** Called from Pass/e-sign tab after Approved API succeeds. */
+    /** Drop a PO from the in-memory Released list immediately (before refetch). */
+    function removePoFromListView(poRaw) {
+        const po = digits(poRaw);
+        if (!po) return;
+        const match = (v) => samePoKey(v, po);
+        listRows = (listRows || []).filter((r) => !match(r.purchase_order));
+        listFiltered = (listFiltered || []).filter((r) => !match(r.purchase_order));
+        if (listServerTotal > 0) listServerTotal = Math.max(0, listServerTotal - 1);
+        clearValidateCache(po);
+        applyListFilter();
+    }
+
+    /**
+     * Called from Pass/e-sign tab after SAP Approved succeeds.
+     * Leave PO detail, land on Released PO list (?list=1), drop the approved PO, refresh KPIs.
+     */
     function refreshAfterPoApproved(approvedPo) {
         const po = digits(approvedPo);
         toast(po ? `PO ${po} approved — refreshing list…` : 'PO approved — refreshing list…');
+
+        let urlPo = '';
+        try {
+            urlPo = digits(new URL(window.location.href).searchParams.get('po') || '');
+        } catch (_) { /* ignore */ }
+        const wasDetail = !!(activePo || urlPo)
+            && (!po || digits(activePo || urlPo) === po || !activePo);
+
         if (activePo && (!po || digits(activePo) === po)) {
             activePo = '';
             validatePayload = null;
@@ -6354,9 +6420,46 @@
             activeItemKey = '';
             closeMatchPicker();
             closeFormulaPop();
+        } else if (!activePo && urlPo && (!po || urlPo === po)) {
+            validatePayload = null;
+            costLines = [];
+            asideItems = [];
+            activeItemKey = '';
+            closeMatchPicker();
+            closeFormulaPop();
         }
+
+        if (po) removePoFromListView(po);
         listItemCache = Object.create(null);
-        void fetchList({ page: 1, po: '', resetCache: true });
+
+        // Always show Released PO list with updated values (replace ?po= with ?list=1)
+        showList();
+        setUrlPo('', { list: true });
+        try { window.focus(); } catch (_) { /* ignore */ }
+
+        void fetchList({ page: listPage || 1, po: '', resetCache: true });
+
+        // If this tab was PO detail and another Released list tab opened us, close detail tab
+        if (wasDetail) {
+            try {
+                if (window.opener && !window.opener.closed) {
+                    window.setTimeout(() => {
+                        try { window.close(); } catch (_) { /* ignore */ }
+                    }, 150);
+                }
+            } catch (_) { /* ignore */ }
+        }
+    }
+
+    /** After Save Signed PDF — refresh badges; keep PO if still Released. */
+    function refreshAfterPoSigned(signedPo) {
+        const po = digits(signedPo);
+        toast(po ? `PO ${po} signed — refreshing list…` : 'PO signed — refreshing list…');
+        if (po) {
+            clearValidateCache(po);
+            syncListRow(po);
+        }
+        void fetchList({ page: listPage || 1, po: '', resetCache: false });
     }
 
     function onExternalPoApproved(ev) {
@@ -6364,8 +6467,14 @@
         if (typeof data === 'string') {
             try { data = JSON.parse(data); } catch (_) { data = null; }
         }
-        if (!data || data.type !== 'psc-po-approved') return;
-        refreshAfterPoApproved(data.po);
+        if (!data) return;
+        if (data.type === 'psc-po-signed') {
+            refreshAfterPoSigned(data.po);
+            return;
+        }
+        if (data.type === 'psc-po-approved') {
+            refreshAfterPoApproved(data.po);
+        }
     }
 
     function backToSearch() {
@@ -7077,7 +7186,8 @@
                 if (listSortKey === key) listSortDir = listSortDir === 'asc' ? 'desc' : 'asc';
                 else {
                     listSortKey = key;
-                    listSortDir = key === 'po' || key === 'date' ? 'desc' : 'asc';
+                    // Date: oldest first by default (priority approval)
+                    listSortDir = key === 'date' ? 'asc' : (key === 'po' ? 'desc' : 'asc');
                 }
                 applyListFilter();
             });
@@ -7286,16 +7396,19 @@
 
         window.addEventListener('message', onExternalPoApproved);
         window.addEventListener('storage', (e) => {
-            if (e.key !== 'psc-po-approved' || !e.newValue) return;
+            if ((e.key !== 'psc-po-approved' && e.key !== 'psc-po-signed') || !e.newValue) return;
             try {
                 const data = JSON.parse(e.newValue);
-                if (data?.type === 'psc-po-approved') refreshAfterPoApproved(data.po);
+                if (data?.type === 'psc-po-signed') refreshAfterPoSigned(data.po);
+                else if (data?.type === 'psc-po-approved') refreshAfterPoApproved(data.po);
             } catch (_) { /* ignore */ }
         });
         try {
             if (typeof BroadcastChannel !== 'undefined') {
-                const ch = new BroadcastChannel('psc-po-approved');
-                ch.addEventListener('message', (e) => onExternalPoApproved({ data: e.data }));
+                const chApproved = new BroadcastChannel('psc-po-approved');
+                chApproved.addEventListener('message', (e) => onExternalPoApproved({ data: e.data }));
+                const chSigned = new BroadcastChannel('psc-po-signed');
+                chSigned.addEventListener('message', (e) => onExternalPoApproved({ data: e.data }));
             }
         } catch (_) { /* ignore */ }
 
@@ -7362,7 +7475,9 @@
         back: backToSearch,
         map: openMatchPicker,
         refreshAfterPoApproved,
+        refreshAfterPoSigned,
     };
     window.pscOnPoApproved = refreshAfterPoApproved;
+    window.pscOnPoSigned = refreshAfterPoSigned;
 })();
     

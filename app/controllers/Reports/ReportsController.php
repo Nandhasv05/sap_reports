@@ -633,6 +633,21 @@ class ReportsController extends Controller
             $this->redirect(url('/'));
             return;
         }
+        // Bare /po-costing (no panel) → first page this user can open
+        $panelHint = strtolower(trim((string) ($_GET['panel'] ?? '')));
+        if ($panelHint === '' || $panelHint === 'dashboard') {
+            if (function_exists('sap_reports_po_costing_landing_url')) {
+                $landing = sap_reports_po_costing_landing_url();
+                $costingHome = rtrim((string) url('po-costing'), '/');
+                $landingPath = (string) (parse_url($landing, PHP_URL_PATH) ?? '');
+                $landingQuery = (string) (parse_url($landing, PHP_URL_QUERY) ?? '');
+                $isBareCosting = rtrim($landingPath, '/') === $costingHome && $landingQuery === '';
+                if (!$isBareCosting) {
+                    $this->redirect($landing);
+                    return;
+                }
+            }
+        }
         // Ensure PO Costing aside bits (incl. can_search_po) exist before permission checks
         try {
             sap_reports_require_controller('UserAccessControlController');
@@ -1887,11 +1902,28 @@ class ReportsController extends Controller
     }
 
     /*
+     * Optional HTML wrapper viewer (kept for manual /pdf-view links).
+     * Normal PDF open uses Chrome's built-in viewer via purchaseOrderPdf().
+     * GET purchase-order/pdf-view?po=4000008759
+     */
+    public function purchaseOrderPdfView(): void
+    {
+        $po = preg_replace('/\D/', '', (string) ($_GET['po'] ?? '')) ?? '';
+        if ($po === '' || !preg_match('/^\d{1,10}$/', $po)) {
+            $message = 'Purchase order must be a number of up to 10 digits.';
+            $this->jsonResponse(['success' => false, 'message' => $message, 'error' => $message], 422);
+        }
+        // Always land on native Chrome PDF viewer (same as Open PDF)
+        $this->redirect(url('purchase-order/pdf') . '?po=' . rawurlencode($po) . '&_=' . (string) time());
+    }
+
+    /*
      * Stream PO PDF (no unsigned auto-save):
      *  1) Verified signed PDF under EVOL/uploads/po_esign/PO_New_Module/PO-{po}.pdf (DB + file)
      *  2) Else SAP POPDFSet → stream in memory (never write unsigned PDF to disk)
      * GET purchase-order/pdf?po=1000000543
      * GET purchase-order/pdf?po=…&ensure=1  → JSON status only (does not cache)
+     * Browser open → Chrome built-in PDF viewer only.
      */
     public function purchaseOrderPdf(): void
     {
@@ -1900,6 +1932,7 @@ class ReportsController extends Controller
             $message = 'Purchase order must be a number of up to 10 digits.';
             $this->jsonResponse(['success' => false, 'message' => $message, 'error' => $message], 422);
         }
+
         require_once base_path('app/services/PoPassApprovalService.php');
         $svc = new PoPassApprovalService();
         $res = $svc->resolvePoPdfForView($po);

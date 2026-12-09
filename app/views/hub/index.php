@@ -25,6 +25,10 @@ $canProc = sap_reports_user_can_access('procurement', $user);
 $canPo = sap_reports_user_can_access('purchase-order', $user);
 $canSales = sap_reports_user_can_access('sales', $user);
 $canPoCosting = sap_reports_user_can_access('po-costing', $user);
+// Hub card → first page the user can open (Released / Receive / Draft / …)
+$poCostingLandingUrl = $canPoCosting && function_exists('sap_reports_po_costing_landing_url')
+    ? sap_reports_po_costing_landing_url($user)
+    : url('po-costing');
 $canFabricSale = sap_reports_user_can_access('fabric-sale', $user);
 $canAudit = sap_reports_user_can_access('audit-log', $user);
 $canUac = $canAccessUac;
@@ -290,8 +294,8 @@ $totalVisibleCards = ($canUtil ? 1 : 0) + ($canFabric ? 1 : 0) + ($canTrims ? 1 
             <?php endif; ?>
 
             <?php if ($canPoCosting): ?>
-            <!-- 8. PO Costing Validation — full-page lookup -->
-            <a class="hub-bento-card is-po-costing animate-card" style="--stagger: 8;" href="<?= e(url('posalecosting')) ?>" data-category="orders" data-keywords="bulk po validation costing purchase order cost budget actual supplier plant net value orders workbench">
+            <!-- 8. PO Costing Validation — land on first allowed page (Released / Receive / Draft / …) -->
+            <a class="hub-bento-card is-po-costing animate-card" style="--stagger: 8;" href="<?= e($poCostingLandingUrl) ?>" data-category="orders" data-keywords="bulk po validation costing purchase order cost budget actual supplier plant net value orders workbench">
                 <div class="hub-bento-ambient-glow"></div>
                 <div class="hub-bento-shine"></div>
                 <div class="hub-bento-head">

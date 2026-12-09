@@ -121,6 +121,47 @@ function sap_reports_user_can_access(string $module, ?array $user = null): bool
 }
 
 /**
+ * First PO Costing page the user may open (hub card / bare /po-costing landing).
+ * Order matches sidenav: Released → Receive → Sent → Workflow → Approved → Draft → Valuation.
+ */
+function sap_reports_po_costing_landing_url(?array $user = null): string
+{
+    $can = static function (string $action) use ($user): bool {
+        return function_exists('sap_reports_user_can')
+            ? sap_reports_user_can('po-costing', $action, $user)
+            : true;
+    };
+
+    // Released PO (standalone /posalecosting)
+    if (
+        $can('po_sale_costing')
+        || (function_exists('sap_reports_user_can') && sap_reports_user_can('posalecosting', 'view', $user))
+    ) {
+        return url('posalecosting');
+    }
+    if ($can('receive')) {
+        return url('po-costing') . '?panel=received';
+    }
+    if ($can('sent')) {
+        return url('po-costing') . '?panel=sent';
+    }
+    if ($can('workflow')) {
+        return url('po-costing') . '?panel=workflow';
+    }
+    if ($can('approved')) {
+        return url('po-costing') . '?panel=approved';
+    }
+    if ($can('related')) {
+        return url('po-costing') . '?panel=related';
+    }
+    if ($can('valuation_report')) {
+        return url('po-costing') . '?panel=valuation';
+    }
+
+    return url('po-costing');
+}
+
+/**
  * Open zCOST sheet from a quotation link (PO Costing workbench / bulk).
  * Full zCOST module access, or PO Costing access with an explicit quotation + view mode.
  */

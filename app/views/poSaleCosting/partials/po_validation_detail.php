@@ -78,11 +78,6 @@ $canPassPoDetail = !empty($canPassPo);
                             <span class="material-icons-round" aria-hidden="true">forum</span>
                             <span>Remarks</span>
                         </button>
-                        <button type="button" class="rpt-tb-btn pcw-esign-toolbar-btn" id="pscEsignBtn"
-                                title="Open PO E-Signature" disabled>
-                            <span class="material-icons-round" aria-hidden="true">draw</span>
-                            <span>eSign</span>
-                        </button>
                         <button type="button" class="rpt-tb-btn pcw-sent-toolbar-btn" id="pscSentBtn"
                                 title="Send this PO to a user" disabled>
                             <span class="material-icons-round" aria-hidden="true">send</span>

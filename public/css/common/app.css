@@ -12104,21 +12104,24 @@ body.pcw-pdf-open { overflow: hidden; }
     position: relative;
     flex: 1;
     min-height: 0;
-    background: #f8fafc;
+    background: #0f172a;
+    display: flex;
+    justify-content: center;
 }
 .pcw-pdf-loading {
     position: absolute;
     inset: 0;
     display: grid;
     place-items: center;
-    color: #64748b;
+    color: #94a3b8;
     font-weight: 600;
 }
 .pcw-pdf-frame {
-    width: 100%;
+    width: min(100%, 860px);
     height: 100%;
     border: 0;
     background: #fff;
+    margin: 0 auto;
 }
 .pcw-pdf-foot {
     display: flex;
@@ -19812,17 +19815,22 @@ body.pcw-esign-dragging-sig .pcw-esign-pdf-page {
     max-width: 100%;
     flex: 0 0 auto;
     background: transparent;
+    box-sizing: border-box;
 }
 .pcw-esign-pdf-pages {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 12px;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 .pcw-esign-pdf-page {
     position: relative;
     background: #fff;
     box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+    max-width: 100%;
+    box-sizing: border-box;
 }
 .pcw-esign-pdf-page.is-sign {
     /* stamp anchors to last page canvas (exact save coords) */
@@ -19834,6 +19842,7 @@ body.pcw-esign-dragging-sig .pcw-esign-pdf-page {
 .pcw-esign-pdf-page canvas {
     display: block;
     background: #fff;
+    /* Keep JS pixel size; scale math must fit stage — do not CSS-stretch */
 }
 .pcw-esign-pdf-page-label {
     position: absolute;

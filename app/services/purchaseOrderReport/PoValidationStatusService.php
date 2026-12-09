@@ -255,7 +255,20 @@ class PoValidationStatusService
             static fn (array $r): string => (string) ($r['purchase_order'] ?? ''),
             $records
         );
-        $map = $this->statusesForPurchaseOrders($poNumbers);
+        // Grand KPI totals must cover the full filtered set, not only the current page.
+        $allPoNumbers = [];
+        if (!empty($listPayload['all_purchase_orders']) && is_array($listPayload['all_purchase_orders'])) {
+            foreach ($listPayload['all_purchase_orders'] as $poRaw) {
+                $poRaw = trim((string) $poRaw);
+                if ($poRaw !== '') {
+                    $allPoNumbers[] = $poRaw;
+                }
+            }
+        }
+        if ($allPoNumbers === []) {
+            $allPoNumbers = $poNumbers;
+        }
+        $map = $this->statusesForPurchaseOrders(array_values(array_unique(array_merge($allPoNumbers, $poNumbers))));
 
         $counts = [
             'not_started' => 0,
@@ -264,6 +277,21 @@ class PoValidationStatusService
             'completed'   => 0,
             'rejected'    => 0,
         ];
+        $seenGrand = [];
+        foreach ($allPoNumbers as $poRaw) {
+            $po = self::normalizePo((string) $poRaw);
+            if ($po === '' || isset($seenGrand[$po])) {
+                continue;
+            }
+            $seenGrand[$po] = true;
+            $status = $map[$po] ?? (self::mapStatusRow([]) + ['request_id' => null, 'raw_status' => '']);
+            $bucket = (string) ($status['bucket'] ?? self::BUCKET_NOT_STARTED);
+            if (isset($counts[$bucket])) {
+                $counts[$bucket]++;
+            } else {
+                $counts['not_started']++;
+            }
+        }
 
         foreach ($records as &$row) {
             $po = self::normalizePo((string) ($row['purchase_order'] ?? ''));
@@ -277,12 +305,6 @@ class PoValidationStatusService
             $row['esign_request_id'] = $status['request_id'];
             $row['remarks'] = $row['remarks'] ?? '';
             $row['sent_receive_status'] = $row['sent_receive_status'] ?? '';
-            $bucket = (string) ($status['bucket'] ?? self::BUCKET_NOT_STARTED);
-            if (isset($counts[$bucket])) {
-                $counts[$bucket]++;
-            } else {
-                $counts['not_started']++;
-            }
         }
         unset($row);
 
@@ -443,6 +465,8 @@ class PoValidationStatusService
         $listPayload['totals']['status_completed'] = $counts['completed'];
         $listPayload['totals']['status_rejected'] = $counts['rejected'];
         $listPayload['totals']['status_validated'] = $counts['completed'];
+        // Mark on totals so list KPI code (listTotals.validation_enriched) sees grand counts
+        $listPayload['totals']['validation_enriched'] = true;
         $listPayload['validation_enriched'] = true;
 
         return $listPayload;

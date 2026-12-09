@@ -1153,16 +1153,12 @@
         u.searchParams.set('po', digits);
         u.searchParams.set('_', String(Date.now())); // bust iframe/cache
         if (opts?.ensure) u.searchParams.set('ensure', '1');
-        // Clean full-page view: no Chrome PDF toolbar / thumbnails
-        const page = Number(opts?.page || 2);
-        const clean = opts?.clean !== false;
         if (opts?.ensure) {
             return u.toString();
         }
-        if (clean) {
-            return `${u.toString()}#page=${page}&toolbar=0&navpanes=0&scrollbar=0&view=FitH`;
-        }
-        return `${u.toString()}#page=${page}`;
+        // Always open Chrome's built-in PDF viewer (toolbar + thumbnails).
+        // No custom HTML viewer, no toolbar=0 hash — native view only.
+        return u.toString();
     }
 
     let esignPdfBlobUrl = '';
@@ -1205,9 +1201,14 @@
     function esignStageSize() {
         const stage = $('pcwEsignStage');
         if (!stage) return { w: 800, h: 600 };
-        const pad = 24;
-        const w = Math.max(280, (stage.clientWidth || 800) - pad);
-        const h = Math.max(280, (stage.clientHeight || 600) - pad);
+        // Stage CSS padding is 8px; reserve extra for scrollbar gutter + page shadow
+        // so fit-width never spills into horizontal scroll.
+        const style = window.getComputedStyle(stage);
+        const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+        const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+        const gutter = 18; // vertical scrollbar / shadow breathing room
+        const w = Math.max(240, (stage.clientWidth || 800) - padX - gutter);
+        const h = Math.max(240, (stage.clientHeight || 600) - padY - gutter);
         return { w, h };
     }
 
@@ -1290,12 +1291,15 @@
         const first = await esignPdfDoc.getPage(1);
         const base = first.getViewport({ scale: 1 });
         const { w: availW, h: availH } = esignStageSize();
-        // Fit page width; if only 1 page also fit height. Multi-page: scrollable stack.
-        let scale = availW / base.width;
+        // Fit comfortably inside the stage (~88% width) so PO pages look smaller
+        // and never force horizontal scroll. Single-page also respects height.
+        const fitW = Math.max(1, availW * 0.88);
+        let scale = fitW / Math.max(1, base.width);
         if (total === 1) {
-            scale = Math.min(availW / base.width, availH / base.height);
+            scale = Math.min(scale, availH / Math.max(1, base.height));
         }
-        scale = Math.max(0.35, Math.min(scale, 2.2));
+        // Cap zoom so wide monitors don't blow the PDF up to "poster" size
+        scale = Math.max(0.28, Math.min(scale, 1.15));
         const ratio = Math.min(2, window.devicePixelRatio || 1);
 
         pagesEl.innerHTML = '';
@@ -1331,7 +1335,10 @@
         }
 
         if (surface && pageWidth) {
-            surface.style.width = `${pageWidth}px`;
+            // Never wider than the stage — prevents horizontal scrollbar
+            const maxW = Math.max(240, stage.clientWidth - 16);
+            surface.style.width = `${Math.min(pageWidth, maxW)}px`;
+            surface.style.maxWidth = '100%';
             surface.style.height = '';
         }
         if (frame) {
@@ -1348,6 +1355,16 @@
             stage.scrollTop = 0;
         }
         stage.scrollLeft = 0;
+
+        // One-shot re-fit if a scrollbar still stole width after first paint
+        if (!stage.dataset.esignRefit && stage.scrollWidth > stage.clientWidth + 2) {
+            stage.dataset.esignRefit = '1';
+            window.requestAnimationFrame(() => {
+                void renderEsignPdfPages().finally(() => {
+                    try { delete stage.dataset.esignRefit; } catch (_) {}
+                });
+            });
+        }
         return true;
     }
 
@@ -3857,25 +3874,31 @@
 
             window.setTimeout(() => {
                 notifyListPagePoApproved(po);
-                // Pass-only / opener tab: close e-sign and leave — never show Costing Workbench
-                if (esignPassOnlyMode || (window.opener && !window.opener.closed)) {
-                    esignOpenedViaDeepLink = true;
-                    esignDeepLinkReturnUrl = '';
-                    closeEsignModal();
-                    return;
-                }
-                esignOpenedViaDeepLink = false;
+                // Close eSign tab; opener switches to Released PO list (?list=1) via pscOnPoApproved
+                esignOpenedViaDeepLink = true;
                 esignDeepLinkReturnUrl = '';
-                closeEsignModal();
-                // Same-tab workbench Pass PO: strip open= and reload this page
                 try {
-                    const u = new URL(window.location.href);
-                    u.searchParams.delete('open');
-                    u.searchParams.delete('from');
-                    u.searchParams.delete('return');
-                    window.history.replaceState({}, '', u.pathname + u.search);
+                    if (window.opener && !window.opener.closed) {
+                        try { window.opener.focus(); } catch (_) { /* ignore */ }
+                    }
                 } catch (_) { /* ignore */ }
-                window.location.reload();
+                closeEsignModal();
+                window.setTimeout(() => {
+                    try { window.close(); } catch (_) { /* ignore */ }
+                    // If browser blocked close, land on Released PO list
+                    if (!window.closed) {
+                        try {
+                            const listUrl = String(cfg.poSaleCostingUrl || cfg.costingHomeUrl || '').trim();
+                            if (listUrl) {
+                                window.location.href = listUrl.includes('list=')
+                                    ? listUrl
+                                    : `${listUrl}${listUrl.includes('?') ? '&' : '?'}list=1`;
+                            } else {
+                                window.location.href = `${window.location.origin}/sap_reports/posalecosting?list=1`;
+                            }
+                        } catch (_) { /* ignore */ }
+                    }
+                }, 80);
             }, 700);
         } catch (err) {
             const errText = String(err.message || 'Save / Approve failed');
@@ -4019,6 +4042,37 @@
             window.setTimeout(() => {
                 closeEsignModal();
             }, 400);
+
+            // Tell Released PO list to drop this PO (signed = leave work queue)
+            try {
+                const payload = {
+                    type: 'psc-po-signed',
+                    po: String(po || ''),
+                    t: Date.now(),
+                };
+                if (window.opener && !window.opener.closed) {
+                    if (typeof window.opener.pscOnPoSigned === 'function') {
+                        window.opener.pscOnPoSigned(po);
+                    } else if (typeof window.opener.pscOnPoApproved === 'function') {
+                        window.opener.pscOnPoApproved(po);
+                    } else {
+                        window.opener.postMessage(payload, '*');
+                    }
+                }
+                try {
+                    localStorage.setItem('psc-po-signed', JSON.stringify(payload));
+                    window.setTimeout(() => {
+                        try { localStorage.removeItem('psc-po-signed'); } catch (_) { /* ignore */ }
+                    }, 800);
+                } catch (_) { /* ignore */ }
+                try {
+                    if (typeof BroadcastChannel !== 'undefined') {
+                        const ch = new BroadcastChannel('psc-po-signed');
+                        ch.postMessage(payload);
+                        ch.close();
+                    }
+                } catch (_) { /* ignore */ }
+            } catch (_) { /* ignore */ }
 
             // Workflow: if current user is an assigned Viewer, mark Signed
             try {
