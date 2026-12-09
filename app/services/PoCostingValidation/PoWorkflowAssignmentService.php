@@ -650,9 +650,6 @@ class PoWorkflowAssignmentService
         $pdfLink = function_exists('url')
             ? url('purchase-order/pdf') . '?po=' . rawurlencode($display)
             : ('/sap_reports/purchase-order/pdf?po=' . rawurlencode($display));
-        $workbench = function_exists('url')
-            ? url('purchase-order') . '?view=costing&po=' . rawurlencode($display)
-            : ('/sap_reports/purchase-order?view=costing&po=' . rawurlencode($display));
 
         $sent = 0;
         $failed = 0;
@@ -686,31 +683,28 @@ class PoWorkflowAssignmentService
             $safeUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
             $safeFrom = htmlspecialchars($fromUsername !== '' ? $fromUsername : 'System', ENT_QUOTES, 'UTF-8');
             $safePdf = htmlspecialchars($pdfLink, ENT_QUOTES, 'UTF-8');
-            $safeWb = htmlspecialchars($workbench, ENT_QUOTES, 'UTF-8');
-            $attachNote = $pdfPath
-                ? 'The approved PO PDF is attached to this email.'
-                : 'Open the PDF link below if the attachment is missing.';
+            $pdfNote = $pdfPath
+                ? 'The approved Purchase Order (PO) PDF is available below for your reference.'
+                : 'The approved Purchase Order (PO) PDF is available below for your reference.';
 
-            $subject = 'PO ' . $display . ' approved in SAP — PDF attached';
+            $subject = 'PO ' . $display . ' — SAP approval completed';
             $body = <<<HTML
 <!DOCTYPE html>
-<html><body style="margin:0;padding:0;background:#f1f5f9;font-family:Segoe UI,Arial,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px;">
+<html><body style="margin:0;padding:0;background:#f8fafc;font-family:Segoe UI,Arial,sans-serif;color:#0f172a;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;">
     <tr><td align="center">
-      <table width="560" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
-        <tr><td style="padding:20px 24px;background:#0f766e;color:#fff;">
-          <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;font-weight:700;">PO Costing</div>
-          <div style="font-size:20px;font-weight:800;margin-top:4px;">SAP Approved</div>
-          <div style="margin-top:10px;display:inline-block;background:rgba(255,255,255,.18);padding:8px 12px;border-radius:999px;font-size:12px;font-weight:800;">PO {$safePo}</div>
-        </td></tr>
-        <tr><td style="padding:22px 24px;color:#0f172a;font-size:14px;line-height:1.55;">
-          <p style="margin:0 0 12px;">Hi <strong>{$safeUser}</strong>,</p>
-          <p style="margin:0 0 12px;"><strong>{$safeFrom}</strong> completed the SAP Approve API for PO <strong>{$safePo}</strong>. Status is now <strong style="color:#0f766e;">Approved</strong>.</p>
-          <p style="margin:0 0 16px;">{$attachNote}</p>
-          <p style="margin:0 0 10px;">
-            <a href="{$safePdf}" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#0f766e;color:#fff;text-decoration:none;font-weight:800;">Open PDF</a>
-            <a href="{$safeWb}" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#e2e8f0;color:#0f172a;text-decoration:none;font-weight:800;margin-left:8px;">Open Workbench</a>
+      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
+        <tr><td style="padding:24px 28px;font-size:14px;line-height:1.6;">
+          <p style="margin:0 0 14px;">Hi {$safeUser},</p>
+          <p style="margin:0 0 14px;">The PO costing approval has been successfully completed in SAP.</p>
+          <p style="margin:0 0 6px;"><strong>PO Number:</strong> {$safePo}</p>
+          <p style="margin:0 0 6px;"><strong>Approved By:</strong> {$safeFrom}</p>
+          <p style="margin:0 0 14px;"><strong>Approval Status:</strong> <span style="color:#0f766e;font-weight:700;">Approved</span></p>
+          <p style="margin:0 0 16px;">{$pdfNote}</p>
+          <p style="margin:0 0 20px;">
+            <a href="{$safePdf}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:700;">View Approved PO PDF</a>
           </p>
+          <p style="margin:0;">Regards,<br>SAP PO Costing Automation</p>
         </td></tr>
       </table>
     </td></tr>

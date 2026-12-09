@@ -97,6 +97,14 @@ function sap_reports_asset_aliases(): array
         'js/po-sale-costing.js' => 'js/poSaleCosting/po-sale-costing.js',
         'css/po-sale-costing.css' => 'css/poSaleCosting/po-sale-costing.css',
 
+        // existing view (list → full-screen exiting)
+        'js/existing-view-list.js' => 'js/poSaleCosting/existing-view-list.js',
+        'js/existing-view-exiting.js' => 'js/poSaleCosting/existing-view-exiting.js',
+        'js/existing-view-table.js' => 'js/poSaleCosting/existing-view-table.js',
+        'js/existing-view-cache.js' => 'js/poSaleCosting/existing-view-cache.js',
+        'css/existing-view-list.css' => 'css/poSaleCosting/existing-view-list.css',
+        'css/existing-view-exiting.css' => 'css/poSaleCosting/existing-view-exiting.css',
+
         // fabric sale
         'js/fabric-sale.js' => 'js/fabricSaleReport/fabric-sale.js',
         'css/fabricSale.css' => 'css/fabricSaleReport/fabricSale.css',

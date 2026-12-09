@@ -129,7 +129,7 @@ $extraHead = '
                 </div>
                 <div class="uac-legend">
                     <span><i class="uac-dot is-view"></i> Reports · View</span>
-                    <span><i class="uac-dot is-pass"></i> PO Costing · View / Released PO / Pass PO / Assign / Validate / eSign + Receive / Sent / Workflow / Approved / Draft PO / poValaition Report</span>
+                    <span><i class="uac-dot is-pass"></i> PO Costing · View / Classic View / Released PO / Pass PO / Assign / Validate / eSign + Receive / Sent / Workflow / Approved / Draft PO / poValaition Report</span>
                     <span><i class="uac-dot is-zcost"></i> ZCOST · Add / Update / Copy / Approve</span>
                 </div>
             </header>

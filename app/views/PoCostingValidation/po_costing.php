@@ -120,6 +120,12 @@ if (!isset($canValuationReportPage)) {
 $canAsideValuation = (bool) $canValuationReportPage;
 $costingHomeUrl = (string) ($costingHomeUrl ?? url('po-costing'));
 $poSaleCostingUrl = (string) ($poSaleCostingUrl ?? url('posalecosting'));
+if (!isset($canAsideClassicView)) {
+    $canAsideClassicView = function_exists('sap_reports_user_can')
+        ? sap_reports_user_can('po-costing', 'classic_view')
+        : true;
+}
+$canAsideClassicView = (bool) $canAsideClassicView;
 if (!isset($canAsidePoSaleCosting)) {
     $canAsidePoSaleCosting = function_exists('sap_reports_user_can')
         ? (
@@ -416,6 +422,13 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
     <div class="poc-body is-full-width">
         <aside class="poc-sidenav is-icons-only" aria-label="PO Costing sections">
             <nav class="poc-sidenav-menu" role="tablist" aria-label="PO Costing Sections">
+                <?php if (!empty($canAsideClassicView)): ?>
+                <a href="<?= e($existingViewUrl ?? url('existing-view')) ?>" class="poc-sidenav-item" data-access="classic_view"
+                   title="Classic View — shown because Access Studio granted Classic View.">
+                    <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">table_view</span></span>
+                    <span class="poc-sidenav-copy">Classic View</span>
+                </a>
+                <?php endif; ?>
                 <?php if (!empty($canAsidePoSaleCosting)): ?>
                 <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item" data-access="po_sale_costing"
                    title="Released PO — shown because Access Studio granted Released PO.">

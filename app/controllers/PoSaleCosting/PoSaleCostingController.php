@@ -10,6 +10,16 @@ sap_reports_require_controller('ReportsController');
 
 class PoSaleCostingController extends ReportsController
 {
+    /** Released PO page OR Classic View — shared list / validate-bulk APIs. */
+    private function canUseCostingListApis(): bool
+    {
+        if (!function_exists('sap_reports_user_can_access')) {
+            return true;
+        }
+        return sap_reports_user_can_access('posalecosting')
+            || sap_reports_user_can_access('existing-view');
+    }
+
     public function page(): void
     {
         if (function_exists('sap_reports_user_can_access')
@@ -54,6 +64,7 @@ class PoSaleCostingController extends ReportsController
             'poCostingUrl'      => url('po-costing'),
             'purchaseOrderUrl'  => url('purchase-order'),
             'listDataUrl'       => url('posalecosting/data'),
+            'existingViewUrl'   => url('existing-view'),
             'canPassPo'         => $canPassPo,
             'canValidate'       => $canValidate,
             'canSapRevert'      => $canSapRevert,
@@ -64,13 +75,124 @@ class PoSaleCostingController extends ReportsController
         ]);
     }
 
+    /**
+     * GET existing-view — Classic View list.
+     */
+    public function existingViewList(): void
+    {
+        if (function_exists('sap_reports_user_can_access')
+            && !sap_reports_user_can_access('existing-view')) {
+            $_SESSION['flash_error'] = 'Access restricted: You do not have permission to view Classic View.';
+            $this->redirect(url('/'));
+            return;
+        }
+
+        if (function_exists('sap_reports_require_controller')) {
+            sap_reports_require_controller('UserAccessControlController');
+            if (class_exists('UserAccessControlController')) {
+                UserAccessControlController::ensureAccessBitColumns();
+            }
+        }
+
+        require_once base_path('app/services/SapPurchaseOrderService.php');
+
+        $this->view('poSaleCosting/existing_view_list', [
+            'pageTitle'        => 'Classic View',
+            'appShell'         => true,
+            'layoutWide'       => true,
+            'loaderVisible'    => false,
+            'brands'           => SapPurchaseOrderService::brands(),
+            'home'             => sap_reports_evol_url('portal_dashboard.php'),
+            'catalogHome'      => url('/'),
+            'logoUrl'          => sap_reports_logo_url(),
+            'listDataUrl'      => url('posalecosting/data'),
+            'validateBulkUrl'  => url('posalecosting/validate-bulk'),
+            'pdfUrl'           => url('purchase-order/pdf'),
+            'poCostingUrl'     => url('po-costing'),
+            'poSaleCostingUrl' => url('posalecosting'),
+            'existingViewUrl'  => url('existing-view'),
+            'exitingViewUrl'   => url('existing-view/exiting'),
+            'activePanel'      => 'classic',
+            'extraHead'        => '<link rel="stylesheet" href="' . e(asset('css/po-sale-costing.css')) . '">'
+                . '<link rel="stylesheet" href="' . e(asset('css/existing-view-list.css')) . '">',
+            'extraScripts'     => '',
+        ]);
+    }
+
+    /**
+     * GET existing-view/exiting?po= — full-screen Exiting view for one PO (Classic View).
+     */
+    public function existingViewExiting(): void
+    {
+        if (function_exists('sap_reports_user_can_access')
+            && !sap_reports_user_can_access('existing-view')) {
+            $_SESSION['flash_error'] = 'Access restricted: You do not have permission to view Classic View.';
+            $this->redirect(url('/'));
+            return;
+        }
+
+        if (function_exists('sap_reports_require_controller')) {
+            sap_reports_require_controller('UserAccessControlController');
+            if (class_exists('UserAccessControlController')) {
+                UserAccessControlController::ensureAccessBitColumns();
+            }
+        }
+
+        $po = preg_replace('/\D/', '', (string) ($_GET['po'] ?? '')) ?? '';
+        if ($po === '') {
+            $this->redirect(url('existing-view'));
+            return;
+        }
+
+        $matRaw = strtolower((string) ($_GET['mat_cat'] ?? 'all'));
+        $matCat = in_array($matRaw, ['fabric', 'trims'], true) ? $matRaw : 'all';
+
+        $canPassPo = function_exists('sap_reports_user_can')
+            ? (sap_reports_user_can('posalecosting', 'approve') || sap_reports_user_can('po-costing', 'approve'))
+            : true;
+        $canPortalRevert = function_exists('sap_reports_user_can')
+            ? (sap_reports_user_can('posalecosting', 'portal_revert') || sap_reports_user_can('po-costing', 'portal_revert'))
+            : false;
+
+        $this->view('poSaleCosting/existing_view_exiting', [
+            'pageTitle'         => 'Exiting View',
+            'appShell'          => true,
+            'layoutWide'        => true,
+            'loaderVisible'     => false,
+            'loaderAutoHide'    => true,
+            'home'              => sap_reports_evol_url('portal_dashboard.php'),
+            'catalogHome'       => url('/'),
+            'logoUrl'           => sap_reports_logo_url(),
+            'validateUrl'       => url('purchase-order/validate'),
+            'zcostUrl'          => url('zcost'),
+            'pdfUrl'            => url('purchase-order/pdf'),
+            'passUrl'           => url('purchase-order/pass'),
+            'portalRevertUrl'   => url('purchase-order/portal-revert'),
+            'purchaseOrderUrl'  => url('purchase-order'),
+            'validationLogUrl'  => url('purchase-order/validation-log'),
+            'usersUrl'          => url('purchase-order/users'),
+            'sendMailUrl'       => url('purchase-order/send-mail'),
+            'poCostingUrl'      => url('po-costing'),
+            'poSaleCostingUrl'  => url('posalecosting'),
+            'existingViewUrl'   => url('existing-view'),
+            'exitingViewUrl'    => url('existing-view/exiting'),
+            'canPassPo'         => $canPassPo,
+            'canPortalRevert'   => $canPortalRevert,
+            'startPo'           => $po,
+            'startMat'          => $matCat,
+            'activePanel'       => 'classic',
+            'extraHead'         => '<link rel="stylesheet" href="' . e(asset('css/po-sale-costing.css')) . '">'
+                . '<link rel="stylesheet" href="' . e(asset('css/existing-view-exiting.css')) . '">',
+            'extraScripts'      => '',
+        ]);
+    }
+
     /*
      * GET posalecosting/data — NotApproved / released costing PO list
      */
     public function reportData(): void
     {
-        if (function_exists('sap_reports_user_can_access')
-            && !sap_reports_user_can_access('posalecosting')) {
+        if (!$this->canUseCostingListApis()) {
             $this->jsonResponse([
                 'success' => false,
                 'message' => 'Access restricted.',
@@ -131,8 +253,7 @@ class PoSaleCostingController extends ReportsController
      */
     public function validateBulk(): void
     {
-        if (function_exists('sap_reports_user_can_access')
-            && !sap_reports_user_can_access('posalecosting')) {
+        if (!$this->canUseCostingListApis()) {
             $this->jsonResponse([
                 'success' => false,
                 'message' => 'Access restricted.',
@@ -197,8 +318,8 @@ class PoSaleCostingController extends ReportsController
             return;
         }
 
-        // Cap to one list page to keep the single request bounded.
-        $pos = array_slice($pos, 0, 20);
+        // Cap batch size (client chunks larger lists; parallel SAP via validateMany).
+        $pos = array_slice($pos, 0, 60);
         $category = strtolower(trim((string) ($_GET['mat_cat'] ?? $_POST['mat_cat'] ?? 'all')));
         if (!in_array($category, ['all', 'fabric', 'trims'], true)) {
             $category = 'all';

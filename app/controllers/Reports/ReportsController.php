@@ -2062,6 +2062,12 @@ class ReportsController extends Controller
         }
         $customer = preg_replace('/\D/', '', (string) ($_GET['customer'] ?? $_GET['customer_quote'] ?? '')) ?? '';
         $endUser = preg_replace('/\D/', '', (string) ($_GET['end_user'] ?? $_GET['end_user_quote'] ?? '')) ?? '';
+        // list_light=1 skips charges/PDF hub round-trips (faster Exiting / list badge loads)
+        $listLight = in_array(
+            strtolower(trim((string) ($_GET['list_light'] ?? $_GET['light'] ?? ''))),
+            ['1', 'true', 'yes', 'y'],
+            true
+        );
         try {
             $payload = (new PoCostValidationService())->validate(
                 $po,
@@ -2071,7 +2077,8 @@ class ReportsController extends Controller
                 $quotation !== '' ? $quotation : null,
                 $mode,
                 $customer,
-                $endUser
+                $endUser,
+                $listLight
             );
             // Re-apply saved Manual Map Costing so refresh / other users keep the mapping
             if (!empty($payload['records']) && is_array($payload['records'])) {

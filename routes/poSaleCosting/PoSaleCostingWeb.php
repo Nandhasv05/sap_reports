@@ -36,4 +36,11 @@ $router->post('posalecosting/validate-bulk', [PoSaleCostingController::class, 'v
 $router->get('posalecosting/validate-bulk', [PoSaleCostingController::class, 'validateBulk']);
 $router->post('po-sale-costing/validate-bulk', [PoSaleCostingController::class, 'validateBulk']);
 $router->get('po-sale-costing/validate-bulk', [PoSaleCostingController::class, 'validateBulk']);
+
+/*
+ * GET existing-view — Classic View list
+ * GET existing-view/exiting?po=… — full-screen Exiting view for one PO
+ */
+$router->get('existing-view', [PoSaleCostingController::class, 'existingViewList']);
+$router->get('existing-view/exiting', [PoSaleCostingController::class, 'existingViewExiting']);
 ?>

@@ -25,6 +25,7 @@ $startMat = in_array($startMatRaw, ['fabric', 'trims'], true) ? $startMatRaw : '
 $poCostingUrl = (string) ($poCostingUrl ?? url('po-costing'));
 $costingHomeUrl = $poCostingUrl;
 $poSaleCostingUrl = (string) ($poSaleCostingUrl ?? url('posalecosting'));
+$existingViewUrl = (string) ($existingViewUrl ?? url('existing-view'));
 $purchaseOrderUrl = (string) ($purchaseOrderUrl ?? url('purchase-order'));
 $listDataUrl = (string) ($listDataUrl ?? url('posalecosting/data'));
 $zcostUrl = (string) ($zcostUrl ?? url('zcost'));

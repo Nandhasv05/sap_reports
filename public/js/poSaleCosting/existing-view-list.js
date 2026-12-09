@@ -1,0 +1,769 @@
+/*
+ * AUTHOR : NANDHAKUMAR S V
+ * DATE : 09/12/2026
+ * DESCRIPTION : Existing View list — load list once, bulk-validate once into cache Map,
+ *               row click uses cached validation (no second API call).
+ */
+(function () {
+    'use strict';
+
+    const page = document.getElementById('evlPage');
+    const Cache = window.ExistingViewCache;
+    if (!page || !Cache) return;
+
+    const cfg = {
+        listUrl: page.getAttribute('data-list-url') || 'posalecosting/data',
+        validateBulkUrl: page.getAttribute('data-validate-bulk-url') || 'posalecosting/validate-bulk',
+        exitingUrl: page.getAttribute('data-exiting-url') || 'existing-view/exiting',
+        pdfUrl: page.getAttribute('data-pdf-url') || 'purchase-order/pdf',
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const money = (n) => {
+        const x = Number(n);
+        if (!Number.isFinite(x)) return '0.00';
+        return x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    const qty = (n) => {
+        const x = Number(n);
+        if (!Number.isFinite(x)) return '0';
+        return x.toLocaleString('en-IN');
+    };
+    const fmtDate = (raw) => {
+        const s = String(raw || '').trim();
+        if (!s) return '—';
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) {
+            const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            return `${m[3]}-${months[Number(m[2]) - 1]}-${m[1]}`;
+        }
+        return s;
+    };
+    const dash = (v) => {
+        const s = String(v ?? '').trim();
+        return s ? esc(s) : '—';
+    };
+
+    // In-memory list (DSA: array + filter; status from Hash Map cache)
+    let allRows = [];
+    let filtered = [];
+    let pageNo = 1;
+    const pageSize = 10;
+    let pageCount = 1;
+    let serverTotal = 0;
+    let fetching = false;
+    let validating = false;
+    let matCat = 'all';
+    let poFilter = '';
+    let quickQ = '';
+    let statusFilter = '';
+    let bootDone = false;
+
+    function statusKey(st) {
+        const s = String(st || '').toUpperCase().replace(/\s+/g, '_');
+        if (s.includes('VALID') || s === 'PASS' || s === 'PASSED') return 'PASSED';
+        if (s.includes('MAP') || s.includes('MISSING') || s.includes('UNMATCH')) return 'MAPPING_REQUIRED';
+        if (s.includes('REVIEW') || s.includes('NEED')) return 'NEED_TO_REVIEW';
+        return 'PENDING';
+    }
+
+    function pctLabel(n, total) {
+        if (!total) return '0%';
+        return `${Math.round((n / total) * 100)}%`;
+    }
+
+    function selectedMat() {
+        const lk = $('evlLkMat');
+        if (lk && String(lk.value || '')) return String(lk.value);
+        const el = page.querySelector('input[name="evl_mat"]:checked');
+        return el ? String(el.value || 'all') : 'all';
+    }
+
+    function currentBrand() {
+        return String($('evlHdrBrand')?.value || $('evlLkBrand')?.value || page.getAttribute('data-brand') || '').trim();
+    }
+
+    function setBrand(code, label) {
+        const val = String(code || '').trim();
+        const name = String(label || (val ? val : 'All Brands')).trim() || 'All Brands';
+        if ($('evlHdrBrand')) $('evlHdrBrand').value = val;
+        if ($('evlHdrBrandLabel')) $('evlHdrBrandLabel').textContent = name;
+        if ($('evlLkBrand')) $('evlLkBrand').value = val;
+        if ($('evlLkBrandLabel')) $('evlLkBrandLabel').textContent = name;
+        page.setAttribute('data-brand', val);
+        page.querySelectorAll('#evlHdrBrandList .po-multi-item, #evlLkBrandMenu .evl-lk-dd-opt').forEach((opt) => {
+            const on = (opt.getAttribute('data-code') || '') === val;
+            opt.classList.toggle('is-on', on);
+            opt.classList.toggle('is-checked', on);
+        });
+    }
+
+    function showLookup() {
+        page.classList.add('is-evl-lookup');
+        page.classList.remove('is-evl-list', 'is-psc-list');
+        if ($('evlLookup')) $('evlLookup').hidden = false;
+        if ($('evlListPanel')) $('evlListPanel').hidden = true;
+        if ($('evlFilters')) $('evlFilters').hidden = true;
+        try {
+            const u = new URL(window.location.href);
+            u.searchParams.delete('list');
+            history.replaceState({}, '', u.pathname + u.search);
+        } catch (_) { /* ignore */ }
+    }
+
+    function showList() {
+        page.classList.remove('is-evl-lookup');
+        page.classList.add('is-evl-list', 'is-psc-list');
+        if ($('evlLookup')) $('evlLookup').hidden = true;
+        if ($('evlListPanel')) $('evlListPanel').hidden = false;
+        if ($('evlFilters')) $('evlFilters').hidden = false;
+        // Sync header mat radios with lookup
+        const mat = selectedMat();
+        page.querySelectorAll('input[name="evl_mat"]').forEach((el) => {
+            el.checked = el.value === mat;
+        });
+        // Keep brand in sync between lookup + header
+        const brand = currentBrand();
+        const brandLabel = $('evlLkBrandLabel')?.textContent
+            || $('evlHdrBrandLabel')?.textContent
+            || (brand || 'All Brands');
+        setBrand(brand, brandLabel);
+        try {
+            const u = new URL(window.location.href);
+            u.searchParams.set('list', '1');
+            history.replaceState({}, '', u.pathname + u.search);
+        } catch (_) { /* ignore */ }
+    }
+
+    function exitingHref(po) {
+        const u = new URL(cfg.exitingUrl, window.location.origin);
+        u.searchParams.set('po', Cache.digits(po));
+        const mat = selectedMat();
+        if (mat && mat !== 'all') u.searchParams.set('mat_cat', mat);
+        return u.pathname + u.search;
+    }
+
+    function statusBadge(st) {
+        const key = statusKey(st);
+        let cls = 'is-pending';
+        let icon = 'schedule';
+        let label = 'Pending';
+        if (key === 'PASSED') {
+            cls = 'is-pass';
+            icon = 'check_circle';
+            label = 'Valid';
+        } else if (key === 'NEED_TO_REVIEW') {
+            cls = 'is-review';
+            icon = 'rate_review';
+            label = 'Need to Review';
+        } else if (key === 'MAPPING_REQUIRED') {
+            cls = 'is-mapping';
+            icon = 'error';
+            label = 'Mapping Required';
+        }
+        return `<span class="psc-status-badge ${cls}">
+            <span class="material-icons-round" aria-hidden="true">${icon}</span>
+            <em>${esc(label)}</em>
+        </span>`;
+    }
+
+    function matBadge(label) {
+        const raw = String(label || '').trim();
+        if (!raw || raw === '—') {
+            return '<span class="psc-mat-badge is-empty"><em>—</em></span>';
+        }
+        const low = raw.toLowerCase();
+        let cls = 'is-empty';
+        let icon = 'label';
+        if (low.includes('trim')) {
+            cls = 'is-trims';
+            icon = 'local_offer';
+        } else if (low.includes('fab')) {
+            cls = 'is-fabric';
+            icon = 'layers';
+        } else if (low.includes('mix')) {
+            cls = 'is-mixed';
+            icon = 'category';
+        }
+        return `<span class="psc-mat-badge ${cls}">
+            <span class="material-icons-round" aria-hidden="true">${icon}</span>
+            <em>${esc(raw)}</em>
+        </span>`;
+    }
+
+    function actionCells(r) {
+        const po = esc(r.purchase_order);
+        const pdfHref = `${cfg.pdfUrl}?po=${encodeURIComponent(r.purchase_order)}`;
+        return `<td class="psc-act-cell"><a class="pcb-pdf-btn" href="${esc(pdfHref)}" target="_blank" rel="noopener" data-po="${po}" title="View PO PDF">
+                <span class="material-icons-round">picture_as_pdf</span> View PDF
+            </a></td>`;
+    }
+
+    function normalizeRow(r) {
+        const po = Cache.digits(r.purchase_order || r.po || r.pono || '');
+        const items = Number(r.items_count || r.items || 0) || 0;
+        const counts = Cache.getCounts(po);
+        let status = counts?.status || r.validation_status || r.status_label || r.status || 'Pending';
+        let passed = 0;
+        let unmatched = 0;
+        let pending = items || 1;
+        if (counts) {
+            passed = counts.passed;
+            unmatched = counts.unmatched;
+            pending = counts.pending;
+            status = counts.status;
+        }
+        return {
+            purchase_order: po,
+            po_date: r.po_date || r.date || '',
+            brand_name: r.brand_name || r.brand || '',
+            supplier: r.supplier || r.vendor_code || '',
+            supplier_full_name: r.supplier_full_name || r.vendor_name || r.supplier_name || '',
+            items_count: items,
+            totvalue: Number(r.totvalue ?? r.total_value ?? r.net_value ?? 0) || 0,
+            _mat_label: r.material_category || r.mat_cat_label || r.mat_cat || r.category || '—',
+            _validation_status: status,
+            _passed: passed,
+            _exceptions: unmatched,
+            _pending: pending,
+        };
+    }
+
+    function syncStatusesFromCache() {
+        allRows.forEach((r) => {
+            const counts = Cache.getCounts(r.purchase_order);
+            if (!counts) return;
+            r._validation_status = counts.status;
+            r._passed = counts.passed;
+            r._exceptions = counts.unmatched;
+            r._pending = counts.pending;
+        });
+    }
+
+    function applyFilter() {
+        const q = quickQ.trim().toLowerCase();
+        filtered = allRows.filter((r) => {
+            if (statusFilter) {
+                if (statusKey(r._validation_status) !== statusFilter) return false;
+            }
+            if (!q) return true;
+            const hay = [
+                r.purchase_order, r.brand_name, r.supplier, r.supplier_full_name,
+            ].join(' ').toLowerCase();
+            return hay.includes(q);
+        });
+        pageCount = Math.max(1, Math.ceil(filtered.length / pageSize) || 1);
+        if (pageNo > pageCount) pageNo = pageCount;
+        render();
+    }
+
+    function setStatusFilter(next) {
+        statusFilter = String(next || '');
+        page.querySelectorAll('#evlKpis .pcb-kpi.is-filter').forEach((el) => {
+            el.classList.toggle('is-active-filter', (el.getAttribute('data-status-filter') || '') === statusFilter);
+        });
+        page.querySelectorAll('#evlStatusFilter .psc-status-seg-btn').forEach((el) => {
+            el.classList.toggle('is-on', (el.getAttribute('data-status-filter') || '') === statusFilter);
+        });
+        pageNo = 1;
+        applyFilter();
+    }
+
+    function pageSlice() {
+        const start = (pageNo - 1) * pageSize;
+        return filtered.slice(start, start + pageSize);
+    }
+
+    function fillKpis() {
+        const base = allRows;
+        let valid = 0;
+        let review = 0;
+        let map = 0;
+        let value = 0;
+        base.forEach((r) => {
+            value += Number(r.totvalue) || 0;
+            const key = statusKey(r._validation_status);
+            if (key === 'PASSED') valid += 1;
+            else if (key === 'MAPPING_REQUIRED') map += 1;
+            else if (key === 'NEED_TO_REVIEW') review += 1;
+        });
+        const total = serverTotal || base.length;
+        if ($('evlKpiTotal')) $('evlKpiTotal').textContent = qty(total);
+        if ($('evlKpiValid')) $('evlKpiValid').textContent = qty(valid);
+        if ($('evlKpiReview')) $('evlKpiReview').textContent = qty(review);
+        if ($('evlKpiMap')) $('evlKpiMap').textContent = qty(map);
+        if ($('evlKpiValue')) $('evlKpiValue').textContent = money(value);
+        if ($('evlKpiValidPct')) $('evlKpiValidPct').textContent = `Valid (${pctLabel(valid, total)})`;
+        if ($('evlKpiReviewPct')) $('evlKpiReviewPct').textContent = `Need to Review (${pctLabel(review, total)})`;
+        if ($('evlKpiMapPct')) $('evlKpiMapPct').textContent = `Mapping Required (${pctLabel(map, total)})`;
+    }
+
+    function setRuntime(text) {
+        page.setAttribute('data-runtime', text || '');
+        const wrap = $('evlRuntime');
+        const label = $('evlRuntimeText');
+        if (wrap) wrap.hidden = !text;
+        if (label) label.textContent = text || 'Validating…';
+    }
+
+    function render() {
+        const tbody = $('evlBody');
+        if (!tbody) return;
+        const list = pageSlice();
+        const start = (pageNo - 1) * pageSize;
+        let footItems = 0;
+        let footPassed = 0;
+        let footUnmatched = 0;
+        let footPending = 0;
+        let footValue = 0;
+        filtered.forEach((r) => {
+            footItems += Number(r.items_count) || 0;
+            footPassed += Number(r._passed) || 0;
+            footUnmatched += Number(r._exceptions) || 0;
+            footPending += Number(r._pending) || 0;
+            footValue += Number(r.totvalue) || 0;
+        });
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr class="pcb-empty"><td colspan="14">No purchase orders match the filters.</td></tr>';
+        } else {
+            tbody.innerHTML = list.map((r, i) => {
+                const items = Number(r.items_count) || 0;
+                const passed = Number(r._passed) || 0;
+                const unmatched = Number(r._exceptions) || 0;
+                const pending = Number(r._pending) || 0;
+                const amt = Number(r.totvalue) || 0;
+                return `<tr class="pcb-row" data-po="${esc(r.purchase_order)}">
+                    <td class="num">${start + i + 1}</td>
+                    <td>${statusBadge(r._validation_status)}</td>
+                    <td><a class="pcb-po-link" href="${esc(exitingHref(r.purchase_order))}"
+                           data-po="${esc(r.purchase_order)}" title="Open Exiting view (cached)">${esc(r.purchase_order)}</a></td>
+                    <td>${esc(fmtDate(r.po_date))}</td>
+                    <td>${matBadge(r._mat_label)}</td>
+                    <td>${dash(r.brand_name)}</td>
+                    <td class="num">${qty(items)}</td>
+                    <td class="psc-vendor-name" title="${esc(r.supplier_full_name)}">${dash(r.supplier_full_name)}</td>
+                    <td>${dash(r.supplier)}</td>
+                    <td class="num">${qty(passed)}</td>
+                    <td class="num">${qty(unmatched)}</td>
+                    <td class="num">${qty(pending)}</td>
+                    <td class="num"><span class="pcb-inr-val">${money(amt)}</span></td>
+                    ${actionCells(r)}
+                </tr>`;
+            }).join('');
+        }
+
+        const foot = $('evlFoot');
+        if (foot) {
+            foot.hidden = !filtered.length;
+            if ($('evlFootItems')) $('evlFootItems').textContent = filtered.length ? qty(footItems) : '—';
+            if ($('evlFootPassed')) $('evlFootPassed').textContent = filtered.length ? qty(footPassed) : '—';
+            if ($('evlFootUnmatched')) $('evlFootUnmatched').textContent = filtered.length ? qty(footUnmatched) : '—';
+            if ($('evlFootPending')) $('evlFootPending').textContent = filtered.length ? qty(footPending) : '—';
+            if ($('evlFootValue')) $('evlFootValue').textContent = filtered.length ? money(footValue) : '—';
+        }
+
+        fillKpis();
+        if ($('evlCount')) {
+            $('evlCount').textContent = `${filtered.length} of ${serverTotal || allRows.length}`;
+        }
+        if ($('evlPager')) {
+            $('evlPager').hidden = false;
+            if ($('evlPageInfo')) {
+                $('evlPageInfo').textContent = `Page ${pageNo} of ${pageCount} · ${pageSize} per page`;
+            }
+            if ($('evlPrev')) $('evlPrev').disabled = pageNo <= 1 || fetching;
+            if ($('evlNext')) $('evlNext').disabled = pageNo >= pageCount || fetching;
+        }
+    }
+
+    function exportExcel() {
+        const rows = filtered.length ? filtered : allRows;
+        const headers = [
+            'S.No', 'Status', 'PO Number', 'PO Date', 'Material', 'Brand Name', 'Items',
+            'Vendor Name', 'Vendor Code', 'Passed', 'Unmatched', 'Pending', 'Total PO INR Value',
+        ];
+        const lines = [headers.join(',')];
+        rows.forEach((r, i) => {
+            const cells = [
+                i + 1,
+                statusKey(r._validation_status),
+                r.purchase_order,
+                fmtDate(r.po_date),
+                r._mat_label,
+                r.brand_name,
+                r.items_count,
+                `"${String(r.supplier_full_name || '').replace(/"/g, '""')}"`,
+                r.supplier,
+                r._passed,
+                r._exceptions,
+                r._pending,
+                Number(r.totvalue || 0).toFixed(2),
+            ];
+            lines.push(cells.join(','));
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `existing-view-pos-${Date.now()}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    }
+
+    async function validateChunk(pos, mat) {
+        const res = await fetch(cfg.validateBulkUrl, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify({ pos, mat_cat: mat, mode: 'validated' }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json || json.success === false) {
+            throw new Error(json?.message || json?.error || 'Bulk validation failed');
+        }
+        const results = json.data?.results && typeof json.data.results === 'object'
+            ? json.data.results
+            : {};
+        Cache.setValidateMany(results);
+        return results;
+    }
+
+    /** Validate all missing POs once — parallel chunks (DSA batching). */
+    async function validateAllOnce(posList) {
+        const need = [...new Set(
+            (posList || [])
+                .map((p) => Cache.digits(p))
+                .filter((po) => po && !Cache.hasValidate(po))
+        )];
+        if (!need.length) {
+            syncStatusesFromCache();
+            applyFilter();
+            return;
+        }
+        validating = true;
+        setRuntime(`Validating ${need.length} PO(s)…`);
+        render();
+        const mat = selectedMat();
+        const batches = Cache.chunk(need, 20);
+        try {
+            // Run up to 3 batches in parallel for speed
+            const concurrency = 3;
+            for (let i = 0; i < batches.length; i += concurrency) {
+                const wave = batches.slice(i, i + concurrency);
+                await Promise.all(wave.map((batch) => validateChunk(batch, mat).catch(() => ({}))));
+                syncStatusesFromCache();
+                applyFilter();
+                setRuntime(`Validated ${Math.min(need.length, (i + concurrency) * 20)} / ${need.length}…`);
+            }
+        } catch (err) {
+            console.warn(err);
+        } finally {
+            validating = false;
+            setRuntime('');
+            syncStatusesFromCache();
+            applyFilter();
+        }
+    }
+
+    async function fetchList(opts = {}) {
+        if (fetching) return;
+        const force = !!opts.force;
+        matCat = selectedMat();
+        poFilter = Cache.digits(opts.po != null ? opts.po : ($('evlPoSearch')?.value || '')).slice(0, 10);
+
+        // Reuse in-session list cache when same filters (no API) — only on soft nav
+        if (!force && !poFilter && bootDone) {
+            const cached = Cache.getListCache();
+            if (cached && cached.matCat === matCat && Array.isArray(cached.rows) && cached.rows.length) {
+                allRows = cached.rows.map((r) => normalizeRow(r));
+                serverTotal = cached.serverTotal || allRows.length;
+                syncStatusesFromCache();
+                applyFilter();
+                const allPos = cached.allPos || allRows.map((r) => r.purchase_order);
+                void validateAllOnce(allPos);
+                return;
+            }
+        }
+
+        fetching = true;
+        pageNo = 1;
+        showList();
+        if ($('evlBody')) {
+            $('evlBody').innerHTML = '<tr class="pcb-empty"><td colspan="14">Loading purchase orders…</td></tr>';
+        }
+        if ($('evlFoot')) $('evlFoot').hidden = true;
+        try {
+            if (window.evolvLoader?.hide) window.evolvLoader.hide();
+        } catch (_) { /* ignore */ }
+
+        try {
+            // Pull a large page so ~60 POs load in one list API call
+            const params = new URLSearchParams({
+                list: '1',
+                mat_cat: matCat,
+                page: '1',
+                page_size: '100',
+                _: String(Date.now()),
+            });
+            if (poFilter) params.set('po', poFilter);
+            const brand = String(opts.brand != null ? opts.brand : currentBrand()).trim();
+            if (brand) params.set('brand', brand);
+
+            const res = await fetch(`${cfg.listUrl}?${params}`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json || json.success === false) {
+                throw new Error(json?.message || json?.error || 'Unable to load purchase orders');
+            }
+            const data = json.data || {};
+            const records = Array.isArray(data.records) ? data.records : [];
+            serverTotal = Number(data.total || records.length) || 0;
+            allRows = records.map(normalizeRow);
+            const allPos = Array.isArray(data.all_purchase_orders) && data.all_purchase_orders.length
+                ? data.all_purchase_orders.map((p) => Cache.digits(p)).filter(Boolean)
+                : allRows.map((r) => r.purchase_order);
+
+            Cache.setListCache({
+                rows: allRows,
+                matCat,
+                allPos,
+                serverTotal,
+                fetchedAt: Date.now(),
+            });
+
+            bootDone = true;
+            quickQ = String($('evlQuickSearch')?.value || '');
+            showList();
+            syncStatusesFromCache();
+            applyFilter();
+            // One-time bulk validate into Hash Map — row clicks reuse this
+            void validateAllOnce(allPos);
+        } catch (err) {
+            allRows = [];
+            filtered = [];
+            serverTotal = 0;
+            pageCount = 1;
+            showList();
+            render();
+            if ($('evlBody')) {
+                $('evlBody').innerHTML = `<tr class="pcb-empty"><td colspan="14">${esc(err.message || 'Unable to load')}</td></tr>`;
+            }
+        } finally {
+            fetching = false;
+            try {
+                if (window.evolvLoader?.hide) window.evolvLoader.hide();
+            } catch (_) { /* ignore */ }
+        }
+    }
+
+    function openExiting(po) {
+        const clean = Cache.digits(po);
+        if (!clean) return;
+        // Prefer cached validation — Exiting page reads ExistingViewCache (no API if hit)
+        window.location.href = exitingHref(clean);
+    }
+
+    function bindLookup() {
+        page.querySelectorAll('.evl-lk-mat-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                page.querySelectorAll('.evl-lk-mat-btn').forEach((b) => {
+                    b.classList.toggle('on', b === btn);
+                    b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+                });
+                if ($('evlLkMat')) $('evlLkMat').value = btn.getAttribute('data-mat') || 'all';
+            });
+        });
+
+        const brandBtn = $('evlLkBrandBtn');
+        const brandMenu = $('evlLkBrandMenu');
+        brandBtn?.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (!brandMenu) return;
+            brandMenu.hidden = !brandMenu.hidden;
+            brandBtn.setAttribute('aria-expanded', brandMenu.hidden ? 'false' : 'true');
+        });
+        brandMenu?.addEventListener('click', (e) => {
+            const opt = e.target.closest('.evl-lk-dd-opt');
+            if (!opt) return;
+            setBrand(opt.getAttribute('data-code') || '', opt.textContent.trim() || 'All Brands');
+            brandMenu.hidden = true;
+            brandBtn?.setAttribute('aria-expanded', 'false');
+        });
+        document.addEventListener('click', (e) => {
+            const wrap = $('evlLkBrandWrap');
+            if (!wrap || !brandMenu || brandMenu.hidden) return;
+            if (!wrap.contains(e.target)) {
+                brandMenu.hidden = true;
+                brandBtn?.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        $('evlLookupForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const err = $('evlLookupError');
+            if (err) err.hidden = true;
+            const po = Cache.digits($('evlLkPo')?.value || '');
+            const brand = String($('evlLkBrand')?.value || '').trim();
+            const brandLabel = $('evlLkBrandLabel')?.textContent || 'All Brands';
+            matCat = selectedMat();
+            if ($('evlPoSearch')) $('evlPoSearch').value = po;
+            setBrand(brand, brandLabel);
+            void fetchList({ force: true, po, brand });
+        });
+    }
+
+    function bindHeaderBrand() {
+        const wrap = $('evlHdrBrandDropdown');
+        const trigger = $('evlHdrBrandTrigger');
+        const menu = $('evlHdrBrandMenu');
+        const list = $('evlHdrBrandList');
+        const search = $('evlHdrBrandSearch');
+        const clear = $('evlHdrBrandSearchClear');
+        if (!wrap || !trigger || !menu || !list) return;
+
+        const isOpen = () => wrap.classList.contains('is-open');
+        const closeMenu = () => {
+            wrap.classList.remove('is-open');
+            trigger.setAttribute('aria-expanded', 'false');
+        };
+        const openMenu = () => {
+            wrap.classList.add('is-open');
+            trigger.setAttribute('aria-expanded', 'true');
+            if (search) {
+                search.value = '';
+                list.querySelectorAll('.po-multi-item').forEach((el) => { el.hidden = false; });
+                if (clear) clear.hidden = true;
+                search.focus();
+            }
+        };
+
+        trigger.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (isOpen()) closeMenu();
+            else openMenu();
+        });
+        list.addEventListener('click', (e) => {
+            const opt = e.target.closest('.po-multi-item');
+            if (!opt) return;
+            const code = opt.getAttribute('data-code') || '';
+            const name = opt.querySelector('.po-multi-item-name')?.textContent?.trim() || 'All Brands';
+            setBrand(code, name);
+            closeMenu();
+        });
+        search?.addEventListener('input', () => {
+            const q = String(search.value || '').trim().toLowerCase();
+            if (clear) clear.hidden = !q;
+            list.querySelectorAll('.po-multi-item').forEach((el) => {
+                const name = el.getAttribute('data-name') || '';
+                const code = String(el.getAttribute('data-code') || '').toLowerCase();
+                el.hidden = !!(q && !name.includes(q) && !code.includes(q));
+            });
+        });
+        clear?.addEventListener('click', () => {
+            if (search) search.value = '';
+            clear.hidden = true;
+            list.querySelectorAll('.po-multi-item').forEach((el) => { el.hidden = false; });
+            search?.focus();
+        });
+        document.addEventListener('click', (e) => {
+            if (!isOpen()) return;
+            if (!wrap.contains(e.target)) closeMenu();
+        });
+    }
+
+    function bind() {
+        bindLookup();
+        bindHeaderBrand();
+        $('evlFilters')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const brand = currentBrand();
+            void fetchList({ force: true, page: 1, brand, po: Cache.digits($('evlPoSearch')?.value || '') });
+        });
+        page.querySelectorAll('input[name="evl_mat"]').forEach((el) => {
+            el.addEventListener('change', () => {
+                if ($('evlLkMat')) $('evlLkMat').value = el.value;
+                void fetchList({ force: true, brand: currentBrand() });
+            });
+        });
+        $('evlBackLookupBtn')?.addEventListener('click', () => showLookup());
+        $('evlQuickSearch')?.addEventListener('input', () => {
+            quickQ = String($('evlQuickSearch').value || '');
+            pageNo = 1;
+            applyFilter();
+        });
+        $('evlExcelBtn')?.addEventListener('click', () => exportExcel());
+        page.querySelectorAll('#evlKpis .pcb-kpi.is-filter').forEach((el) => {
+            const go = () => setStatusFilter(el.getAttribute('data-status-filter') || '');
+            el.addEventListener('click', go);
+            el.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    go();
+                }
+            });
+        });
+        page.querySelectorAll('#evlStatusFilter .psc-status-seg-btn').forEach((el) => {
+            el.addEventListener('click', () => {
+                setStatusFilter(el.getAttribute('data-status-filter') || '');
+            });
+        });
+        $('evlPrev')?.addEventListener('click', () => {
+            if (pageNo <= 1) return;
+            pageNo -= 1;
+            render();
+        });
+        $('evlNext')?.addEventListener('click', () => {
+            if (pageNo >= pageCount) return;
+            pageNo += 1;
+            render();
+        });
+        $('evlBody')?.addEventListener('click', (e) => {
+            const pdf = e.target.closest('a.pcb-pdf-btn');
+            if (pdf) return;
+            const a = e.target.closest('a.pcb-po-link');
+            if (a) {
+                e.preventDefault();
+                openExiting(a.getAttribute('data-po'));
+            }
+        });
+    }
+
+    bind();
+    // First screen = Find POs lookup — no API until user clicks Find POs
+    // ?list=1 restores list (e.g. Back from Exiting) using cache when possible
+    try {
+        const u = new URL(window.location.href);
+        if (u.searchParams.get('refresh') === '1') Cache.clearAll();
+        if (u.searchParams.get('list') === '1' || page.getAttribute('data-start-list') === '1') {
+            const cached = Cache.getListCache();
+            if (cached && Array.isArray(cached.rows) && cached.rows.length) {
+                allRows = cached.rows.map((r) => normalizeRow(r));
+                serverTotal = cached.serverTotal || allRows.length;
+                matCat = cached.matCat || 'all';
+                if ($('evlLkMat')) $('evlLkMat').value = matCat;
+                bootDone = true;
+                showList();
+                syncStatusesFromCache();
+                applyFilter();
+                const allPos = cached.allPos || allRows.map((r) => r.purchase_order);
+                void validateAllOnce(allPos);
+            } else {
+                showLookup();
+            }
+        } else {
+            showLookup();
+        }
+    } catch (_) {
+        showLookup();
+    }
+})();

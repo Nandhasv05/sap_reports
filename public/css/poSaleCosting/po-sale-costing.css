@@ -793,9 +793,18 @@
 }
 
 /* —— List report (after Show report) —— */
+/* Lock list to viewport so table scrolls inside the card — horizontal bar stays visible */
+.rpt-app.is-po-sale-costing.is-psc-list {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow: hidden;
+}
 .rpt-app.is-po-sale-costing.is-psc-list .psc-main {
     display: flex;
     flex-direction: column;
+    flex: 1;
     min-height: 0;
     overflow: hidden;
     background: #f4f6f8;
@@ -803,6 +812,9 @@
 }
 .rpt-app.is-po-sale-costing.is-psc-list .psc-body {
     background: #f4f6f8;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
 }
 .rpt-app.is-po-sale-costing .psc-list {
     flex: 1;
@@ -904,14 +916,38 @@
     flex-direction: column;
     overflow: hidden;
 }
-.rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap {
-    flex: 1;
-    min-height: 0;
+.rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap,
+.rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap.is-scroll-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    /* Override global height:auto so this area is viewport-bounded */
+    max-height: 100% !important;
+    height: 0 !important; /* flex-grow fills remaining space under KPIs/toolbar */
     /* Inset table from card edges so rounded corners show a side gap */
-    padding: 0 14px 14px;
+    padding: 0 14px 10px;
     box-sizing: border-box;
+    display: flex !important;
+    flex-direction: column;
+    overflow: hidden !important;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap.is-scroll-body .pcb-table-scrollx,
+.rpt-app.is-po-sale-costing .psc-list .pcb-table-scrollx {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: auto !important; /* both axes — h-scrollbar stays at visible bottom */
+    -webkit-overflow-scrolling: touch;
+}
+.rpt-app.is-po-sale-costing .psc-list .pcb-pager {
+    flex-shrink: 0;
+    margin-top: 0;
+    padding: 8px 14px 12px;
+    border-top: 1px solid #e9d5ff;
+    background: #faf5ff;
 }
 .rpt-app.is-po-sale-costing .psc-list .pcb-table-card > .rpt-table-toolbar {
+    flex-shrink: 0;
     padding-left: 14px;
     padding-right: 14px;
 }
@@ -2165,11 +2201,10 @@ button.pwv-metric.is-active {
     }
     .rpt-app.is-po-sale-costing .psc-list .pcb-table-wrap {
         padding: 0 10px 10px;
-        overflow: auto;
-        -webkit-overflow-scrolling: touch;
+        overflow: hidden !important;
     }
     .rpt-app.is-po-sale-costing .psc-list .pcb-table-scrollx {
-        overflow-x: auto;
+        overflow: auto !important;
         -webkit-overflow-scrolling: touch;
     }
     .rpt-app.is-po-sale-costing .psc-list .pcb-table {

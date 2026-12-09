@@ -1,0 +1,885 @@
+/*
+ * AUTHOR : NANDHAKUMAR S V
+ * DATE : 09/12/2026
+ * DESCRIPTION : Full-screen Exiting view — prefer cached validate payload (O(1) Map lookup).
+ *               Call validate API only on cache miss (e.g. deep-link without prior list load).
+ */
+(function () {
+    'use strict';
+
+    const page = document.getElementById('evePage');
+    const T = window.ExistingViewTable;
+    const Cache = window.ExistingViewCache;
+    if (!page || !T) return;
+
+    const cfg = {
+        validateUrl: page.getAttribute('data-validate-url') || 'purchase-order/validate',
+        pdfUrl: page.getAttribute('data-pdf-url') || 'purchase-order/pdf',
+        passUrl: page.getAttribute('data-pass-url') || 'purchase-order/pass',
+        portalRevertUrl: page.getAttribute('data-portal-revert-url') || 'purchase-order/portal-revert',
+        purchaseOrderUrl: page.getAttribute('data-purchase-order-url') || 'purchase-order',
+        validationLogUrl: page.getAttribute('data-validation-log-url') || 'purchase-order/validation-log',
+        usersUrl: page.getAttribute('data-users-url') || 'purchase-order/users',
+        sendMailUrl: page.getAttribute('data-send-mail-url') || 'purchase-order/send-mail',
+        existingUrl: page.getAttribute('data-existing-url') || 'existing-view?list=1',
+        exitingUrl: page.getAttribute('data-exiting-url') || 'existing-view/exiting',
+        canPass: page.getAttribute('data-can-pass') === '1',
+        canPortalRevert: page.getAttribute('data-can-portal-revert') === '1',
+        currentUser: String(page.getAttribute('data-current-user') || 'User').trim() || 'User',
+        startPo: String(page.getAttribute('data-start-po') || '').replace(/\D/g, ''),
+        startMat: String(page.getAttribute('data-start-mat') || 'all').toLowerCase(),
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    let hiddenCols = T.loadHidden();
+    let records = [];
+    let summary = null;
+    let payloadMeta = null;
+    let itemsCache = [];
+    let sentUsersCache = [];
+    let formulaAnchor = null;
+
+    function workbenchUrl(action) {
+        const u = new URL(cfg.purchaseOrderUrl, window.location.origin);
+        u.searchParams.set('view', 'costing');
+        u.searchParams.set('po', cfg.startPo);
+        if (cfg.startMat && cfg.startMat !== 'all') u.searchParams.set('mat_cat', cfg.startMat);
+        if (action) u.searchParams.set('open', action);
+        return u.pathname + u.search;
+    }
+
+    function toast(msg, ok = true) {
+        const el = document.createElement('div');
+        el.className = ok ? 'pcw-toast is-ok' : 'pcw-toast is-warn';
+        el.textContent = String(msg || '');
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+    }
+
+    function openOffcanvas(id) {
+        const shell = $(id);
+        if (!shell) return;
+        shell.hidden = false;
+        shell.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pcw-action-offcanvas-open');
+        requestAnimationFrame(() => shell.classList.add('is-open'));
+    }
+
+    function closeOffcanvas(id) {
+        const shell = $(id);
+        if (!shell) return;
+        shell.classList.remove('is-open');
+        shell.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('pcw-action-offcanvas-open');
+        setTimeout(() => {
+            if (!shell.classList.contains('is-open')) shell.hidden = true;
+        }, 280);
+    }
+
+    function avatarLetter(name) {
+        const s = String(name || '').trim();
+        return (s ? s.charAt(0) : '?').toUpperCase();
+    }
+
+    function formatWhen(raw) {
+        return String(raw || '').replace('T', ' ').slice(0, 19) || '—';
+    }
+
+    async function loadActivityFeed(po) {
+        const body = $('pcwHistoryBody');
+        const countEl = $('pcwHistoryCount');
+        if (!po) {
+            if (countEl) countEl.textContent = '—';
+            if (body) body.innerHTML = '<div class="pcw-history-empty">Load a PO to see activity.</div>';
+            return;
+        }
+        if (countEl) countEl.textContent = 'Loading…';
+        if (body) body.innerHTML = '<div class="pcw-history-empty">Loading activity…</div>';
+        try {
+            const res = await fetch(`${cfg.validationLogUrl}?po=${encodeURIComponent(po)}&_=${Date.now()}`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => ({}));
+            const logs = Array.isArray(json?.data?.logs) ? json.data.logs : [];
+            if (countEl) {
+                countEl.textContent = logs.length
+                    ? `${logs.length} activit${logs.length === 1 ? 'y' : 'ies'}`
+                    : '0 activities';
+            }
+            if (!logs.length) {
+                if (body) body.innerHTML = '<div class="pcw-history-empty">No comments or activity yet.</div>';
+                return;
+            }
+            if (body) {
+                body.innerHTML = logs.map((log) => {
+                    const byUser = String(log.created_by || '').trim() || '—';
+                    const remarks = String(log.description || '').trim();
+                    const st = String(log.validation_status || '');
+                    const action = st === 'COMMENT' ? 'added a comment' : 'updated this PO';
+                    return `<article class="pcw-activity-item" role="listitem">
+                        <span class="pcw-activity-avatar" aria-hidden="true">${esc(avatarLetter(byUser))}</span>
+                        <div class="pcw-activity-body">
+                            <div class="pcw-activity-line"><strong>${esc(byUser)}</strong> ${action}</div>
+                            ${remarks ? `<div class="pcw-activity-comment">${esc(remarks)}</div>` : ''}
+                            <time class="pcw-activity-when">${esc(formatWhen(log.when || log.created_at))}</time>
+                        </div>
+                    </article>`;
+                }).join('');
+            }
+        } catch (err) {
+            if (countEl) countEl.textContent = 'Error';
+            if (body) body.innerHTML = `<div class="pcw-history-empty">${esc(err.message || 'Failed to load activity')}</div>`;
+        }
+    }
+
+    function openRemarksPanel() {
+        if (!cfg.startPo) return;
+        if ($('pcwLoginUserName')) $('pcwLoginUserName').textContent = cfg.currentUser;
+        const avatar = $('pcwActivityAvatar');
+        if (avatar) avatar.textContent = avatarLetter(cfg.currentUser);
+        if ($('pcwValidateRemarks')) $('pcwValidateRemarks').value = '';
+        const actions = $('pcwActivityComposeActions');
+        if (actions) actions.hidden = true;
+        $('pcwActivityCompose')?.classList.remove('is-open');
+        openOffcanvas('pcwValidateModal');
+        void loadActivityFeed(cfg.startPo);
+    }
+
+    async function saveRemark() {
+        const description = String($('pcwValidateRemarks')?.value || '').trim();
+        if (!description) {
+            window.alert('Write a comment first.');
+            $('pcwValidateRemarks')?.focus();
+            return;
+        }
+        const btn = $('pcwValidateSave');
+        if (btn) btn.disabled = true;
+        try {
+            const res = await fetch(cfg.validationLogUrl, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    purchase_order: cfg.startPo,
+                    mat_cat: cfg.startMat || 'all',
+                    assigned_username: cfg.currentUser || 'system',
+                    validation_status: 'COMMENT',
+                    description,
+                    mentions: [],
+                }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) {
+                throw new Error(json.message || json.error || 'Could not save comment');
+            }
+            if ($('pcwValidateRemarks')) $('pcwValidateRemarks').value = '';
+            $('pcwActivityCompose')?.classList.remove('is-open');
+            if ($('pcwActivityComposeActions')) $('pcwActivityComposeActions').hidden = true;
+            await loadActivityFeed(cfg.startPo);
+            toast('Comment saved');
+        } catch (err) {
+            toast(err.message || 'Could not save comment', false);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function sentShowError(msg) {
+        const el = $('pcwSentError');
+        if (!el) return;
+        if (!msg) {
+            el.hidden = true;
+            el.textContent = '';
+            return;
+        }
+        el.hidden = false;
+        el.textContent = msg;
+    }
+
+    function setSentUser(u) {
+        if ($('pcwSentUser')) $('pcwSentUser').value = u?.id || '';
+        if ($('pcwSentUsername')) $('pcwSentUsername').value = u?.username || '';
+        if ($('pcwSentUserSearch')) $('pcwSentUserSearch').value = u?.username || '';
+        if ($('pcwSentEmail')) $('pcwSentEmail').value = u?.email || '';
+        if ($('pcwSentUserClear')) $('pcwSentUserClear').hidden = !(u?.id || u?.username);
+        closeSentUserList();
+    }
+
+    function clearSentUser() {
+        setSentUser(null);
+        if ($('pcwSentUserSearch')) $('pcwSentUserSearch').value = '';
+        if ($('pcwSentUserClear')) $('pcwSentUserClear').hidden = true;
+    }
+
+    function closeSentUserList() {
+        const list = $('pcwSentUserList');
+        if (list) list.hidden = true;
+        $('pcwSentUserSearch')?.setAttribute('aria-expanded', 'false');
+    }
+
+    function renderSentUserList(q) {
+        const list = $('pcwSentUserList');
+        if (!list) return;
+        const needle = String(q || '').trim().toLowerCase();
+        const rows = sentUsersCache.filter((u) => {
+            if (!needle) return true;
+            return `${u.username} ${u.email} ${u.id}`.toLowerCase().includes(needle);
+        }).slice(0, 40);
+        if (!rows.length) {
+            list.innerHTML = '<li class="pcw-sent-combo-empty">No users found</li>';
+        } else {
+            list.innerHTML = rows.map((u) => `
+                <li class="pcw-sent-combo-option" role="option"
+                    data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-email="${esc(u.email)}">
+                    <strong>${esc(u.username || u.id)}</strong>
+                    <span>${esc(u.email || '—')}</span>
+                </li>
+            `).join('');
+        }
+        list.hidden = false;
+        $('pcwSentUserSearch')?.setAttribute('aria-expanded', 'true');
+    }
+
+    async function loadSentUsers() {
+        try {
+            const res = await fetch(`${cfg.usersUrl}?limit=80&_=${Date.now()}`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => ({}));
+            const users = Array.isArray(json?.data?.users) ? json.data.users : [];
+            sentUsersCache = users.map((u) => ({
+                id: String(u.id ?? u.user_id ?? u.username ?? ''),
+                username: String(u.username || u.name || u.id || ''),
+                email: String(u.email || ''),
+            })).filter((u) => u.id || u.username);
+        } catch (_) {
+            sentUsersCache = [];
+        }
+    }
+
+    function openSentPanel() {
+        if (!cfg.startPo) return;
+        const shell = $('pcwSentModal');
+        if (!shell) {
+            toast('Send modal is unavailable', false);
+            return;
+        }
+        if ($('pcwSentPo')) $('pcwSentPo').value = cfg.startPo;
+        if ($('pcwSentPoLabel')) $('pcwSentPoLabel').textContent = `PO ${cfg.startPo}`;
+        if ($('pcwSentRemarks')) $('pcwSentRemarks').value = '';
+        if ($('pcwSentStatus')) $('pcwSentStatus').value = '';
+        clearSentUser();
+        sentShowError('');
+        shell.hidden = false;
+        shell.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pcw-sent-open');
+        requestAnimationFrame(() => shell.classList.add('is-open'));
+        void loadSentUsers();
+        setTimeout(() => $('pcwSentUserSearch')?.focus(), 40);
+    }
+
+    function closeSentPanel() {
+        const shell = $('pcwSentModal');
+        if (!shell) return;
+        closeSentUserList();
+        shell.classList.remove('is-open');
+        shell.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('pcw-sent-open');
+        setTimeout(() => { shell.hidden = true; }, 200);
+    }
+
+    async function submitSentMail() {
+        const po = cfg.startPo;
+        const userId = String($('pcwSentUser')?.value || '').trim();
+        const username = String($('pcwSentUsername')?.value || $('pcwSentUserSearch')?.value || '').trim();
+        const email = String($('pcwSentEmail')?.value || '').trim();
+        const remarks = String($('pcwSentRemarks')?.value || '').trim();
+        const status = String($('pcwSentStatus')?.value || '').trim();
+        sentShowError('');
+        if (!userId && !username) {
+            sentShowError('Select a username.');
+            return;
+        }
+        if (!status) {
+            sentShowError('Enter a status.');
+            return;
+        }
+        if (!remarks) {
+            sentShowError('Note is required.');
+            return;
+        }
+        const btn = $('pcwSentSubmit');
+        const label = btn?.querySelector('.pcw-sent-submit-label');
+        if (btn) {
+            btn.disabled = true;
+            btn.classList.add('is-loading');
+        }
+        if (label) label.textContent = 'Sending…';
+        try {
+            const res = await fetch(cfg.sendMailUrl, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    po, user_id: userId, username, email, remarks, note: remarks, status,
+                }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) {
+                throw new Error(json.message || json.error || 'Could not send mail');
+            }
+            closeSentPanel();
+            toast(json.message || `Mail sent to ${username || email}`);
+        } catch (err) {
+            sentShowError(err.message || 'Could not send mail');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.classList.remove('is-loading');
+            }
+            if (label) label.textContent = 'Send mail';
+        }
+    }
+
+    function pdfHref() {
+        const u = new URL(cfg.pdfUrl, window.location.origin);
+        u.searchParams.set('po', cfg.startPo);
+        u.searchParams.set('_', String(Date.now()));
+        return u.toString();
+    }
+
+    function fillMetrics(items) {
+        const m = T.headerMetrics(items);
+        const unit = m.uom || '—';
+        const sign = m.qtyVar > 0 ? '+' : '';
+        if ($('eveMetPoQty')) $('eveMetPoQty').textContent = `${T.qty(m.poQty)} ${unit}`;
+        if ($('eveMetBom')) $('eveMetBom').textContent = `${T.qty(m.bomQty)} ${unit}`;
+        if ($('eveMetVar')) {
+            $('eveMetVar').textContent = `${sign}${T.qty(m.qtyVar)} ${unit} (${sign}${m.qtyVarPct}%)`;
+            $('eveMetVar').classList.toggle('is-warn', m.qtyVar < 0);
+        }
+        if ($('eveMetPoRate')) $('eveMetPoRate').textContent = `${T.money(m.poRate)} / ${unit}`;
+        if ($('eveMetCostRate')) $('eveMetCostRate').textContent = `${T.money(m.avgCost)} / ${unit}`;
+    }
+
+    function syncActionButtons() {
+        const ready = !!cfg.startPo && records.length > 0;
+        ['eveOpenPdfBtn', 'eveSentBtn', 'eveRemarksBtn'].forEach((id) => {
+            const btn = $(id);
+            if (btn) btn.disabled = !ready;
+        });
+        syncHeaderControls();
+    }
+
+    function rowStatusKey(r) {
+        if (Cache && typeof Cache.rowStatusOf === 'function') {
+            return Cache.rowStatusOf(r).key;
+        }
+        if (T && typeof T.statusOf === 'function') {
+            return T.statusOf(r).key;
+        }
+        return 'mapping';
+    }
+
+    function isApprovedStatus() {
+        const approvedRaw = String(
+            payloadMeta?.approved_status
+            || payloadMeta?.header?.approved_status
+            || payloadMeta?.header?.ApprovedStatus
+            || 'NotApproved'
+        ).toLowerCase().replace(/\s+/g, '');
+        return approvedRaw !== ''
+            && !approvedRaw.includes('not')
+            && (approvedRaw === 'approved' || approvedRaw === 'a' || approvedRaw === 'x'
+                || approvedRaw === 'true' || approvedRaw === '1');
+    }
+
+    function syncHeaderControls() {
+        const passBtn = $('evePassBtn');
+        const revertBtn = $('evePortalRevertBtn');
+        const statusEl = $('evePassStatus');
+        const isApproved = isApprovedStatus();
+        const hasMapping = records.some((r) => rowStatusKey(r) === 'mapping');
+        const hasReview = records.some((r) => rowStatusKey(r) === 'review');
+        const canPassApi = summary?.can_pass_po;
+
+        let statusText = 'STATUS : —';
+        let statusCls = '';
+        if (!records.length) {
+            statusText = 'STATUS : No Data';
+            statusCls = 'is-partial';
+        } else if (isApproved) {
+            statusText = 'STATUS : Approved';
+            statusCls = 'is-passed';
+        } else if (hasMapping) {
+            statusText = 'STATUS : Mapping Required';
+            statusCls = 'is-pending';
+        } else if (hasReview) {
+            statusText = 'STATUS : Need Review';
+            statusCls = 'is-partial';
+        } else {
+            statusText = 'STATUS : NotApproved';
+            statusCls = 'is-pending';
+        }
+        if (statusEl) {
+            statusEl.textContent = statusText;
+            statusEl.className = `pcw-cb-status${statusCls ? ` ${statusCls}` : ''}`;
+        }
+
+        if (passBtn) {
+            if (!cfg.canPass) {
+                passBtn.hidden = true;
+            } else {
+                const show = !isApproved && records.length > 0;
+                const canNow = show && !hasMapping && !hasReview && canPassApi !== false;
+                passBtn.hidden = !show;
+                passBtn.disabled = !canNow;
+                passBtn.title = isApproved
+                    ? 'PO already approved'
+                    : (!records.length
+                        ? 'No PO items loaded'
+                        : (hasMapping
+                            ? 'Map all required items before Pass PO'
+                            : (hasReview
+                                ? 'All items must be Valid before Pass PO'
+                                : (canPassApi === false ? 'Validation exceptions remain' : 'Pass PO'))));
+            }
+        }
+
+        if (revertBtn) {
+            const show = cfg.canPortalRevert && !!cfg.startPo;
+            revertBtn.hidden = !show;
+            revertBtn.disabled = !show;
+            revertBtn.title = !cfg.canPortalRevert
+                ? 'No permission to Portal Revert'
+                : 'Portal Revert — clear release log + delete PO PDF';
+        }
+    }
+
+    function exitingHref(po) {
+        const u = new URL(cfg.exitingUrl, window.location.origin);
+        u.searchParams.set('po', String(po || '').replace(/\D/g, ''));
+        if (cfg.startMat && cfg.startMat !== 'all') u.searchParams.set('mat_cat', cfg.startMat);
+        return u.pathname + u.search;
+    }
+
+    async function portalRevertPo() {
+        if (!cfg.canPortalRevert || !cfg.startPo) return;
+        const ok = window.confirm(
+            `Portal Revert PO ${cfg.startPo}?\n\n`
+            + '• Deletes rows from po_release_log\n'
+            + '• Deletes PO PDF / e-sign files\n\n'
+            + 'This does NOT call SAP.'
+        );
+        if (!ok) return;
+        const btn = $('evePortalRevertBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'REVERTING…';
+        }
+        try {
+            const res = await fetch(cfg.portalRevertUrl, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ po: cfg.startPo, action: 'portal_revert' }),
+            });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json || json.success === false) {
+                throw new Error(json?.message || json?.error || 'Portal revert failed');
+            }
+            if (Cache) Cache.clearAll();
+            window.alert(json.message || 'Portal revert completed');
+            window.location.href = cfg.existingUrl;
+        } catch (err) {
+            window.alert(err.message || 'Portal revert failed');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'PORTAL REVERT';
+            }
+            syncHeaderControls();
+        }
+    }
+
+    function applyPayload(payload) {
+        payloadMeta = payload && typeof payload === 'object' ? payload : null;
+        const all = Array.isArray(payload?.records) ? payload.records : [];
+        records = all.filter((r) => String(r.row_kind || '').toLowerCase() !== 'footer');
+        summary = payload?.summary && typeof payload.summary === 'object' ? payload.summary : null;
+        itemsCache = T.buildAsideItems(records);
+        fillMetrics(itemsCache);
+        renderTable();
+        syncActionButtons();
+    }
+
+    function renderTable() {
+        const head = $('eveHead');
+        const body = $('eveBody');
+        if (!head || !body) return;
+        head.innerHTML = T.buildHeadHtml(hiddenCols);
+        if (!records.length) {
+            body.innerHTML = `<tr class="eve-empty"><td colspan="${T.COLS.length}">No exiting view data for this PO.</td></tr>`;
+            if ($('eveFoot')) $('eveFoot').hidden = true;
+            if ($('eveRowCount')) $('eveRowCount').textContent = '0 rows';
+            return;
+        }
+        const totals = T.footerTotals(records, records, cfg.startPo);
+        const summaryHtml = T.buildSummaryHtml(totals, summary);
+        const dataHtml = records.map((r, i) => T.buildRowHtml(r, i, records, cfg.startPo, hiddenCols)).join('');
+        body.innerHTML = summaryHtml + dataHtml;
+        if ($('eveFoot')) $('eveFoot').hidden = true;
+        if ($('eveRowCount')) {
+            $('eveRowCount').textContent = `${records.length} row${records.length === 1 ? '' : 's'}`;
+        }
+        if ($('eveHdrPo') && !$('eveHdrPo').matches(':focus')) {
+            $('eveHdrPo').value = cfg.startPo;
+        }
+        document.title = `Exiting View · PO ${cfg.startPo}`;
+        T.applyHiddenToTable($('eveTable'), hiddenCols);
+    }
+
+    function renderColMenu() {
+        const menu = $('eveColMenu');
+        if (!menu) return;
+        menu.innerHTML = T.buildColMenuHtml(hiddenCols);
+    }
+
+    async function fetchValidateApi() {
+        const params = new URLSearchParams({
+            po: cfg.startPo,
+            mat_cat: cfg.startMat || 'all',
+            mode: 'validated',
+            list_light: '1',
+            _: String(Date.now()),
+        });
+        const res = await fetch(`${cfg.validateUrl}?${params}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json || json.success === false) {
+            throw new Error(json?.message || json?.error || 'Validation failed');
+        }
+        const payload = json.data || json;
+        if (Cache) Cache.setValidate(cfg.startPo, payload);
+        return payload;
+    }
+
+    async function loadPo() {
+        if (!cfg.startPo) {
+            window.location.href = cfg.existingUrl;
+            return;
+        }
+        if ($('eveBody')) {
+            $('eveBody').innerHTML = `<tr class="eve-empty"><td colspan="${T.COLS.length}">Loading Exiting view…</td></tr>`;
+        }
+        try {
+            // O(1) cache hit — no API call when list already validated this PO
+            const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
+            if (cached && Array.isArray(cached.records) && cached.records.length) {
+                applyPayload(cached);
+                return;
+            }
+            const payload = await fetchValidateApi();
+            applyPayload(payload);
+        } catch (err) {
+            records = [];
+            itemsCache = [];
+            if ($('eveBody')) {
+                $('eveBody').innerHTML = `<tr class="eve-empty"><td colspan="${T.COLS.length}">${esc(err.message || 'Unable to load')}</td></tr>`;
+            }
+            if ($('eveRowCount')) $('eveRowCount').textContent = 'Error';
+            syncActionButtons();
+        } finally {
+            if (window.evolvLoader?.hide) window.evolvLoader.hide();
+            else if (window.hideEvolvLoader) window.hideEvolvLoader();
+        }
+    }
+
+    function bind() {
+        $('eveColBtn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const menu = $('eveColMenu');
+            if (!menu) return;
+            const open = menu.hidden;
+            menu.hidden = !open;
+            if (open) renderColMenu();
+        });
+        $('eveColMenu')?.addEventListener('change', (e) => {
+            const input = e.target.closest('input[data-col-id]');
+            if (!input) return;
+            const id = input.getAttribute('data-col-id');
+            const set = new Set(hiddenCols);
+            if (input.checked) set.delete(id);
+            else set.add(id);
+            hiddenCols = Array.from(set);
+            T.saveHidden(hiddenCols);
+            renderTable();
+            renderColMenu();
+        });
+        $('eveColMenu')?.addEventListener('click', (e) => {
+            const actionBtn = e.target.closest('[data-col-action]');
+            if (!actionBtn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const action = actionBtn.getAttribute('data-col-action');
+            if (action === 'select-all') {
+                hiddenCols = [];
+            } else if (action === 'clear-all') {
+                // Keep at least one column visible so the table does not collapse
+                const keep = T.COLS[0]?.id || 'pono';
+                hiddenCols = T.COLS.map((c) => c.id).filter((id) => id !== keep);
+            } else {
+                return;
+            }
+            T.saveHidden(hiddenCols);
+            renderTable();
+            renderColMenu();
+        });
+        document.addEventListener('click', (e) => {
+            const dd = $('eveColDropdown');
+            const menu = $('eveColMenu');
+            if (!dd || !menu || menu.hidden) return;
+            if (!dd.contains(e.target)) menu.hidden = true;
+        });
+
+        $('eveHeaderForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const po = String($('eveHdrPo')?.value || '').replace(/\D/g, '');
+            if (!po) {
+                window.alert('Enter a purchase order number');
+                $('eveHdrPo')?.focus();
+                return;
+            }
+            if (po === cfg.startPo) {
+                void loadPo();
+                return;
+            }
+            window.location.href = exitingHref(po);
+        });
+        $('eveOpenPdfBtn')?.addEventListener('click', () => {
+            if (!cfg.startPo) return;
+            window.open(pdfHref(), '_blank', 'noopener');
+        });
+        $('eveSentBtn')?.addEventListener('click', () => {
+            if (!cfg.startPo) return;
+            openSentPanel();
+        });
+        $('eveRemarksBtn')?.addEventListener('click', () => {
+            if (!cfg.startPo) return;
+            openRemarksPanel();
+        });
+        $('evePassBtn')?.addEventListener('click', () => {
+            if (!cfg.canPass || !cfg.startPo || $('evePassBtn')?.disabled) return;
+            window.open(workbenchUrl('pass'), 'evePassEsign');
+        });
+        $('evePortalRevertBtn')?.addEventListener('click', () => {
+            void portalRevertPo();
+        });
+
+        // Remarks drawer (same-page — do not navigate to purchase-order)
+        $('pcwValidateClose')?.addEventListener('click', () => closeOffcanvas('pcwValidateModal'));
+        $('pcwValidateBackdrop')?.addEventListener('click', () => closeOffcanvas('pcwValidateModal'));
+        $('pcwValidateCancel')?.addEventListener('click', () => {
+            if ($('pcwValidateRemarks')) $('pcwValidateRemarks').value = '';
+            $('pcwActivityCompose')?.classList.remove('is-open');
+            if ($('pcwActivityComposeActions')) $('pcwActivityComposeActions').hidden = true;
+        });
+        $('pcwValidateSave')?.addEventListener('click', () => void saveRemark());
+        $('pcwValidateRemarks')?.addEventListener('focus', () => {
+            $('pcwActivityCompose')?.classList.add('is-open');
+            if ($('pcwActivityComposeActions')) $('pcwActivityComposeActions').hidden = false;
+        });
+        $('pcwValidateRemarks')?.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void saveRemark();
+            }
+        });
+        $('pcwActivityHideDetails')?.addEventListener('click', () => {
+            const feed = $('pcwHistoryBody');
+            const btn = $('pcwActivityHideDetails');
+            if (!feed || !btn) return;
+            const compact = feed.classList.toggle('is-compact');
+            feed.hidden = compact;
+            btn.textContent = compact ? 'Show details' : 'Hide details';
+        });
+
+        // Sent modal (same-page)
+        $('pcwSentClose')?.addEventListener('click', () => closeSentPanel());
+        $('pcwSentCancel')?.addEventListener('click', () => closeSentPanel());
+        $('pcwSentBackdrop')?.addEventListener('click', () => closeSentPanel());
+        $('pcwSentSubmit')?.addEventListener('click', () => void submitSentMail());
+        $('pcwSentUserClear')?.addEventListener('click', () => clearSentUser());
+        $('pcwSentUserSearch')?.addEventListener('focus', () => renderSentUserList($('pcwSentUserSearch')?.value || ''));
+        $('pcwSentUserSearch')?.addEventListener('input', () => {
+            clearTimeout($('pcwSentUserSearch')._eveTimer);
+            $('pcwSentUserSearch')._eveTimer = setTimeout(() => {
+                renderSentUserList($('pcwSentUserSearch')?.value || '');
+            }, 120);
+        });
+        $('pcwSentUserList')?.addEventListener('click', (e) => {
+            const opt = e.target.closest('.pcw-sent-combo-option');
+            if (!opt) return;
+            setSentUser({
+                id: opt.getAttribute('data-id') || '',
+                username: opt.getAttribute('data-username') || '',
+                email: opt.getAttribute('data-email') || '',
+            });
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if ($('eveFormulaPop') && !$('eveFormulaPop').hidden) {
+                closeFormulaPop();
+                return;
+            }
+            if ($('pcwValidateModal') && !$('pcwValidateModal').hidden) closeOffcanvas('pcwValidateModal');
+            if ($('pcwSentModal') && !$('pcwSentModal').hidden) closeSentPanel();
+        });
+
+        // Value click → SAP column / formula detail pop (same as Released PO)
+        $('eveBody')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button.pcw-formula-cell[data-explain]');
+            if (!btn) return;
+            e.preventDefault();
+            const key = btn.getAttribute('data-explain') || '';
+            const idx = Number(btn.getAttribute('data-idx'));
+            const row = records[idx];
+            if (!key || !row) return;
+            if (btn.classList.contains('is-active') && $('eveFormulaPop') && !$('eveFormulaPop').hidden) {
+                closeFormulaPop();
+                return;
+            }
+            openFormulaPop(key, row, btn);
+        });
+        $('eveFormulaClose')?.addEventListener('click', () => closeFormulaPop());
+        document.addEventListener('click', (e) => {
+            const pop = $('eveFormulaPop');
+            if (!pop || pop.hidden) return;
+            if (e.target.closest('#eveFormulaPop') || e.target.closest('button.pcw-formula-cell')) return;
+            closeFormulaPop();
+        });
+        window.addEventListener('resize', () => {
+            if (formulaAnchor && $('eveFormulaPop') && !$('eveFormulaPop').hidden) {
+                positionFormulaPop(formulaAnchor);
+            }
+        });
+        $('eveTableScroll')?.addEventListener('scroll', () => {
+            if (formulaAnchor && $('eveFormulaPop') && !$('eveFormulaPop').hidden) {
+                positionFormulaPop(formulaAnchor);
+            }
+        }, { passive: true });
+    }
+
+    function closeFormulaPop() {
+        const pop = $('eveFormulaPop');
+        if (pop) pop.hidden = true;
+        document.querySelectorAll('.eve-table .pcw-formula-cell.is-active').forEach((el) => {
+            el.classList.remove('is-active');
+        });
+        formulaAnchor = null;
+    }
+
+    function positionFormulaPop(anchor) {
+        const pop = $('eveFormulaPop');
+        if (!pop || !anchor) return;
+        pop.hidden = false;
+        pop.style.zIndex = '1400';
+        const rect = anchor.getBoundingClientRect();
+        const pad = 10;
+        const pw = pop.offsetWidth || 320;
+        const ph = pop.offsetHeight || 240;
+        let left = rect.left;
+        let top = rect.bottom + 8;
+        if (left + pw > window.innerWidth - pad) left = Math.max(pad, window.innerWidth - pw - pad);
+        if (top + ph > window.innerHeight - pad) top = Math.max(pad, rect.top - ph - 8);
+        if (left < pad) left = pad;
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+    }
+
+    function openFormulaPop(key, row, anchor) {
+        const info = (typeof T.explainFor === 'function')
+            ? T.explainFor(key, row, records, cfg.startPo)
+            : null;
+        const pop = $('eveFormulaPop');
+        if (!pop || !info) return;
+
+        document.querySelectorAll('.eve-table .pcw-formula-cell.is-active').forEach((el) => {
+            el.classList.remove('is-active');
+        });
+        if (anchor) anchor.classList.add('is-active');
+        formulaAnchor = anchor;
+
+        if ($('eveFormulaTitle')) $('eveFormulaTitle').textContent = info.title || key || '—';
+        if ($('eveFormulaDesc')) $('eveFormulaDesc').textContent = info.desc || '';
+
+        const exprBox = $('eveFormulaExpr');
+        const exprText = $('eveFormulaExprText');
+        if (exprBox && exprText) {
+            if (info.formula) {
+                exprBox.hidden = false;
+                exprText.textContent = info.formula;
+            } else {
+                exprBox.hidden = true;
+                exprText.textContent = '';
+            }
+        }
+
+        const stepsBox = $('eveFormulaSteps');
+        const stepsList = $('eveFormulaStepsList');
+        const result = $('eveFormulaResult');
+        if (stepsBox && stepsList && result) {
+            const steps = Array.isArray(info.steps) ? info.steps : [];
+            if (steps.length) {
+                stepsBox.hidden = false;
+                stepsList.innerHTML = steps.map((s) => (
+                    `<li><span class="pcw-formula-dot"></span>`
+                    + `<span class="pcw-formula-step-label">${esc(s.label)}</span>`
+                    + `<strong>${esc(s.value)}</strong></li>`
+                )).join('');
+                result.innerHTML = `<span class="pcw-formula-dot is-solid"></span>`
+                    + `<span class="pcw-formula-step-label">${esc(info.resultLabel || info.title || key)}</span>`
+                    + `<div class="pcw-formula-result-expr">${esc(info.resultExpr || '')}</div>`;
+            } else {
+                stepsBox.hidden = true;
+                stepsList.innerHTML = '';
+                result.innerHTML = '';
+            }
+        }
+
+        const exBox = $('eveFormulaExample');
+        const exText = $('eveFormulaExampleText');
+        if (exBox && exText) {
+            if (info.example) {
+                exBox.hidden = false;
+                exText.textContent = info.example;
+            } else {
+                exBox.hidden = true;
+                exText.textContent = '';
+            }
+        }
+
+        // Move pop to body so fixed positioning is not clipped by table overflow
+        if (pop.parentElement !== document.body) {
+            document.body.appendChild(pop);
+        }
+        positionFormulaPop(anchor);
+    }
+
+    bind();
+    void loadPo();
+})();

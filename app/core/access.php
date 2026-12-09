@@ -90,9 +90,14 @@ function sap_reports_user_can_access(string $module, ?array $user = null): bool
         return sap_reports_user_can('posalecosting', 'view', $user)
             || sap_reports_user_can('po-costing', 'po_sale_costing', $user);
     }
+    if ($mod === 'existing-view' || $mod === 'classic-view' || $mod === 'existingview') {
+        return sap_reports_user_can('po-costing', 'classic_view', $user)
+            || sap_reports_user_can('po-costing', 'po_sale_costing', $user);
+    }
     if ($mod === 'po-costing') {
         return sap_reports_user_can($mod, 'view', $user)
             || sap_reports_user_can($mod, 'find_po', $user)
+            || sap_reports_user_can($mod, 'classic_view', $user)
             || sap_reports_user_can($mod, 'po_sale_costing', $user)
             || sap_reports_user_can($mod, 'workbench', $user)
             || sap_reports_user_can($mod, 'approve', $user)
@@ -122,7 +127,7 @@ function sap_reports_user_can_access(string $module, ?array $user = null): bool
 
 /**
  * First PO Costing page the user may open (hub card / bare /po-costing landing).
- * Order matches sidenav: Released → Receive → Sent → Workflow → Approved → Draft → Valuation.
+ * Order matches sidenav: Classic View → Released → Receive → Sent → Workflow → Approved → Draft → Valuation.
  */
 function sap_reports_po_costing_landing_url(?array $user = null): string
 {
@@ -132,6 +137,10 @@ function sap_reports_po_costing_landing_url(?array $user = null): string
             : true;
     };
 
+    // Classic View first (standalone /existing-view)
+    if ($can('classic_view')) {
+        return url('existing-view');
+    }
     // Released PO (standalone /posalecosting)
     if (
         $can('po_sale_costing')
@@ -246,7 +255,7 @@ function sap_reports_user_can(string $module, string $action = 'view', ?array $u
     }
     if (!in_array($action, [
         'add', 'view', 'edit', 'approve', 'copy', 'assign', 'validate',
-        'receive', 'sent', 'workflow', 'approved', 'related', 'find_po', 'po_sale_costing', 'search_po',
+        'receive', 'sent', 'workflow', 'approved', 'related', 'find_po', 'classic_view', 'po_sale_costing', 'search_po',
         'valuation_report', 'sap_revert', 'portal_revert',
     ], true)) {
         $action = 'view';
@@ -298,14 +307,14 @@ function sap_reports_user_can(string $module, string $action = 'view', ?array $u
         $table = sap_reports_access_table();
         if (in_array($action, [
             'copy', 'assign', 'validate', 'receive', 'sent', 'workflow', 'approved', 'related',
-            'find_po', 'po_sale_costing', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
+            'find_po', 'classic_view', 'po_sale_costing', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
         ], true)) {
             $len = $pdo->query("SELECT COL_LENGTH('dbo.{$table}', '{$col}')")->fetchColumn();
             if ((int) $len <= 0) {
                 // Fallback: older table without new columns
                 if (in_array($action, [
                     'copy', 'receive', 'sent', 'workflow', 'approved', 'related',
-                    'find_po', 'po_sale_costing', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
+                    'find_po', 'classic_view', 'po_sale_costing', 'search_po', 'valuation_report', 'sap_revert', 'portal_revert',
                 ], true)) {
                     // Find PO used to be covered by View before can_find_po existed
                     if ($action === 'find_po') {
@@ -314,6 +323,10 @@ function sap_reports_user_can(string $module, string $action = 'view', ?array $u
                     // PO Wise Costing previously shared the Released PO sidenav (find_po)
                     if ($action === 'po_sale_costing') {
                         return sap_reports_user_can($module, 'find_po', $user);
+                    }
+                    // Classic View previously shared the Released PO sidenav
+                    if ($action === 'classic_view') {
+                        return sap_reports_user_can($module, 'po_sale_costing', $user);
                     }
                     // Dedicated rights — never inherit View when column is missing
                     return false;

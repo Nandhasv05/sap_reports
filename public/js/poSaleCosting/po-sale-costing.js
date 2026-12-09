@@ -16,14 +16,89 @@
         if (n === '' || n == null || !Number.isFinite(Number(n))) return '—';
         return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
+    const snapQty = (n, dig = 4) => {
+        const x = Number(n);
+        if (!Number.isFinite(x)) return 0;
+        const nearest = Math.round(x);
+        if (Math.abs(x - nearest) < 0.0005) return nearest;
+        const f = 10 ** dig;
+        return Math.round(x * f) / f;
+    };
     const qty = (n) => {
         if (n === '' || n == null || !Number.isFinite(Number(n))) return '—';
-        return Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+        const v = snapQty(n, 3);
+        if (Math.abs(v - Math.round(v)) < 0.0005) {
+            return Math.round(v).toLocaleString('en-IN');
+        }
+        return v.toLocaleString('en-IN', { maximumFractionDigits: 3 });
     };
     const num = (n, d = 2) => {
         if (n === '' || n == null || !Number.isFinite(Number(n))) return '—';
-        return Number(n).toLocaleString('en-IN', { maximumFractionDigits: d });
+        const v = snapQty(n, d);
+        if (Math.abs(v - Math.round(v)) < 0.0005) {
+            return Math.round(v).toLocaleString('en-IN');
+        }
+        return v.toLocaleString('en-IN', { maximumFractionDigits: d });
     };
+    function isPieceTrimRow(r) {
+        const blob = `${r?.matgroup || ''} ${r?.material_group || ''} ${r?.mat_desc || ''} ${r?.material_desc || ''} ${r?.description || ''}`.toUpperCase();
+        const uom = String(r?.ouom || r?.buom || r?.unit || '').toUpperCase();
+        const pieceUom = !uom || uom === 'EA' || uom === 'PCS' || uom === 'PC' || uom === 'PAIR' || uom === 'SET';
+        return pieceUom && /BUTTON|BTN|ZIPPER|ZIP|SNAP|HOOK|EYELET|RIVET|WASHER|BADGE/.test(blob);
+    }
+    function resolveBomConsumption(r, reqBom, fgBom) {
+        const locked = !!(r && r.tempfin_cons_locked);
+        let cons = nVal(r?.consumption);
+        const gross = nVal(r?.gross);
+        const budgeted = nVal(r?.budgeted_cons);
+        if (cons !== null && cons > 0 && !locked) {
+            if (gross !== null && gross > 1.05 && Math.abs(cons - gross) < 0.0001) cons = null;
+            else if (budgeted !== null && budgeted > 1.05 && Math.abs(cons - budgeted) < 0.0001
+                && gross !== null && Math.abs(budgeted - gross) < 0.0001) cons = null;
+        }
+        let derived = null;
+        if (fgBom > 0 && reqBom > 0) derived = reqBom / fgBom;
+        const soQty = nVal(r?.so_qty) ?? nVal(r?.prwise_so_qty) ?? nVal(r?.sale_order_quantity);
+        const fromSo = (soQty && soQty > 0 && reqBom > 0) ? (reqBom / soQty) : null;
+
+        // Piece trims (button/zipper EA): whole pieces — reject 0.00xx / 0.12-style shares
+        if (isPieceTrimRow(r) && !locked) {
+            const candidates = [cons, derived, fromSo].filter((v) => v !== null && v > 0);
+            for (let i = 0; i < candidates.length; i += 1) {
+                const v = candidates[i];
+                const nearest = Math.round(v);
+                if (nearest >= 1 && Math.abs(v - nearest) <= 0.2) {
+                    return nearest;
+                }
+            }
+            if (derived !== null && derived > 0 && derived < 0.05) {
+                if (fromSo !== null && fromSo >= 0.5) return snapQty(fromSo, 4);
+                if (cons !== null && cons >= 0.5) return snapQty(cons, 4);
+                return 1;
+            }
+            if (cons !== null && cons > 0 && cons < 1) {
+                if (fromSo !== null && fromSo >= 0.5) return snapQty(fromSo, 4);
+                if (derived !== null && derived >= 0.5) return snapQty(derived, 4);
+                return Math.max(1, Math.round(cons));
+            }
+        }
+        if (cons !== null && cons > 0) return snapQty(cons, 4);
+        if (derived !== null && derived > 0) return snapQty(derived, 4);
+        return 0;
+    }
+    function resolveBomTotalReq(reqBom, fgBom, cons) {
+        if (reqBom > 0 && fgBom > 0) {
+            const derived = snapQty(reqBom / fgBom, 4);
+            if (Math.abs(derived - cons) < 0.0005) return snapQty(reqBom, 4);
+        }
+        if (fgBom > 0 && cons > 0) return snapQty(fgBom * cons, 4);
+        return snapQty(reqBom, 4);
+    }
+    function resolveBomSoWiseQty(orderQty, totalReq, peerSoQty) {
+        if (!(peerSoQty > 0) || !(totalReq > 0)) return 0;
+        const allocBase = Math.min(Number(orderQty) || 0, peerSoQty);
+        return snapQty((allocBase * totalReq) / peerSoQty, 4);
+    }
     const digits = (v) => String(v ?? '').replace(/\D/g, '');
     const fmtDate = (iso) => {
         const s = String(iso || '');
@@ -69,7 +144,8 @@
     let listFiltered = [];
     let listTotals = null;
     let listPage = 1;
-    let listPageSize = 20;
+    /* Keep each page short so the table fits the viewport and horizontal scroll stays visible */
+    let listPageSize = 10;
     let listServerTotal = 0;
     let listPageCount = 1;
     let listFetching = false;
@@ -3235,8 +3311,11 @@
 
         const pages = Math.max(1, listPageCount || 1);
         if ($('pscListPager')) {
-            $('pscListPager').hidden = pages <= 1;
-            if ($('pscListPageInfo')) $('pscListPageInfo').textContent = `Page ${listPage} of ${pages}`;
+            // Always show pager once list is loaded so page size / navigation is obvious
+            $('pscListPager').hidden = !listLoadedOnce;
+            if ($('pscListPageInfo')) {
+                $('pscListPageInfo').textContent = `Page ${listPage} of ${pages} · ${listPageSize} per page`;
+            }
             if ($('pscListPrev')) $('pscListPrev').disabled = listPage <= 1 || listFetching || listRuntimeRunning;
             if ($('pscListNext')) $('pscListNext').disabled = listPage >= pages || listFetching || listRuntimeRunning;
         }
@@ -3366,12 +3445,9 @@
         listRuntimeRunning = true;
         listValidateQueue = need.slice();
         listValidatingPos.clear();
-        setListRuntimeStatus(false);
-        // Full-page loader only — no per-row Validating… badges
-        setLoading(true, `Validating ${need.length} purchase order${need.length === 1 ? '' : 's'}…`, {
-            mode: 'bulk',
-            hint: 'Running a single bulk validation against SAP costing data',
-        });
+        // Do not block the list behind a full-page loader — show rows first, validate in background
+        setLoading(false);
+        setListRuntimeStatus(true, `Validating ${need.length} PO(s)…`);
 
         let ok = 0;
         let fail = 0;
@@ -3498,15 +3574,15 @@
             applyListFilter();
             setUrlPo('', { list: true });
             listFetching = false;
+            // Show list immediately; enrich status badges in background
+            setLoading(false);
             const needValidate = listRows
                 .map((r) => String(r.purchase_order || ''))
                 .filter((po) => po && !getCachedValidatePayload(po));
             if (needValidate.length) {
-                // Keep full-page loader through bulk validate (no row-wise spinners).
                 void validateListBulk(needValidate);
             } else {
                 setListRuntimeStatus(false);
-                setLoading(false);
             }
         } catch (err) {
             listRows = [];
@@ -3928,28 +4004,15 @@
     /** PO consumption for ACTUAL_COST = PORATE × CONSUMPTION (never zCOST GROSS dump). */
     function rowConsumption(r) {
         if (!r) return 1;
-        const gross = nVal(r.gross);
-        const looksLikeGross = (v) => (
-            v !== null && v > 1.05
-            && gross !== null && gross > 1.05
-            && Math.abs(v - gross) < 0.0001
-        );
-
-        let cons = nVal(r.consumption);
-        if (cons !== null && cons > 0 && !looksLikeGross(cons)) return cons;
-
-        // Derive: ReqBOMQuantity ÷ FG_HEAD_QTY (same as BOM tab CONSUMPTION)
-        const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom)
-            ?? nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity);
-        const req = nVal(r.reqqty) ?? nVal(r.req_bom_quantity);
-        if (fgBom && fgBom > 0 && req !== null && req > 0) {
-            return Number((req / fgBom).toFixed(6));
+        let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);
+        if (fgBom === null || fgBom <= 0) {
+            fgBom = isPieceTrimRow(r)
+                ? 0
+                : (nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0);
         }
-
-        const bc = nVal(r.budgeted_cons);
-        if (bc !== null && bc > 0 && !looksLikeGross(bc)) return bc;
-
-        return 1;
+        const req = nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
+        const cons = resolveBomConsumption(r, req, fgBom || 0);
+        return cons > 0 ? cons : 1;
     }
 
     /** Recompute ACTUAL_COST + PASS/NEEDS_REVIEW like workbench after validate/map. */
@@ -4865,18 +4928,26 @@
             return String(nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? '—');
         }
         if (key === 'consumption') {
-            const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom)
-                ?? nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity);
-            const req = nVal(r.reqqty) ?? nVal(r.req_bom_quantity);
-            if (fgBom && fgBom > 0 && req !== null) return String(Number((req / fgBom).toFixed(6)));
-            return String(nVal(r.consumption) ?? nVal(r.budgeted_cons) ?? '—');
+            let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);
+            if (fgBom === null || fgBom <= 0) {
+                fgBom = isPieceTrimRow(r)
+                    ? 0
+                    : (nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0);
+            }
+            const req = nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
+            const cons = resolveBomConsumption(r, req, fgBom || 0);
+            return cons > 0 ? String(cons) : '—';
         }
         if (key === 'total_req_with_cons') {
-            const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom)
-                ?? nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
+            let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);
+            if (fgBom === null || fgBom <= 0) {
+                fgBom = isPieceTrimRow(r)
+                    ? 0
+                    : (nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0);
+            }
             const req = nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
-            const cons = (fgBom > 0) ? (req / fgBom) : (nVal(r.consumption) ?? 0);
-            return String(Number((fgBom * cons).toFixed(4)));
+            const cons = resolveBomConsumption(r, req, fgBom || 0);
+            return String(resolveBomTotalReq(req, fgBom || 0, cons));
         }
         if (key === 'total_so_qty') return String(nVal(r._total_so_qty) ?? nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? '—');
         if (key === 'so_wise_qty') return String(nVal(r._so_wise_qty) ?? nVal(r.so_wise_poqty) ?? '—');
@@ -4964,28 +5035,39 @@
         }
         if (key === 'fg_qty_bom' || key === 'consumption' || key === 'total_req_with_cons'
             || key === 'so_wise_qty' || key === 'so_wise_value') {
-            const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom)
-                ?? nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
+            let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);
+            if (fgBom === null || fgBom <= 0) {
+                fgBom = isPieceTrimRow(r)
+                    ? 0
+                    : (nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0);
+            }
             const req = nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
-            const cons = fgBom > 0 ? Number((req / fgBom).toFixed(6)) : (nVal(r.consumption) ?? 0);
-            const totalReq = Number((fgBom * cons).toFixed(4));
+            const cons = resolveBomConsumption(r, req, fgBom || 0);
+            const totalReq = resolveBomTotalReq(req, fgBom || 0, cons);
             const totalSo = nVal(r._total_so_qty) ?? req;
             const orderQty = nVal(r.tot_poqty) ?? nVal(r.order_qty) ?? nVal(r.po_qty) ?? 0;
             const poRate = nVal(r.porate) ?? nVal(r.net_price) ?? 0;
-            const soWiseQty = totalSo > 0 ? Number(((orderQty * totalReq) / totalSo).toFixed(4)) : 0;
+            const allocBase = Math.min(orderQty || 0, totalSo || 0);
+            const soWiseQty = resolveBomSoWiseQty(orderQty, totalReq, totalSo);
             steps.push({ label: 'FG_HEAD_QTY (FG QTY BOM)', value: String(fgBom) });
             steps.push({ label: 'Required QTY (BOM)', value: String(req) });
-            steps.push({ label: 'CONSUMPTION', value: `${req} ÷ ${fgBom} = ${cons}` });
+            steps.push({ label: 'CONSUMPTION', value: String(cons) });
             if (key === 'total_req_with_cons' || key === 'so_wise_qty' || key === 'so_wise_value') {
-                steps.push({ label: 'Total Req.Qty with Consumption', value: `${fgBom} × ${cons} = ${totalReq}` });
+                steps.push({ label: 'Total Req.Qty with Consumption', value: String(totalReq) });
             }
             if (key === 'so_wise_qty' || key === 'so_wise_value') {
                 steps.push({ label: 'OrderQuantity', value: String(orderQty) });
                 steps.push({ label: 'Total SO QTY', value: String(totalSo) });
                 steps.push({
                     label: 'SO Wise QTY',
-                    value: `${orderQty} × ${totalReq} ÷ ${totalSo} = ${soWiseQty}`,
+                    value: `min(${orderQty}, ${totalSo}) × ${totalReq} ÷ ${totalSo} = ${soWiseQty}`,
                 });
+                if (orderQty > totalSo) {
+                    steps.push({
+                        label: 'Note',
+                        value: `PO qty capped to Total SO QTY (${allocBase}) so SO Wise never exceeds Total SO QTY`,
+                    });
+                }
             }
             if (key === 'so_wise_value') {
                 const conv = (!r.conv_defaulted && nVal(r.conv) !== null && nVal(r.conv) > 0)
@@ -5412,18 +5494,17 @@
 
             bomBody.innerHTML = rows.map((r, i) => {
                 const fgOrder = nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
-                // FG QTY (BOM) ← FG_HEAD_QTY (fallback SaleOrderQuantity when missing)
-                const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom) ?? fgOrder;
+                // FG QTY (BOM) ← FG_HEAD_QTY (avoid SO-qty fallback for piece trims — causes 0.00xx cons)
+                let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);
+                if (fgBom === null || fgBom <= 0) {
+                    fgBom = isPieceTrimRow(r) ? 0 : fgOrder;
+                }
                 const reqBom = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
-                const cons = (fgBom > 0)
-                    ? Number((reqBom / fgBom).toFixed(6))
-                    : (Number(r.consumption || r.budgeted_cons || 0) || 0);
-                const totalReqWithCons = Number((fgBom * cons).toFixed(4));
-                const soWiseQty = totalSoQty > 0
-                    ? Number(((orderQty * totalReqWithCons) / totalSoQty).toFixed(4))
-                    : 0;
-                const soWiseVal = Number((poRate * soWiseQty * cons).toFixed(2));
-                r._total_so_qty = totalSoQty;
+                const cons = resolveBomConsumption(r, reqBom, fgBom || 0);
+                const totalReqWithCons = resolveBomTotalReq(reqBom, fgBom || 0, cons);
+                const soWiseQty = resolveBomSoWiseQty(orderQty, totalReqWithCons, totalSoQty);
+                const soWiseVal = Number((poRate * soWiseQty * (cons > 0 ? cons : 1)).toFixed(2));
+                r._total_so_qty = snapQty(totalSoQty, 4);
                 r._so_wise_qty = soWiseQty;
                 r._so_wise_value = soWiseVal;
 
@@ -5541,25 +5622,24 @@
             r.fg_material_desc || r.style_description || r.OrderHeaderMaterial || ''
         ).trim() || fgMat;
         const fgQty = nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
-        const fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom) ?? fgQty;
+        let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);
+        if (fgBom === null || fgBom <= 0) {
+            fgBom = isPieceTrimRow(r) ? 0 : fgQty;
+        }
         const poMat = String(r.material || item?.material || '').trim();
         const poDesc = String(r.mat_desc || r.material_desc || r.description || item?.name || '').trim();
         const poGroup = String(r.matgroup || r.material_group || '').trim();
         const reqBom = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
-        const cons = (fgBom > 0)
-            ? Number((reqBom / fgBom).toFixed(6))
-            : (Number(r.consumption || r.budgeted_cons || 0) || 0);
-        const totalReq = Number((fgBom * cons).toFixed(4));
+        const cons = resolveBomConsumption(r, reqBom, fgBom || 0);
+        const totalReq = resolveBomTotalReq(reqBom, fgBom || 0, cons);
         const poQty = Number(r.tot_poqty || r.po_qty || r.order_qty || orderQty || 0) || 0;
         const itemPeers = peers.filter((row) => String(row.material || '') === poMat
             || String(row.poitem || row.po_item || '') === String(r.poitem || r.po_item || ''));
         const peerList = itemPeers.length ? itemPeers : peers;
-        const peerSoQty = peerList.reduce((sum, row) => (
+        const peerSoQty = snapQty(peerList.reduce((sum, row) => (
             sum + (Number(row.reqqty || row.req_bom_quantity || 0) || 0)
-        ), 0);
-        const soWiseQty = peerSoQty > 0
-            ? Number(((orderQty * totalReq) / peerSoQty).toFixed(4))
-            : (Number(r.so_wise_poqty || 0) || 0);
+        ), 0), 4);
+        const soWiseQty = resolveBomSoWiseQty(orderQty, totalReq, peerSoQty);
         const uom = String(r.ouom || r.unit || item?.uom || '').trim();
         const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? itemPoRate;
         const poCurr = String(r.po_currency || r.currency || 'INR').trim() || 'INR';

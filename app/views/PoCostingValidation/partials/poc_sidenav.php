@@ -2,11 +2,15 @@
 /*
  * AUTHOR : NANDHAKUMAR S V
  * DATE : 28/11/2026
- * DESCRIPTION : Shared PO Costing icon rail (Released / Sale Costing / Receive / Sent / …)
+ * DESCRIPTION : Shared PO Costing icon rail (Classic / Released / Receive / Sent / …)
  */
 $costingHomeUrl = (string) ($costingHomeUrl ?? $poCostingUrl ?? url('po-costing'));
 $poSaleCostingUrl = (string) ($poSaleCostingUrl ?? url('posalecosting'));
+$existingViewUrl = (string) ($existingViewUrl ?? url('existing-view'));
 $activePanel = strtolower(trim((string) ($activePanel ?? '')));
+if ($activePanel === 'existing') {
+    $activePanel = 'classic';
+}
 
 // Released Po page removed
 $canAsideDashboard = false;
@@ -42,6 +46,11 @@ if (!isset($canAsideValuation)) {
         ? sap_reports_user_can('po-costing', 'valuation_report')
         : true;
 }
+if (!isset($canAsideClassicView)) {
+    $canAsideClassicView = function_exists('sap_reports_user_can')
+        ? sap_reports_user_can('po-costing', 'classic_view')
+        : true;
+}
 if (!isset($canAsidePoSaleCosting)) {
     $canAsidePoSaleCosting = function_exists('sap_reports_user_can')
         ? (
@@ -69,6 +78,14 @@ $ariaSel = static function (string $key) use ($activePanel): string {
 ?>
 <aside class="poc-sidenav is-icons-only" aria-label="PO Costing sections">
     <nav class="poc-sidenav-menu" role="tablist" aria-label="PO Costing Sections">
+        <?php if (!empty($canAsideClassicView)): ?>
+        <a href="<?= e($existingViewUrl) ?>" class="poc-sidenav-item<?= e($isOn('classic')) ?>" data-access="classic_view"
+           title="Classic View — PO list, then full-screen Exiting view.">
+            <span class="poc-sidenav-ico" aria-hidden="true"><span class="material-icons-round">table_view</span></span>
+            <span class="poc-sidenav-copy">Classic View</span>
+        </a>
+        <?php endif; ?>
+
         <?php if (!empty($canAsidePoSaleCosting)): ?>
         <a href="<?= e($poSaleCostingUrl) ?>" class="poc-sidenav-item<?= e($isOn('sale')) ?>" data-access="po_sale_costing"
            title="Released PO — search a PO and validate item-wise costing.">
