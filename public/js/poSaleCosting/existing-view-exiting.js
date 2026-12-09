@@ -43,13 +43,45 @@
     let sentUsersCache = [];
     let formulaAnchor = null;
 
+    function classicListHref(extra = {}) {
+        const u = new URL(cfg.existingUrl || 'existing-view?list=1', window.location.href);
+        u.searchParams.set('list', '1');
+        if (extra.refresh) u.searchParams.set('refresh', '1');
+        if (extra.approved) u.searchParams.set('approved', String(extra.approved).replace(/\D/g, ''));
+        return u.pathname + u.search;
+    }
+
     function workbenchUrl(action) {
         const u = new URL(cfg.purchaseOrderUrl, window.location.origin);
         u.searchParams.set('view', 'costing');
         u.searchParams.set('po', cfg.startPo);
         if (cfg.startMat && cfg.startMat !== 'all') u.searchParams.set('mat_cat', cfg.startMat);
         if (action) u.searchParams.set('open', action);
+        // After Approve: e-sign tab closes / falls back to Classic View list
+        if (action === 'pass') {
+            u.searchParams.set('from', 'classic');
+            u.searchParams.set('return', classicListHref({ refresh: true, approved: cfg.startPo }));
+        }
         return u.pathname + u.search;
+    }
+
+    /**
+     * Called from Pass/e-sign tab after SAP Approved succeeds.
+     * Focus this tab → Classic View list (approved PO leaves NotApproved list).
+     */
+    function onPoApprovedFromPass(approvedPo) {
+        const po = String(approvedPo || cfg.startPo || '').replace(/\D/g, '');
+        toast(po ? `PO ${po} approved — opening Classic View…` : 'PO approved — opening Classic View…');
+        try {
+            if (Cache) {
+                if (po && typeof Cache.removeValidate === 'function') Cache.removeValidate(po);
+                if (typeof Cache.clearAll === 'function') Cache.clearAll();
+            }
+        } catch (_) { /* ignore */ }
+        try { window.focus(); } catch (_) { /* ignore */ }
+        window.setTimeout(() => {
+            window.location.assign(classicListHref({ refresh: true, approved: po }));
+        }, 180);
     }
 
     function toast(msg, ok = true) {
@@ -465,10 +497,35 @@
     }
 
     function exitingHref(po) {
-        const u = new URL(cfg.exitingUrl, window.location.origin);
+        const base = cfg.exitingUrl || '/sap_reports/existing-view/exiting';
+        const u = new URL(base, window.location.href);
+        u.search = '';
         u.searchParams.set('po', String(po || '').replace(/\D/g, ''));
         if (cfg.startMat && cfg.startMat !== 'all') u.searchParams.set('mat_cat', cfg.startMat);
         return u.pathname + u.search;
+    }
+
+    function runHeaderSearch() {
+        const raw = String($('eveHdrPo')?.value || '').trim();
+        const po = raw.replace(/\D/g, '');
+        if (!po) {
+            window.alert('Enter a purchase order number');
+            $('eveHdrPo')?.focus();
+            return;
+        }
+        if ($('eveHdrPo')) $('eveHdrPo').value = po;
+
+        // Different PO → open that Exiting page
+        if (po !== cfg.startPo) {
+            window.location.assign(exitingHref(po));
+            return;
+        }
+
+        // Same PO → force fresh validate (do not silently reuse cache)
+        if (Cache && typeof Cache.removeValidate === 'function') {
+            Cache.removeValidate(po);
+        }
+        void loadPo({ force: true });
     }
 
     async function portalRevertPo() {
@@ -578,7 +635,8 @@
         return payload;
     }
 
-    async function loadPo() {
+    async function loadPo(opts = {}) {
+        const force = !!(opts && opts.force);
         if (!cfg.startPo) {
             window.location.href = cfg.existingUrl;
             return;
@@ -586,12 +644,16 @@
         if ($('eveBody')) {
             $('eveBody').innerHTML = `<tr class="eve-empty"><td colspan="${T.COLS.length}">Loading Exiting view…</td></tr>`;
         }
+        if (force && window.evolvLoader?.show) window.evolvLoader.show();
+        else if (force && window.showEvolvLoader) window.showEvolvLoader();
         try {
-            // O(1) cache hit — no API call when list already validated this PO
-            const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
-            if (cached && Array.isArray(cached.records) && cached.records.length) {
-                applyPayload(cached);
-                return;
+            // O(1) cache hit — skip when SEARCH forces a refresh
+            if (!force) {
+                const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
+                if (cached && Array.isArray(cached.records) && cached.records.length) {
+                    applyPayload(cached);
+                    return;
+                }
             }
             const payload = await fetchValidateApi();
             applyPayload(payload);
@@ -658,17 +720,16 @@
 
         $('eveHeaderForm')?.addEventListener('submit', (e) => {
             e.preventDefault();
-            const po = String($('eveHdrPo')?.value || '').replace(/\D/g, '');
-            if (!po) {
-                window.alert('Enter a purchase order number');
-                $('eveHdrPo')?.focus();
-                return;
-            }
-            if (po === cfg.startPo) {
-                void loadPo();
-                return;
-            }
-            window.location.href = exitingHref(po);
+            runHeaderSearch();
+        });
+        $('eveHdrSearchBtn')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            runHeaderSearch();
+        });
+        $('eveHdrPo')?.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            runHeaderSearch();
         });
         $('eveOpenPdfBtn')?.addEventListener('click', () => {
             if (!cfg.startPo) return;
@@ -684,11 +745,38 @@
         });
         $('evePassBtn')?.addEventListener('click', () => {
             if (!cfg.canPass || !cfg.startPo || $('evePassBtn')?.disabled) return;
+            // Keep window.opener so Approve can close e-sign tab and return here → Classic list
             window.open(workbenchUrl('pass'), 'evePassEsign');
         });
         $('evePortalRevertBtn')?.addEventListener('click', () => {
             void portalRevertPo();
         });
+
+        window.addEventListener('message', (ev) => {
+            let data = ev?.data;
+            if (typeof data === 'string') {
+                try { data = JSON.parse(data); } catch (_) { data = null; }
+            }
+            if (data && data.type === 'psc-po-approved') {
+                onPoApprovedFromPass(data.po);
+            }
+        });
+        window.addEventListener('storage', (ev) => {
+            if (ev.key !== 'psc-po-approved' || !ev.newValue) return;
+            try {
+                const data = JSON.parse(ev.newValue);
+                if (data && data.type === 'psc-po-approved') onPoApprovedFromPass(data.po);
+            } catch (_) { /* ignore */ }
+        });
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                const ch = new BroadcastChannel('psc-po-approved');
+                ch.addEventListener('message', (ev) => {
+                    const data = ev?.data;
+                    if (data && data.type === 'psc-po-approved') onPoApprovedFromPass(data.po);
+                });
+            }
+        } catch (_) { /* ignore */ }
 
         // Remarks drawer (same-page — do not navigate to purchase-order)
         $('pcwValidateClose')?.addEventListener('click', () => closeOffcanvas('pcwValidateModal'));
@@ -879,6 +967,9 @@
         }
         positionFormulaPop(anchor);
     }
+
+    // E-sign Approve tab calls opener.pscOnPoApproved(po)
+    window.pscOnPoApproved = onPoApprovedFromPass;
 
     bind();
     void loadPo();

@@ -647,9 +647,7 @@ class PoWorkflowAssignmentService
 
         $list = $this->listForPo($display, $fromUsername);
         $approvers = is_array($list['approvers'] ?? null) ? $list['approvers'] : [];
-        $pdfLink = function_exists('url')
-            ? url('purchase-order/pdf') . '?po=' . rawurlencode($display)
-            : ('/sap_reports/purchase-order/pdf?po=' . rawurlencode($display));
+        $pdfLink = $this->absolutePublicUrl('purchase-order/pdf') . '?po=' . rawurlencode($display);
 
         $sent = 0;
         $failed = 0;
@@ -683,33 +681,56 @@ class PoWorkflowAssignmentService
             $safeUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
             $safeFrom = htmlspecialchars($fromUsername !== '' ? $fromUsername : 'System', ENT_QUOTES, 'UTF-8');
             $safePdf = htmlspecialchars($pdfLink, ENT_QUOTES, 'UTF-8');
-            $pdfNote = $pdfPath
-                ? 'The approved Purchase Order (PO) PDF is available below for your reference.'
-                : 'The approved Purchase Order (PO) PDF is available below for your reference.';
+            $pdfNote = 'The approved Purchase Order (PO) PDF is available below for your reference.';
 
             $subject = 'PO ' . $display . ' — SAP approval completed';
             $body = <<<HTML
 <!DOCTYPE html>
-<html><body style="margin:0;padding:0;background:#f8fafc;font-family:Segoe UI,Arial,sans-serif;color:#0f172a;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;">
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin:0;padding:0;background:#ecfdf5;font-family:Segoe UI,Arial,sans-serif;color:#0f172a;">
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#ecfdf5;padding:28px 12px;">
     <tr><td align="center">
-      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
-        <tr><td style="padding:24px 28px;font-size:14px;line-height:1.6;">
+      <table width="560" cellpadding="0" cellspacing="0" role="presentation" style="background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #a7f3d0;">
+        <tr>
+          <td style="background-color:#0f766e;padding:22px 28px;">
+            <p style="margin:0;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#d1fae5;font-weight:700;">SAP PO Costing</p>
+            <p style="margin:6px 0 0;font-size:20px;line-height:1.3;font-weight:800;color:#ffffff;">Approval Completed</p>
+          </td>
+        </tr>
+        <tr><td style="padding:24px 28px;font-size:14px;line-height:1.6;color:#0f172a;">
           <p style="margin:0 0 14px;">Hi {$safeUser},</p>
           <p style="margin:0 0 14px;">The PO costing approval has been successfully completed in SAP.</p>
-          <p style="margin:0 0 6px;"><strong>PO Number:</strong> {$safePo}</p>
-          <p style="margin:0 0 6px;"><strong>Approved By:</strong> {$safeFrom}</p>
-          <p style="margin:0 0 14px;"><strong>Approval Status:</strong> <span style="color:#0f766e;font-weight:700;">Approved</span></p>
-          <p style="margin:0 0 16px;">{$pdfNote}</p>
-          <p style="margin:0 0 20px;">
-            <a href="{$safePdf}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:700;">View Approved PO PDF</a>
-          </p>
+          <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;">
+            <tr><td style="padding:14px 16px;">
+              <p style="margin:0 0 6px;"><strong>PO Number:</strong> {$safePo}</p>
+              <p style="margin:0 0 6px;"><strong>Approved By:</strong> {$safeFrom}</p>
+              <p style="margin:0;"><strong>Approval Status:</strong> <span style="color:#047857;font-weight:700;">Approved</span></p>
+            </td></tr>
+          </table>
+          <p style="margin:0 0 18px;">{$pdfNote}</p>
+          <table cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 22px;">
+            <tr>
+              <td align="center" bgcolor="#059669" style="border-radius:10px;background-color:#059669;">
+                <a href="{$safePdf}" target="_blank" style="display:inline-block;padding:12px 22px;font-size:14px;line-height:1.2;font-weight:700;color:#ffffff !important;text-decoration:none;border-radius:10px;background-color:#059669;">View Approved PO PDF</a>
+              </td>
+            </tr>
+          </table>
           <p style="margin:0;">Regards,<br>SAP PO Costing Automation</p>
         </td></tr>
+        <tr>
+          <td style="padding:12px 28px;background-color:#f0fdf4;border-top:1px solid #bbf7d0;font-size:12px;color:#166534;">
+            Click the button to open the approved PO PDF only.
+          </td>
+        </tr>
       </table>
     </td></tr>
   </table>
-</body></html>
+</body>
+</html>
 HTML;
 
             $attachments = [];
@@ -752,6 +773,30 @@ HTML;
             'pdf' => $pdfName,
             'error' => null,
         ];
+    }
+
+    /**
+     * Absolute public URL for email CTAs (Outlook needs http(s)://, not /relative paths).
+     */
+    private function absolutePublicUrl(string $path = ''): string
+    {
+        $base = '';
+        if (function_exists('config')) {
+            $base = rtrim((string) (config('app')['url'] ?? ''), '/');
+        }
+        if ($base === '') {
+            $host = trim((string) ($_SERVER['HTTP_HOST'] ?? getenv('EVOLV_HTTP_HOST') ?: ''));
+            $appBase = rtrim((string) ($GLOBALS['app_base'] ?? '/sap_reports'), '/');
+            if ($host !== '') {
+                $https = !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off';
+                $scheme = $https ? 'https' : 'http';
+                $base = $scheme . '://' . $host . $appBase;
+            } else {
+                $base = 'http://localhost:8888' . ($appBase !== '' ? $appBase : '/sap_reports');
+            }
+        }
+        $path = ltrim($path, '/');
+        return $path === '' ? $base : $base . '/' . $path;
     }
 
     private function markApproverApproved(PDO $pdo, int $id, string $email = '', bool $mailed = false): void

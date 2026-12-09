@@ -250,6 +250,24 @@
         writeStore(store);
     }
 
+    function removeValidate(po) {
+        const key = poKey(po);
+        const raw = digits(po);
+        if (key) delete memValidate[key];
+        if (raw) delete memValidate[raw];
+        const store = readStore();
+        let changed = false;
+        if (key && store[key]) {
+            delete store[key];
+            changed = true;
+        }
+        if (raw && store[raw]) {
+            delete store[raw];
+            changed = true;
+        }
+        if (changed) writeStore(store);
+    }
+
     function setValidateMany(results) {
         if (!results || typeof results !== 'object') return;
         Object.keys(results).forEach((poRaw) => {
@@ -331,6 +349,7 @@
     global.ExistingViewCache = {
         getValidate,
         setValidate,
+        removeValidate,
         setValidateMany,
         hasValidate,
         getStatus,

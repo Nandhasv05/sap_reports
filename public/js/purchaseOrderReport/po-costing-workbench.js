@@ -3874,7 +3874,8 @@
 
             window.setTimeout(() => {
                 notifyListPagePoApproved(po);
-                // Close eSign tab; opener switches to Released PO list (?list=1) via pscOnPoApproved
+                // Close eSign tab; opener returns to list (Released / Classic) via pscOnPoApproved
+                const returnAfterApprove = String(esignDeepLinkReturnUrl || '').trim();
                 esignOpenedViaDeepLink = true;
                 esignDeepLinkReturnUrl = '';
                 try {
@@ -3885,9 +3886,13 @@
                 closeEsignModal();
                 window.setTimeout(() => {
                     try { window.close(); } catch (_) { /* ignore */ }
-                    // If browser blocked close, land on Released PO list
+                    // If browser blocked close, land on return URL (Classic View) or Released list
                     if (!window.closed) {
                         try {
+                            if (returnAfterApprove) {
+                                window.location.href = returnAfterApprove;
+                                return;
+                            }
                             const listUrl = String(cfg.poSaleCostingUrl || cfg.costingHomeUrl || '').trim();
                             if (listUrl) {
                                 window.location.href = listUrl.includes('list=')

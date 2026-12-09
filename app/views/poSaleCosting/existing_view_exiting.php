@@ -61,13 +61,17 @@ $pvLoginUser = trim((string) (
             <a href="<?= e($existingViewListUrl) ?>" class="rpt-home" aria-label="Classic View list" title="Back to Classic View list">
                 <span class="material-icons-round">home</span>
             </a>
-            <form class="pcw-control-bar eve-control-bar" id="eveHeaderForm" autocomplete="off" novalidate>
+            <form class="pcw-control-bar eve-control-bar" id="eveHeaderForm"
+                  action="<?= e($exitingBaseUrl) ?>" method="get" autocomplete="off" novalidate>
                 <label class="pcw-cb-po">
                     <span>PURCH ORD NO</span>
                     <input type="text" id="eveHdrPo" name="po" value="<?= e($startPo) ?>"
                            inputmode="numeric" maxlength="10" autocomplete="off"
                            aria-label="Purchase order number">
                 </label>
+                <?php if ($startMat !== 'all'): ?>
+                <input type="hidden" name="mat_cat" value="<?= e($startMat) ?>">
+                <?php endif; ?>
                 <button type="submit" class="pcw-cb-btn" id="eveHdrSearchBtn" title="Search">
                     <i class="fas fa-search"></i> SEARCH
                 </button>

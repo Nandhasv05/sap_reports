@@ -740,12 +740,15 @@
 
     bind();
     // First screen = Find POs lookup — no API until user clicks Find POs
-    // ?list=1 restores list (e.g. Back from Exiting) using cache when possible
+    // ?list=1 restores list (e.g. Back from Exiting / after Pass→Approve) using cache when possible
+    // ?refresh=1 forces a fresh list API (approved PO must leave the grid)
     try {
         const u = new URL(window.location.href);
-        if (u.searchParams.get('refresh') === '1') Cache.clearAll();
+        const wantRefresh = u.searchParams.get('refresh') === '1';
+        const approvedPo = Cache.digits(u.searchParams.get('approved') || '');
+        if (wantRefresh) Cache.clearAll();
         if (u.searchParams.get('list') === '1' || page.getAttribute('data-start-list') === '1') {
-            const cached = Cache.getListCache();
+            const cached = !wantRefresh ? Cache.getListCache() : null;
             if (cached && Array.isArray(cached.rows) && cached.rows.length) {
                 allRows = cached.rows.map((r) => normalizeRow(r));
                 serverTotal = cached.serverTotal || allRows.length;
@@ -758,7 +761,24 @@
                 const allPos = cached.allPos || allRows.map((r) => r.purchase_order);
                 void validateAllOnce(allPos);
             } else {
-                showLookup();
+                void fetchList({ force: true, page: 1 });
+            }
+            if (approvedPo) {
+                window.setTimeout(() => {
+                    try {
+                        const el = document.createElement('div');
+                        el.className = 'pcw-toast is-ok';
+                        el.textContent = `PO ${approvedPo} approved`;
+                        document.body.appendChild(el);
+                        setTimeout(() => el.remove(), 4200);
+                    } catch (_) { /* ignore */ }
+                }, 400);
+                // Drop query noise after toast (keep list=1)
+                try {
+                    u.searchParams.delete('approved');
+                    u.searchParams.delete('refresh');
+                    history.replaceState({}, '', u.pathname + u.search);
+                } catch (_) { /* ignore */ }
             }
         } else {
             showLookup();
