@@ -18,6 +18,33 @@
     --eve-sky: #2563eb;
     height: 100vh;
     height: 100dvh;
+}
+
+.rpt-app.is-existing-view-exiting .eve-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--eve-line);
+    border-radius: 10px;
+    background: var(--eve-soft);
+    color: var(--eve-deep);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.rpt-app.is-existing-view-exiting .eve-back-btn:hover {
+    background: var(--eve);
+    border-color: var(--eve);
+    color: #fff;
+}
+.rpt-app.is-existing-view-exiting .eve-back-btn .material-icons-round {
+    font-size: 18px;
+}
+
+.rpt-app.is-existing-view-exiting {
     max-height: 100dvh;
     display: flex;
     flex-direction: column;

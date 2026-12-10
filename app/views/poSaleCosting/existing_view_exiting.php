@@ -84,6 +84,10 @@ $pvLoginUser = trim((string) (
                         title="Portal Revert — clear release log + delete PO PDF">PORTAL REVERT</button>
                 <?php endif; ?>
                 <div class="pcw-cb-status" id="evePassStatus">STATUS : —</div>
+                <a href="<?= e($existingViewListUrl) ?>" class="eve-back-btn" id="eveBackBtn" title="Back to Classic View list">
+                    <span class="material-icons-round">arrow_back</span>
+                    <span>Back to Classic View</span>
+                </a>
             </form>
         </div>
         <?php require base_path('app/views/partials/header_nav_right.php'); ?>
