@@ -5916,9 +5916,9 @@
             ${chargeRowHtml('Freight Charges', ch.freight)}
             ${chargeRowHtml('Screen Charges', ch.screen)}
             ${chargeRowHtml('Bank Charges', ch.bank)}
-            ${ch.sgst ? chargeRowHtml('SGST', ch.sgst) : ''}
-            ${ch.cgst ? chargeRowHtml('CGST', ch.cgst) : ''}
-            ${ch.igst ? chargeRowHtml('IGST', ch.igst) : ''}
+            ${chargeRowHtml('SGST', ch.sgst)}
+            ${chargeRowHtml('CGST', ch.cgst)}
+            ${chargeRowHtml('IGST', ch.igst)}
             <tr class="psc-ex-sum-row is-total">
                 <th class="psc-ex-sum-label">TOTAL</th>
                 ${sumCells({ withNums: true, valueOverride: grandVal })}

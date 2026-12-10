@@ -636,11 +636,14 @@
         return payload;
     }
 
+    // Bulk list validate (list_light) also sets sub_total/grand_total but has no SGST/CGST/IGST;
+    // document_sub_total is only present on the full validate that loads to_GST charges.
     function cacheHasPdfTotals(cached) {
         if (!cached || typeof cached !== 'object') return false;
         const s = cached.summary;
         if (!s || typeof s !== 'object') return false;
-        return Number(s.document_sub_total || s.sub_total || s.grand_total || 0) > 0;
+        return Number(s.document_sub_total || 0) > 0
+            && s.charges && typeof s.charges === 'object';
     }
 
     async function loadPo(opts = {}) {
@@ -848,6 +851,20 @@
 
         // Value click → SAP column / formula detail pop (same as Released PO)
         $('eveBody')?.addEventListener('click', (e) => {
+            const chargeBtn = e.target.closest('button.pcw-formula-cell[data-charge]');
+            if (chargeBtn) {
+                e.preventDefault();
+                if (chargeBtn.classList.contains('is-active') && $('eveFormulaPop') && !$('eveFormulaPop').hidden) {
+                    closeFormulaPop();
+                    return;
+                }
+                const key = chargeBtn.getAttribute('data-charge') || '';
+                const amount = Number(chargeBtn.getAttribute('data-amount')) || 0;
+                if (typeof T.explainCharge === 'function') {
+                    showFormulaPop(T.explainCharge(key, amount, summary), key, chargeBtn);
+                }
+                return;
+            }
             const btn = e.target.closest('button.pcw-formula-cell[data-explain]');
             if (!btn) return;
             e.preventDefault();
@@ -911,6 +928,10 @@
         const info = (typeof T.explainFor === 'function')
             ? T.explainFor(key, row, records, cfg.startPo)
             : null;
+        showFormulaPop(info, key, anchor);
+    }
+
+    function showFormulaPop(info, key, anchor) {
         const pop = $('eveFormulaPop');
         if (!pop || !info) return;
 

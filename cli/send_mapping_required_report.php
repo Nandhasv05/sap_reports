@@ -55,6 +55,7 @@ echo 'po_count=' . (int) ($result['po_count'] ?? 0) . PHP_EOL;
 echo 'sent=' . (int) ($result['sent'] ?? 0) . PHP_EOL;
 echo 'failed=' . (int) ($result['failed'] ?? 0) . PHP_EOL;
 echo 'skipped=' . (int) ($result['skipped'] ?? 0) . PHP_EOL;
+echo 'log_file=' . (string) ($result['log_file'] ?? '') . PHP_EOL;
 if (!empty($result['message'])) {
     echo 'message=' . $result['message'] . PHP_EOL;
 }

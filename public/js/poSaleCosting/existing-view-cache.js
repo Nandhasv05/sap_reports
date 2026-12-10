@@ -9,9 +9,9 @@
 (function (global) {
     'use strict';
 
-    // v2: status rollup matches Released PO / workbench (no bare maktx = mapped)
-    const STORE_KEY = 'eve_validate_cache_v2';
-    const LIST_KEY = 'eve_list_cache_v1';
+    // v3: list cache must follow Released-only API (po_release_log); bump invalidates stale 60+ caches
+    const STORE_KEY = 'eve_validate_cache_v3';
+    const LIST_KEY = 'eve_list_cache_v2';
     const memValidate = Object.create(null); // Map: poDigits → payload
     let memList = null; // { rows, matCat, fetchedAt, allPos }
 

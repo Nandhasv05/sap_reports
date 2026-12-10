@@ -44,6 +44,25 @@ if ($dry) {
     $report = $svc->buildReport($asOf);
     $recipients = $svc->resolveRecipients();
     $s = is_array($report['summary'] ?? null) ? $report['summary'] : [];
+    require_once base_path('app/services/PoCostingValidation/DailyReportJsonLogger.php');
+    $log = DailyReportJsonLogger::write('daily_report', [
+        'phase' => 'dry_run',
+        'request' => ['as_of' => $asOf->format('c'), 'dry_run' => true],
+        'api' => [
+            'list' => $report['api_list'] ?? null,
+            'validate' => $report['api_validate'] ?? null,
+        ],
+        'report' => [
+            'summary' => $s,
+            'pending' => $report['pending'] ?? [],
+            'live_url' => $report['live_url'] ?? null,
+        ],
+        'response' => [
+            'success' => !empty($report['success']),
+            'error' => $report['error'] ?? null,
+            'recipients' => array_map(static fn($r) => (string) ($r['email'] ?? ''), $recipients),
+        ],
+    ]);
     echo 'success=' . (!empty($report['success']) ? '1' : '0') . PHP_EOL;
     echo 'total_pos=' . (int) ($s['total_pos'] ?? $s['total'] ?? 0) . PHP_EOL;
     echo 'valid=' . (int) ($s['valid'] ?? 0) . PHP_EOL;
@@ -53,6 +72,7 @@ if ($dry) {
     echo 'attention_rows=' . count($report['pending'] ?? []) . PHP_EOL;
     echo 'source=' . (string) ($s['source_note'] ?? '') . PHP_EOL;
     echo 'recipients=' . count($recipients) . PHP_EOL;
+    echo 'log_file=' . (string) ($log['path'] ?? ($log['error'] ?? '')) . PHP_EOL;
     foreach ($recipients as $r) {
         echo '  - ' . ($r['username'] ?? '') . ' <' . ($r['email'] ?? '') . '>' . PHP_EOL;
     }

@@ -24,7 +24,7 @@ class PoMappingRequiredReportService
         $asOf = new DateTimeImmutable('now', new DateTimeZone(self::TZ));
         $built = $this->buildReport($brandFilter);
         if (empty($built['success'])) {
-            return [
+            $fail = [
                 'success' => false,
                 'sent' => 0,
                 'failed' => 0,
@@ -36,12 +36,25 @@ class PoMappingRequiredReportService
                 'recipients' => [],
                 'error' => (string) ($built['error'] ?? 'Build failed'),
                 'dry_run' => $dryRun,
+                'log_file' => null,
             ];
+            $log = $this->writeDailyJsonLog('mapping_required', [
+                'phase' => 'build_failed',
+                'request' => ['brand_filter' => $brandFilter, 'dry_run' => $dryRun, 'as_of' => $asOf->format('c')],
+                'api' => [
+                    'list' => $built['api_list'] ?? null,
+                    'validate' => $built['api_validate'] ?? null,
+                ],
+                'response' => $fail,
+                'built' => $built,
+            ]);
+            $fail['log_file'] = $log['path'] ?? null;
+            return $fail;
         }
 
         $byBrand = is_array($built['by_brand'] ?? null) ? $built['by_brand'] : [];
         if ($byBrand === []) {
-            return [
+            $empty = [
                 'success' => true,
                 'sent' => 0,
                 'failed' => 0,
@@ -55,7 +68,24 @@ class PoMappingRequiredReportService
                 'message' => 'No Mapping Required Released POs for configured brand(s)',
                 'dry_run' => $dryRun,
                 'live_url' => $built['live_url'] ?? $this->liveReportUrl(),
+                'log_file' => null,
             ];
+            $log = $this->writeDailyJsonLog('mapping_required', [
+                'phase' => 'no_mapping_pos',
+                'request' => ['brand_filter' => $brandFilter, 'dry_run' => $dryRun, 'as_of' => $asOf->format('c')],
+                'api' => [
+                    'list' => $built['api_list'] ?? null,
+                    'validate' => $built['api_validate'] ?? null,
+                ],
+                'report' => [
+                    'released_scanned' => $built['released_scanned'] ?? 0,
+                    'candidates' => $built['candidates'] ?? 0,
+                    'by_brand' => [],
+                ],
+                'response' => $empty,
+            ]);
+            $empty['log_file'] = $log['path'] ?? null;
+            return $empty;
         }
 
         require_once base_path('app/services/PoWorkflowAssignmentService.php');
@@ -172,7 +202,7 @@ class PoMappingRequiredReportService
             ? true
             : ($sent > 0 || ($poCount === 0));
 
-        return [
+        $out = [
             'success' => $ok || ($dryRun && $poCount >= 0),
             'sent' => $sent,
             'failed' => $failed,
@@ -192,7 +222,41 @@ class PoMappingRequiredReportService
                         : 'No Mapping Required Released POs')),
             'dry_run' => $dryRun,
             'live_url' => $built['live_url'] ?? $this->liveReportUrl(),
+            'log_file' => null,
         ];
+
+        $log = $this->writeDailyJsonLog('mapping_required', [
+            'phase' => $dryRun ? 'dry_run' : 'send',
+            'request' => [
+                'brand_filter' => $brandFilter,
+                'dry_run' => $dryRun,
+                'as_of' => $asOf->format('c'),
+                'from' => ['email' => $fromEmail, 'name' => $fromName],
+            ],
+            'api' => [
+                'list' => $built['api_list'] ?? null,
+                'validate' => $built['api_validate'] ?? null,
+            ],
+            'report' => [
+                'released_scanned' => $built['released_scanned'] ?? 0,
+                'candidates' => $built['candidates'] ?? 0,
+                'po_count' => $poCount,
+                'by_brand' => $brandResults,
+                'live_url' => $out['live_url'],
+            ],
+            'response' => [
+                'success' => $out['success'],
+                'sent' => $out['sent'],
+                'failed' => $out['failed'],
+                'skipped' => $out['skipped'],
+                'errors' => $out['errors'],
+                'message' => $out['message'],
+                'recipients' => $out['recipients'],
+            ],
+        ]);
+        $out['log_file'] = $log['path'] ?? null;
+
+        return $out;
     }
 
     /**
@@ -256,6 +320,12 @@ class PoMappingRequiredReportService
             $allRecords = [];
             $page = 1;
             $total = null;
+            $listMeta = [
+                'request' => $filters,
+                'pages' => [],
+                'server_total' => 0,
+                'items_fetched' => 0,
+            ];
             do {
                 $filters['page'] = $page;
                 $payload = $listSvc->listNotApprovedPurchaseOrders($filters);
@@ -266,6 +336,8 @@ class PoMappingRequiredReportService
                         'brand_filter' => $brandFilter,
                         'live_url' => $this->liveReportUrl(),
                         'error' => 'Unable to fetch Released POs: ' . (string) $payload['error'],
+                        'api_list' => array_merge($listMeta, ['error' => $payload['error']]),
+                        'api_validate' => null,
                     ];
                 }
                 $rows = is_array($payload['records'] ?? null) ? $payload['records'] : [];
@@ -275,9 +347,20 @@ class PoMappingRequiredReportService
                     }
                 }
                 $total = (int) ($payload['total'] ?? count($allRecords));
-                $pageSize = (int) ($filters['page_size'] ?? 100);
+                $listMeta['pages'][] = [
+                    'page' => $page,
+                    'rows' => count($rows),
+                    'total' => $total,
+                ];
+                $listMeta['server_total'] = $total;
+                $listMeta['items_fetched'] = (int) ($payload['items_fetched'] ?? $listMeta['items_fetched']);
+                $listMeta['all_purchase_orders_count'] = is_array($payload['all_purchase_orders'] ?? null)
+                    ? count($payload['all_purchase_orders'])
+                    : ($listMeta['all_purchase_orders_count'] ?? 0);
                 $page++;
-            } while ($page <= 20 && count($allRecords) < $total && $rows !== []);
+            } while ($page <= 50 && count($allRecords) < $total && $rows !== []);
+
+            $listMeta['records_loaded'] = count($allRecords);
 
             if ($allRecords === []) {
                 return [
@@ -287,6 +370,8 @@ class PoMappingRequiredReportService
                     'live_url' => $this->liveReportUrl(),
                     'error' => null,
                     'note' => 'No Released POs found',
+                    'api_list' => $listMeta,
+                    'api_validate' => null,
                 ];
             }
 
@@ -326,6 +411,10 @@ class PoMappingRequiredReportService
                     'live_url' => $this->liveReportUrl(),
                     'error' => null,
                     'note' => 'No Released POs for brand filter / configured brands',
+                    'released_scanned' => count($allRecords),
+                    'candidates' => 0,
+                    'api_list' => $listMeta,
+                    'api_validate' => null,
                 ];
             }
 
@@ -333,7 +422,28 @@ class PoMappingRequiredReportService
                 static fn(array $c): string => (string) $c['purchase_order'],
                 $candidates
             )));
-            $validated = $listSvc->validateMany($pos, 'all', 'validated', true);
+            $validated = [];
+            $chunks = array_chunk($pos, 20);
+            foreach ($chunks as $chunk) {
+                $part = $listSvc->validateMany($chunk, 'all', 'validated', true);
+                foreach ($part as $k => $v) {
+                    $validated[$k] = $v;
+                }
+            }
+
+            $validateMeta = [
+                'request' => [
+                    'pos_count' => count($pos),
+                    'pos' => $pos,
+                    'chunk_size' => 20,
+                    'chunks' => count($chunks),
+                    'mat_cat' => 'all',
+                    'mode' => 'validated',
+                    'list_light' => true,
+                ],
+                'buckets' => [],
+                'errors' => [],
+            ];
 
             $byBrand = [];
             foreach ($candidates as $c) {
@@ -343,11 +453,16 @@ class PoMappingRequiredReportService
                     // Treat validate miss as Mapping Required so ops still get notified
                     $status = 'MAPPING_REQUIRED';
                     $mappingItems = null;
+                    $validateMeta['errors'][] = ['po' => $po, 'error' => 'validate_missing'];
                 } else {
                     $status = $this->statusFromValidate($payload);
                     $summary = is_array($payload['summary'] ?? null) ? $payload['summary'] : [];
                     $mappingItems = (int) ($summary['exceptions'] ?? 0);
+                    if (!empty($payload['error'])) {
+                        $validateMeta['errors'][] = ['po' => $po, 'error' => (string) $payload['error']];
+                    }
                 }
+                $validateMeta['buckets'][$po] = $status;
                 if ($status !== 'MAPPING_REQUIRED') {
                     continue;
                 }
@@ -361,6 +476,12 @@ class PoMappingRequiredReportService
             }
             ksort($byBrand);
 
+            $validateMeta['response_summary'] = [
+                'validated' => count($validated),
+                'mapping_required_pos' => (int) array_sum(array_map('count', $byBrand)),
+                'brands' => count($byBrand),
+            ];
+
             return [
                 'success' => true,
                 'by_brand' => $byBrand,
@@ -369,6 +490,8 @@ class PoMappingRequiredReportService
                 'error' => null,
                 'released_scanned' => count($allRecords),
                 'candidates' => count($candidates),
+                'api_list' => $listMeta,
+                'api_validate' => $validateMeta,
             ];
         } catch (Throwable $e) {
             return [
@@ -377,6 +500,8 @@ class PoMappingRequiredReportService
                 'brand_filter' => $brandFilter,
                 'live_url' => $this->liveReportUrl(),
                 'error' => $e->getMessage(),
+                'api_list' => null,
+                'api_validate' => null,
             ];
         }
     }
@@ -419,6 +544,40 @@ class PoMappingRequiredReportService
      */
     private function statusFromValidate(array $payload): string
     {
+        // Prefer Classic View row rollup (same as Daily Report / existing-view-cache.js)
+        $records = is_array($payload['records'] ?? null) ? $payload['records'] : [];
+        if ($records !== []) {
+            $mapping = 0;
+            $review = 0;
+            $pass = 0;
+            foreach ($records as $r) {
+                if (!is_array($r)) {
+                    continue;
+                }
+                $kind = strtolower((string) ($r['row_kind'] ?? 'detail'));
+                if (in_array($kind, ['footer', 'charge', 'tax'], true) || !empty($r['is_footer'])) {
+                    continue;
+                }
+                $bucket = $this->rowStatusBucket($r);
+                if ($bucket === 'mapping') {
+                    $mapping++;
+                } elseif ($bucket === 'review') {
+                    $review++;
+                } else {
+                    $pass++;
+                }
+            }
+            if ($mapping > 0) {
+                return 'MAPPING_REQUIRED';
+            }
+            if ($review > 0) {
+                return 'NEED_TO_REVIEW';
+            }
+            if ($pass > 0) {
+                return 'PASSED';
+            }
+        }
+
         $summary = is_array($payload['summary'] ?? null) ? $payload['summary'] : [];
         $exceptions = (int) ($summary['exceptions'] ?? 0);
         $needsReview = (int) ($summary['needs_review'] ?? 0);
@@ -434,6 +593,105 @@ class PoMappingRequiredReportService
         }
         // Empty / failed validate → Mapping Required
         return 'MAPPING_REQUIRED';
+    }
+
+    private function nVal(mixed $v): ?float
+    {
+        if ($v === null || $v === '') {
+            return null;
+        }
+        if (is_string($v)) {
+            $v = str_replace(',', '', $v);
+        }
+        if (!is_numeric($v)) {
+            return null;
+        }
+        return (float) $v;
+    }
+
+    /** @param array<string,mixed> $r */
+    private function hasCostingLink(array $r): bool
+    {
+        $matchedKey = trim((string) ($r['matched_line_key'] ?? ''));
+        $costItem = trim((string) ($r['cost_item'] ?? $r['zcost_item'] ?? $r['costing_item_no'] ?? ''));
+        $maktx = trim((string) ($r['maktx'] ?? ''));
+        if (!empty($r['manual_match']) && ($matchedKey !== '' || $costItem !== '' || $maktx !== '')) {
+            return true;
+        }
+        if ($matchedKey !== '' || $costItem !== '') {
+            return true;
+        }
+        $quote = trim((string) ($r['costing_quotation_no'] ?? $r['matched_quotation'] ?? ''));
+        $hasBudget = ($this->nVal($r['budget_cost_per_gmt'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['budget_cost_per_piece'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['total_inr'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['expected_unit_cost'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['budget_inr'] ?? null) ?? 0) > 0;
+        return $quote !== '' && $hasBudget;
+    }
+
+    /** @param array<string,mixed> $r */
+    private function needsMapping(array $r): bool
+    {
+        $hasBudget = ($this->nVal($r['budget_cost_per_gmt'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['budget_cost_per_piece'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['total_inr'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['expected_unit_cost'] ?? null) ?? 0) > 0
+            || ($this->nVal($r['budget_inr'] ?? null) ?? 0) > 0;
+        if (!$hasBudget && empty($r['manual_match']) && trim((string) ($r['matched_line_key'] ?? '')) === '') {
+            $onlyQuote = trim((string) ($r['costing_quotation_no'] ?? $r['matched_quotation'] ?? '')) !== ''
+                && trim((string) ($r['cost_item'] ?? $r['zcost_item'] ?? $r['costing_item_no'] ?? '')) === '';
+            if ($onlyQuote || !$this->hasCostingLink($r)) {
+                return true;
+            }
+        }
+        return !$this->hasCostingLink($r);
+    }
+
+    /** @param array<string,mixed> $r */
+    private function rowStatusBucket(array $r): string
+    {
+        if ($this->needsMapping($r) || !$this->hasCostingLink($r)) {
+            return 'mapping';
+        }
+        $piece = $this->nVal($r['budget_cost_per_piece'] ?? $r['budget_cost_per_garment'] ?? null);
+        $tot = $this->nVal($r['total_inr'] ?? $r['cost_total_inr'] ?? $r['budget_inr'] ?? null);
+        $gmt = $this->nVal($r['budget_cost_per_gmt'] ?? $r['expected_unit_cost'] ?? null);
+        $budget = ($piece !== null && $piece > 0) ? $piece
+            : (($tot !== null && $tot > 0) ? $tot
+            : (($gmt !== null && $gmt > 0) ? $gmt : null));
+        $actual = $this->nVal($r['actual_cost'] ?? $r['po_unit_cost'] ?? $r['porate'] ?? $r['net_price'] ?? null);
+        if ($budget !== null && $budget > 0 && $actual !== null && $actual > 0) {
+            return ($actual > $budget + 0.005) ? 'review' : 'ok';
+        }
+        $st = strtoupper(str_replace(' ', '_', trim((string) ($r['status'] ?? ''))));
+        if ($st === 'PASS' || $st === 'VALID') {
+            return 'ok';
+        }
+        if ($st === 'NEEDS_REVIEW' || $st === 'AMBIGUOUS' || $st === 'EXCEPTION' || $st === 'FAIL'
+            || str_contains($st, 'REVIEW') || str_contains($st, 'NEED') || str_contains($st, 'WARN')) {
+            return 'review';
+        }
+        $vr = (string) ($r['validation_result'] ?? '');
+        if (preg_match('/^pass\b/i', $vr)) {
+            return 'ok';
+        }
+        $vrU = strtoupper($vr);
+        if (str_contains($vrU, 'MAP') || str_contains($vrU, 'NOT_MATCH') || str_contains($vrU, 'UNMATCH')) {
+            return 'mapping';
+        }
+        return 'review';
+    }
+
+    /** @param array<string,mixed> $payload */
+    private function writeDailyJsonLog(string $kind, array $payload): array
+    {
+        try {
+            require_once base_path('app/services/PoCostingValidation/DailyReportJsonLogger.php');
+            return DailyReportJsonLogger::write($kind, $payload);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'path' => null, 'error' => $e->getMessage()];
+        }
     }
 
     /**

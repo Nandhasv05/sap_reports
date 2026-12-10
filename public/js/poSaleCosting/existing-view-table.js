@@ -438,6 +438,9 @@
             ? grandFromApi
             : Number((subVal + nonTaxCharges + taxCharges).toFixed(2));
         const lead = emptyLead(6);
+        const chargeBtn = (key, amount) => (
+            `<button type="button" class="pcw-formula-cell" data-charge="${esc(key)}" data-amount="${Number(amount) || 0}">${money(amount)}</button>`
+        );
         const sumCells = (opts = {}) => {
             const show = opts.withNums !== false && !opts.valuesOnly;
             const valOnly = !!opts.valuesOnly;
@@ -446,7 +449,10 @@
             const soWiseBase = subOverride != null ? subOverride : subVal;
             const soWise = override != null ? money(override) : ((show || valOnly) ? money(soWiseBase) : '');
             const totBase = subOverride != null ? subOverride : subVal;
-            const totVal = (show || valOnly) ? money(override != null ? override : totBase) : '';
+            const totAmount = override != null ? override : totBase;
+            const totVal = (show || valOnly)
+                ? (opts.chargeKey ? chargeBtn(opts.chargeKey, totAmount) : money(totAmount))
+                : '';
             return `
                 ${lead}
                 <td class="num">${show ? qty(totals.fgQty) : ''}</td>
@@ -474,15 +480,16 @@
                 <td class="num">${show && totals.actualN ? num(totals.actual / totals.actualN, 4) : ''}</td>
                 <td></td>`;
         };
-        const chargeRow = (label, amount) => {
-            const cell = Number(amount) ? money(amount) : '';
+        // Charge / tax amounts sit in TOTAL VALUE only (not SO WISE PO VALUE)
+        const chargeRow = (label, key, amount) => {
+            const cell = Number(amount) ? chargeBtn(key, amount) : '';
             return `<tr class="eve-sum-row is-charge">
                 <th class="eve-sum-label">${esc(label)}</th>
                 ${lead}
                 <td class="num"></td><td class="num"></td><td></td><td></td><td></td>
                 <td class="num"></td><td class="num"></td><td class="num"></td>
                 <td class="num"></td><td class="num"></td><td class="num"></td>
-                <td class="num">${cell}</td><td></td><td class="num"></td>
+                <td class="num"></td><td></td><td class="num"></td>
                 <td class="num">${cell}</td><td></td>
                 <td class="num"></td><td class="num"></td><td></td>
                 <td class="num"></td><td class="num"></td><td class="num"></td>
@@ -490,16 +497,16 @@
             </tr>`;
         };
         return `
-            <tr class="eve-sum-row is-subtotal"><th class="eve-sum-label">SUB-TOTAL</th>${sumCells({ valuesOnly: true, subOverride: subVal })}</tr>
-            ${chargeRow('Other Charges', ch.other)}
-            ${chargeRow('MOQ Charges', ch.moq)}
-            ${chargeRow('Freight Charges', ch.freight)}
-            ${chargeRow('Screen Charges', ch.screen)}
-            ${chargeRow('Bank Charges', ch.bank)}
-            ${ch.sgst ? chargeRow('SGST', ch.sgst) : ''}
-            ${ch.cgst ? chargeRow('CGST', ch.cgst) : ''}
-            ${ch.igst ? chargeRow('IGST', ch.igst) : ''}
-            <tr class="eve-sum-row is-total"><th class="eve-sum-label">TOTAL</th>${sumCells({ valuesOnly: true, valueOverride: grandVal })}</tr>`;
+            <tr class="eve-sum-row is-subtotal"><th class="eve-sum-label">SUB-TOTAL</th>${sumCells({ valuesOnly: true, subOverride: subVal, chargeKey: 'sub_total' })}</tr>
+            ${chargeRow('Other Charges', 'other', ch.other)}
+            ${chargeRow('MOQ Charges', 'moq', ch.moq)}
+            ${chargeRow('Freight Charges', 'freight', ch.freight)}
+            ${chargeRow('Screen Charges', 'screen', ch.screen)}
+            ${chargeRow('Bank Charges', 'bank', ch.bank)}
+            ${chargeRow('SGST', 'sgst', ch.sgst)}
+            ${chargeRow('CGST', 'cgst', ch.cgst)}
+            ${chargeRow('IGST', 'igst', ch.igst)}
+            <tr class="eve-sum-row is-total"><th class="eve-sum-label">TOTAL</th>${sumCells({ valuesOnly: true, valueOverride: grandVal, chargeKey: 'grand_total' })}</tr>`;
     }
 
     const API_COL_REF = {
@@ -537,6 +544,48 @@
         actual_cost: { api: 'PORATE × CONSUMPTION (unit rules)', source: 'Derived', desc: 'Actual Cost from PO rate × consumption.' },
         status: { api: 'Actual ≤ Budget → Valid', source: 'Derived', desc: 'Valid / Need to Review / Mapping Required.' },
     };
+
+    const CHARGE_REF = {
+        sub_total: { label: 'SUB-TOTAL', api: 'Σ NetPriceAmount (per PurchaseOrderItem)', source: 'ZI_PurchaseOrderAPI_HUB', desc: 'PDF Sub Total (Excluding Tax) — sum of SAP PO line Amount for all items.' },
+        other: { label: 'Other Charges', api: 'to_Cond.OtherCharges', source: 'Z_QuotationZCostCom → ZI_PO_CONDITION_HUB (CondOTHR)', desc: 'PO header Other Charges condition.' },
+        moq: { label: 'MOQ Charges', api: 'to_Cond.MOQ', source: 'Z_QuotationZCostCom → ZI_PO_CONDITION_HUB (CondZB00)', desc: 'PO header MOQ Charges condition.' },
+        freight: { label: 'Freight Charges', api: 'to_Cond.Freight1 + to_Cond.Freight2', source: 'Z_QuotationZCostCom → ZI_PO_CONDITION_HUB (CondFRB1 / CondFRB2)', desc: 'PO header Freight conditions.' },
+        screen: { label: 'Screen Charges', api: 'to_Cond.Screen', source: 'Z_QuotationZCostCom → ZI_PO_CONDITION_HUB (CondZSCI)', desc: 'PO header Screen Charges condition.' },
+        bank: { label: 'Bank Charges', api: 'to_Cond.Bank', source: 'Z_QuotationZCostCom → ZI_PO_CONDITION_HUB (CondZBCR)', desc: 'PO header Bank Charges condition.' },
+        sgst: { label: 'SGST', api: 'to_GST.sgst', source: 'Z_QuotationZCostCom → ZI_PO_GST_TOTAL', desc: 'State GST total for the PO (same as PDF SGST).' },
+        cgst: { label: 'CGST', api: 'to_GST.cgst', source: 'Z_QuotationZCostCom → ZI_PO_GST_TOTAL', desc: 'Central GST total for the PO (same as PDF CGST).' },
+        igst: { label: 'IGST', api: 'to_GST.igst', source: 'Z_QuotationZCostCom → ZI_PO_GST_TOTAL', desc: 'Integrated GST total for the PO (same as PDF IGST).' },
+        grand_total: { label: 'TOTAL', api: 'Sub Total + to_Cond charges + to_GST (SGST + CGST + IGST)', source: 'ZI_PurchaseOrderAPI_HUB + Z_QuotationZCostCom', desc: 'PDF Total P.O Value.' },
+    };
+
+    function explainCharge(key, amount, summary) {
+        const meta = CHARGE_REF[key] || { label: key, api: key, source: '—', desc: '' };
+        const value = money(amount);
+        const steps = [
+            { label: 'SAP API column', value: meta.api },
+            { label: 'Entity', value: meta.source },
+            { label: 'Original value', value },
+        ];
+        if (key === 'grand_total') {
+            const ch = chargesFromSummary(summary);
+            const s = summary || {};
+            const sub = Number(s.document_sub_total ?? s.sub_total ?? 0) || 0;
+            const nonTax = ch.other + ch.moq + ch.freight + ch.screen + ch.bank;
+            steps.splice(2, 0,
+                { label: 'Sub Total', value: money(sub) },
+                { label: 'Charges (Other + MOQ + Freight + Screen + Bank)', value: money(nonTax) },
+                { label: 'SGST + CGST + IGST', value: money(ch.sgst + ch.cgst + ch.igst) });
+        }
+        return {
+            title: meta.label,
+            desc: meta.desc,
+            formula: meta.api,
+            example: `Source: ${meta.source}`,
+            steps,
+            resultLabel: meta.label,
+            resultExpr: `= ${value}`,
+        };
+    }
 
     function formulaBtn(key, idx, html) {
         return `<button type="button" class="pcw-formula-cell" data-explain="${esc(key)}" data-idx="${idx}">${html}</button>`;
@@ -694,7 +743,9 @@
         applyHiddenToTable,
         statusOf,
         explainFor,
+        explainCharge,
         API_COL_REF,
+        CHARGE_REF,
         money,
         qty,
         fmtDate,
