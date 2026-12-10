@@ -242,8 +242,16 @@
         const soWiseQty = resolveSoWiseQty(orderQty, totalReq, peerSoQty);
         const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? 0;
         const unitConv = nVal(r.conv) ?? nVal(r.unit_conv) ?? nVal(r.convr) ?? 1;
-        const soWiseVal = Number((Number(perRate || 0) * soWiseQty * (unitConv || 1)).toFixed(2));
-        const totValue = soWiseVal || (nVal(r.totvalue) ?? nVal(r.net_value) ?? 0);
+        // Total Value = SAP NetPriceAmount (same as PO PDF Amount) — never SO-wise × rate
+        const lineNet = nVal(r.totvalue) ?? nVal(r.net_value) ?? nVal(r.net_price_amount)
+            ?? nVal(r.so_wise_po_val);
+        const totValue = (lineNet !== null && lineNet > 0)
+            ? Number(lineNet.toFixed(2))
+            : Number((Number(perRate || 0) * Number(orderQty || 0)).toFixed(2));
+        // SO Wise PO Value = share of PDF line net by Req (sums to NetPriceAmount across peers)
+        const soWiseVal = peerSoQty > 0
+            ? Number((totValue * (Number(totalReq) || 0) / peerSoQty).toFixed(2))
+            : 0;
         const poNumber = String(r.pono || r.purchase_order || r.po_number || poFallback || '').trim();
         const poItem = String(r.poitem || r.po_item || r.item || '').replace(/\D/g, '').replace(/^0+/, '')
             || String(r.poitem || r.po_item || r.item || '').trim();
@@ -350,6 +358,7 @@
             unitConv: 0, unitConvN: 0, poRate: 0, poRateN: 0, actual: 0, actualN: 0,
             rowCount: 0,
         };
+        const seenPoItems = new Set();
         (rows || []).forEach((r) => {
             const m = metrics(r, all, poFallback);
             totals.rowCount += 1;
@@ -358,31 +367,46 @@
             totals.compReq += Number(m.reqBom) || 0;
             if (m.cons != null) { totals.cons += Number(m.cons) || 0; totals.consN += 1; }
             totals.totalReq += Number(m.totalReq) || 0;
-            totals.poQty += Number(m.poQty) || 0;
-            totals.soQty += Number(m.peerSoQty) || 0;
             totals.soWiseQty += Number(m.soWiseQty) || 0;
             totals.soWiseVal += Number(m.soWiseVal) || 0;
-            totals.totValue += Number(m.totValue) || 0;
-            if (m.perRate != null) { totals.perRate += Number(m.perRate) || 0; totals.perRateN += 1; }
+            // PO Qty / Total Value = unique PO items (match PDF), not every SO-split row
+            const itemKey = `${m.poItem}|${m.poMat}`;
+            if (!seenPoItems.has(itemKey)) {
+                seenPoItems.add(itemKey);
+                totals.poQty += Number(m.poQty) || 0;
+                totals.totValue += Number(m.totValue) || 0;
+                if (m.perRate != null) { totals.perRate += Number(m.perRate) || 0; totals.perRateN += 1; }
+                if (m.poRate != null) { totals.poRate += Number(m.poRate) || 0; totals.poRateN += 1; }
+            }
+            // Total SO QTY once per PO item peer-set
+            if (!totals._soKeys) totals._soKeys = new Set();
+            if (!totals._soKeys.has(itemKey)) {
+                totals._soKeys.add(itemKey);
+                totals.soQty += Number(m.peerSoQty) || 0;
+            }
             if (m.budgetCons != null) { totals.budgetCons += Number(m.budgetCons) || 0; totals.budgetConsN += 1; }
             if (m.budgetPerPrice != null) { totals.budgetPerPrice += Number(m.budgetPerPrice) || 0; totals.budgetPerPriceN += 1; }
             if (m.budgetConvRt != null) { totals.budgetConvRt += Number(m.budgetConvRt) || 0; totals.budgetConvRtN += 1; }
             if (m.budgetTotalInr != null) { totals.budgetTotalInr += Number(m.budgetTotalInr) || 0; totals.budgetTotalInrN += 1; }
             if (m.unitConv != null) { totals.unitConv += Number(m.unitConv) || 0; totals.unitConvN += 1; }
-            if (m.poRate != null) { totals.poRate += Number(m.poRate) || 0; totals.poRateN += 1; }
             if (m.actual != null) { totals.actual += Number(m.actual) || 0; totals.actualN += 1; }
         });
+        delete totals._soKeys;
         return totals;
     }
 
     function chargesFromSummary(summary) {
         const s = summary || {};
+        const c = (s.charges && typeof s.charges === 'object') ? s.charges : {};
         return {
-            other: Number(s.other_charges || s.other || 0) || 0,
-            moq: Number(s.moq_charges || s.moq || 0) || 0,
-            freight: Number(s.freight_charges || s.freight || 0) || 0,
-            screen: Number(s.screen_charges || s.screen || 0) || 0,
-            bank: Number(s.bank_charges || s.bank || 0) || 0,
+            other: Number(c.other ?? c.other_charges ?? s.other_charges ?? s.other ?? 0) || 0,
+            moq: Number(c.moq ?? c.moq_charges ?? s.moq_charges ?? s.moq ?? 0) || 0,
+            freight: Number(c.freight ?? c.freight_charges ?? s.freight_charges ?? s.freight ?? 0) || 0,
+            screen: Number(c.screen ?? c.screen_charges ?? s.screen_charges ?? s.screen ?? 0) || 0,
+            bank: Number(c.bank ?? c.bank_charges ?? s.bank_charges ?? s.bank ?? 0) || 0,
+            sgst: Number(c.sgst ?? s.sgst ?? 0) || 0,
+            cgst: Number(c.cgst ?? s.cgst ?? 0) || 0,
+            igst: Number(c.igst ?? s.igst ?? 0) || 0,
         };
     }
 
@@ -403,15 +427,26 @@
     function buildSummaryHtml(totals, summary) {
         if (!totals || !totals.rowCount) return '';
         const ch = chargesFromSummary(summary);
-        const chargesSum = ch.other + ch.moq + ch.freight + ch.screen + ch.bank;
-        const grandVal = Number((Number(totals.soWiseVal) || 0) + chargesSum);
+        const s = summary || {};
+        // Prefer SAP PDF document totals (same as Open PDF)
+        const docSub = Number(s.document_sub_total ?? s.sub_total ?? 0) || 0;
+        const subVal = docSub > 0 ? docSub : Number(totals.totValue || 0);
+        const nonTaxCharges = ch.other + ch.moq + ch.freight + ch.screen + ch.bank;
+        const taxCharges = ch.sgst + ch.cgst + ch.igst;
+        const grandFromApi = Number(s.grand_total ?? 0) || 0;
+        const grandVal = grandFromApi > 0
+            ? grandFromApi
+            : Number((subVal + nonTaxCharges + taxCharges).toFixed(2));
         const lead = emptyLead(6);
         const sumCells = (opts = {}) => {
             const show = opts.withNums !== false && !opts.valuesOnly;
             const valOnly = !!opts.valuesOnly;
             const override = opts.valueOverride;
-            const soWise = override != null ? money(override) : ((show || valOnly) ? money(totals.soWiseVal) : '');
-            const totVal = (show || valOnly) ? money(override != null ? override : totals.totValue) : '';
+            const subOverride = opts.subOverride;
+            const soWiseBase = subOverride != null ? subOverride : subVal;
+            const soWise = override != null ? money(override) : ((show || valOnly) ? money(soWiseBase) : '');
+            const totBase = subOverride != null ? subOverride : subVal;
+            const totVal = (show || valOnly) ? money(override != null ? override : totBase) : '';
             return `
                 ${lead}
                 <td class="num">${show ? qty(totals.fgQty) : ''}</td>
@@ -455,12 +490,15 @@
             </tr>`;
         };
         return `
-            <tr class="eve-sum-row is-subtotal"><th class="eve-sum-label">SUB-TOTAL</th>${sumCells({ valuesOnly: true })}</tr>
+            <tr class="eve-sum-row is-subtotal"><th class="eve-sum-label">SUB-TOTAL</th>${sumCells({ valuesOnly: true, subOverride: subVal })}</tr>
             ${chargeRow('Other Charges', ch.other)}
             ${chargeRow('MOQ Charges', ch.moq)}
             ${chargeRow('Freight Charges', ch.freight)}
             ${chargeRow('Screen Charges', ch.screen)}
             ${chargeRow('Bank Charges', ch.bank)}
+            ${ch.sgst ? chargeRow('SGST', ch.sgst) : ''}
+            ${ch.cgst ? chargeRow('CGST', ch.cgst) : ''}
+            ${ch.igst ? chargeRow('IGST', ch.igst) : ''}
             <tr class="eve-sum-row is-total"><th class="eve-sum-label">TOTAL</th>${sumCells({ valuesOnly: true, valueOverride: grandVal })}</tr>`;
     }
 
@@ -483,10 +521,10 @@
         tot_poqty: { api: 'OrderQuantity', source: 'Z_QuotationZCostCom', desc: 'PO order quantity.' },
         total_so_qty: { api: 'Σ ReqBOMQuantity', source: 'Z_QuotationZCostCom', desc: 'Total SO QTY = sum of ReqBOMQuantity for this PO item.' },
         so_wise_qty: { api: 'min(OrderQuantity, Total SO QTY) × Total Req ÷ Total SO QTY', source: 'Derived', desc: 'SO Wise QTY allocation of PO qty.' },
-        so_wise_value: { api: 'Per Rate × SO Wise QTY × CONV', source: 'Derived', desc: 'SO Wise PO Value.' },
+        so_wise_value: { api: 'NetPriceAmount × Total Req ÷ Total SO QTY', source: 'Derived from Z_QuotationZCostCom', desc: 'SO Wise PO Value = share of PDF line Amount.' },
         ouom: { api: 'PurchaseOrderQuantityUnit', source: 'Z_QuotationZCostCom', desc: 'PO quantity unit.' },
         per_rate: { api: 'NetPriceAmount / OrderQuantity', source: 'Z_QuotationZCostCom', desc: 'PO unit rate.' },
-        totvalue: { api: 'Per Rate × SO Wise QTY × CONV', source: 'Derived', desc: 'Total Value.' },
+        totvalue: { api: 'NetPriceAmount', source: 'Z_QuotationZCostCom / PO PDF', desc: 'Total Value = SAP PO line Amount (same as Open PDF).' },
         po_currency: { api: 'DocumentCurrency', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO document currency.' },
         budgeted_cons: { api: 'GROSS', source: 'ZCOSTI', desc: 'Budget Consumption = zCOST GROSS.' },
         budget_per_price: { api: 'PURP', source: 'ZCOSTI', desc: 'Budget Per.Price = zCOST PURP.' },

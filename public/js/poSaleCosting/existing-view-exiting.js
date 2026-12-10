@@ -618,7 +618,8 @@
             po: cfg.startPo,
             mat_cat: cfg.startMat || 'all',
             mode: 'validated',
-            list_light: '1',
+            // Full validate — PDF document_sub_total + charges (not list_light)
+            list_light: '0',
             _: String(Date.now()),
         });
         const res = await fetch(`${cfg.validateUrl}?${params}`, {
@@ -635,6 +636,13 @@
         return payload;
     }
 
+    function cacheHasPdfTotals(cached) {
+        if (!cached || typeof cached !== 'object') return false;
+        const s = cached.summary;
+        if (!s || typeof s !== 'object') return false;
+        return Number(s.document_sub_total || s.sub_total || s.grand_total || 0) > 0;
+    }
+
     async function loadPo(opts = {}) {
         const force = !!(opts && opts.force);
         if (!cfg.startPo) {
@@ -647,10 +655,10 @@
         if (force && window.evolvLoader?.show) window.evolvLoader.show();
         else if (force && window.showEvolvLoader) window.showEvolvLoader();
         try {
-            // O(1) cache hit — skip when SEARCH forces a refresh
+            // Reuse cache only when it already has SAP PDF totals
             if (!force) {
                 const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
-                if (cached && Array.isArray(cached.records) && cached.records.length) {
+                if (cached && Array.isArray(cached.records) && cached.records.length && cacheHasPdfTotals(cached)) {
                     applyPayload(cached);
                     return;
                 }

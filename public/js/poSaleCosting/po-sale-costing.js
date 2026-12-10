@@ -5649,9 +5649,16 @@
         const budgetConvRt = budgetConvRtDisplay(r);
         const budgetTotalInr = budgetCostPerGarmentDisplay(r);
         const unitConv = unitConvDisplay(r);
-        const soWiseVal = Number((Number(perRate || 0) * soWiseQty * unitConv).toFixed(2));
-        // Total Value (classic TOTVALUE) = Per Rate × SO Wise Qty × CONV
-        const totValue = soWiseVal;
+        // Total Value = SAP NetPriceAmount (same as PO PDF Amount)
+        const lineNet = nVal(r.totvalue) ?? nVal(r.net_value) ?? nVal(r.net_price_amount)
+            ?? nVal(r.so_wise_po_val);
+        const totValue = (lineNet !== null && lineNet > 0)
+            ? Number(lineNet.toFixed(2))
+            : Number((Number(perRate || 0) * Number(orderQty || poQty || 0)).toFixed(2));
+        // SO Wise PO Value = share of PDF line net by Req (sums to NetPriceAmount)
+        const soWiseVal = peerSoQty > 0
+            ? Number((totValue * (Number(totalReq) || 0) / peerSoQty).toFixed(2))
+            : 0;
         const costingRate = costingRateDisplay(r);
         const buom = sanitizeUom(r.buom || r.quoted_uom || uom) || sanitizeUom(uom) || '';
         const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.po_unit_cost);
@@ -5798,7 +5805,7 @@
         if (table) tagExitingTableColumns(table);
     }
 
-    /** PO additional charges for classic Exiting summary (Other / MOQ / Freight / Screen / Bank). */
+    /** PO additional charges for classic Exiting summary (Other / MOQ / Freight / Screen / Bank / tax). */
     function exitingChargesForSummary() {
         const s = chargesSummary || validatePayload?.summary || {};
         const c = (s.charges && typeof s.charges === 'object') ? s.charges : emptyCharges();
@@ -5808,6 +5815,9 @@
             freight: Number(c.freight) || 0,
             screen: Number(c.screen) || 0,
             bank: Number(c.bank) || 0,
+            sgst: Number(c.sgst) || 0,
+            cgst: Number(c.cgst) || 0,
+            igst: Number(c.igst) || 0,
         };
     }
 
@@ -5821,8 +5831,15 @@
     function buildExitingSummaryBlockHtml(totals) {
         if (!totals || !totals.rowCount) return '';
         const ch = exitingChargesForSummary();
-        const chargesSum = round2(ch.other + ch.moq + ch.freight + ch.screen + ch.bank);
-        const grandVal = round2((Number(totals.soWiseVal) || 0) + chargesSum);
+        const s = chargesSummary || validatePayload?.summary || {};
+        const docSub = Number(s.document_sub_total ?? s.sub_total ?? 0) || 0;
+        const subVal = docSub > 0 ? docSub : Number(totals.totValue || 0);
+        const nonTax = ch.other + ch.moq + ch.freight + ch.screen + ch.bank;
+        const tax = ch.sgst + ch.cgst + ch.igst;
+        const grandFromApi = Number(s.grand_total ?? 0) || 0;
+        const grandVal = grandFromApi > 0
+            ? grandFromApi
+            : round2(subVal + nonTax + tax);
 
         // Label sits in PO Number column only; next 6 text cols stay empty before FG Qty
         const leadEmpty = '<td></td><td></td><td></td><td></td><td></td><td></td>';
@@ -5832,11 +5849,13 @@
             const valuesOnly = !!opts.valuesOnly;
             const showNums = withNums && !valuesOnly;
             const valueOverride = opts.valueOverride;
+            const subOverride = opts.subOverride;
+            const baseVal = subOverride != null ? subOverride : subVal;
             const soWiseValTxt = valueOverride != null
                 ? money(valueOverride)
-                : ((withNums || valuesOnly) ? money(totals.soWiseVal) : '');
+                : ((withNums || valuesOnly) ? money(baseVal) : '');
             const totValTxt = (withNums || valuesOnly)
-                ? money(valueOverride != null ? valueOverride : totals.totValue)
+                ? money(valueOverride != null ? valueOverride : baseVal)
                 : '';
             return `
                 ${leadEmpty}
@@ -5890,13 +5909,16 @@
         return `
             <tr class="psc-ex-sum-row is-subtotal">
                 <th class="psc-ex-sum-label">SUB-TOTAL</th>
-                ${sumCells({ valuesOnly: true })}
+                ${sumCells({ valuesOnly: true, subOverride: subVal })}
             </tr>
             ${chargeRowHtml('Other Charges', ch.other)}
             ${chargeRowHtml('MOQ Charges', ch.moq)}
             ${chargeRowHtml('Freight Charges', ch.freight)}
             ${chargeRowHtml('Screen Charges', ch.screen)}
             ${chargeRowHtml('Bank Charges', ch.bank)}
+            ${ch.sgst ? chargeRowHtml('SGST', ch.sgst) : ''}
+            ${ch.cgst ? chargeRowHtml('CGST', ch.cgst) : ''}
+            ${ch.igst ? chargeRowHtml('IGST', ch.igst) : ''}
             <tr class="psc-ex-sum-row is-total">
                 <th class="psc-ex-sum-label">TOTAL</th>
                 ${sumCells({ withNums: true, valueOverride: grandVal })}

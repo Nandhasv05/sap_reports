@@ -259,13 +259,37 @@ class PoWorkflowAssignmentService
             $this->syncRole($pdo, self::GLOBAL_KEY, self::ROLE_VIEWER, $viewers, $assignedBy, true);
             $this->syncRole($pdo, self::GLOBAL_KEY, self::ROLE_APPROVER, $approvers, $assignedBy, true);
             $this->syncRole($pdo, self::GLOBAL_KEY, self::ROLE_DAILY_REPORT, $dailyReporters, $assignedBy, true);
-            $this->saveMappingRequiredByBrand($mappingRequiredByBrand, $assignedBy);
+            $mapSave = $this->saveMappingRequiredByBrand($mappingRequiredByBrand, $assignedBy);
+            if (empty($mapSave['success'])) {
+                throw new RuntimeException((string) ($mapSave['error'] ?? 'Mapping Required brand save failed'));
+            }
+
+            $mapAudit = [];
+            foreach ($mappingRequiredByBrand as $brandCode => $users) {
+                $code = strtoupper(trim((string) $brandCode));
+                if ($code === '') {
+                    continue;
+                }
+                $mapAudit[$code] = array_values(array_map(static function ($u) {
+                    if (!is_array($u)) {
+                        return ['username' => '', 'email' => ''];
+                    }
+                    return [
+                        'username' => trim((string) ($u['username'] ?? '')),
+                        'email' => trim((string) ($u['email'] ?? '')),
+                        'is_external' => !empty($u['is_external']),
+                    ];
+                }, is_array($users) ? $users : []));
+            }
 
             $this->auditWorkflow(self::GLOBAL_KEY, 'config_save', [
                 'viewers' => $viewers,
                 'approvers' => $approvers,
                 'daily_reporters' => $dailyReporters,
-                'mapping_required_brands' => array_keys($mappingRequiredByBrand),
+                'mapping_required_brands' => array_keys($mapAudit),
+                'mapping_required_by_brand' => $mapAudit,
+                'mapping_required_brand_count' => (int) ($mapSave['brand_count'] ?? count($mapAudit)),
+                'mapping_required_total' => (int) ($mapSave['recipient_count'] ?? 0),
                 'assigned_by' => $assignedBy,
             ], true);
 
@@ -283,6 +307,13 @@ class PoWorkflowAssignmentService
                 'error' => null,
             ];
         } catch (Throwable $e) {
+            try {
+                $this->auditWorkflow(self::GLOBAL_KEY, 'config_save', [
+                    'assigned_by' => $assignedBy,
+                    'error' => $e->getMessage(),
+                ], false);
+            } catch (Throwable $ignored) {
+            }
             return [
                 'success' => false,
                 'viewers' => [],
@@ -1692,26 +1723,41 @@ HTML;
     private function auditWorkflow(string $po, string $action, array $payload, bool $ok): void
     {
         try {
-            // Pass_po_validtion requires numeric PO — skip sentinel __GLOBAL__
-            $poDigits = preg_replace('/\D/', '', $po) ?? '';
-            if ($poDigits === '') {
-                return;
+            $poRaw = trim($po);
+            $poDigits = preg_replace('/\D/', '', $poRaw) ?? '';
+            // Numeric PO logs as digits; global / brand workflow config uses text keys in Pass log
+            $logPo = $poDigits;
+            if ($logPo === '') {
+                if ($poRaw === self::GLOBAL_KEY || strcasecmp($poRaw, 'GLOBAL') === 0) {
+                    $logPo = 'GLOBAL';
+                } elseif (str_starts_with($poRaw, self::BRAND_KEY_PREFIX)) {
+                    $brand = self::brandFromConfigKey($poRaw) ?? '';
+                    $logPo = $brand !== '' ? ('BRAND:' . $brand) : 'GLOBAL';
+                } else {
+                    return;
+                }
             }
             require_once base_path('app/services/PassPoValidationLogService.php');
             $user = function_exists('portal_user') ? portal_user() : null;
             $uid = $this->normalizeUserId($user['id'] ?? ($_SESSION['user_id'] ?? null));
+            $actionLabel = str_replace('_', ' ', $action);
             (new PassPoValidationLogService())->save([
                 'user_id' => $uid,
                 'username' => $user['username'] ?? ($_SESSION['username'] ?? null),
-                'purchase_order' => $poDigits,
+                'purchase_order' => $logPo,
                 'action' => 'workflow',
-                'status' => $ok ? ('Workflow ' . ucfirst($action)) : ('Workflow ' . ucfirst($action) . ' Failed'),
+                'status' => $ok
+                    ? ('Workflow ' . ucwords($actionLabel))
+                    : ('Workflow ' . ucwords($actionLabel) . ' Failed'),
                 'method' => 'POST',
                 'url' => 'local://po-costing/workflow/' . $action,
                 'payload' => $payload,
                 'response' => ['success' => $ok],
                 'http_code' => $ok ? 200 : 500,
                 'success' => $ok,
+                'remarks' => $logPo === 'GLOBAL'
+                    ? 'Workflow configuration (approvers / daily / mapping brands)'
+                    : null,
             ]);
         } catch (Throwable $ignored) {
         }

@@ -160,6 +160,9 @@ class PassPoValidationLogService
         if ($action === 'not_validate' || $action === 'not-validate') {
             return $success ? 'Not Validated' : 'Validation Failed';
         }
+        if ($action === 'workflow') {
+            return $success ? 'Workflow Saved' : 'Workflow Save Failed';
+        }
         return $success ? 'Completed' : 'Failed';
     }
 
@@ -194,13 +197,31 @@ class PassPoValidationLogService
                 ];
             }
 
-            $po = preg_replace('/\D/', '', (string) ($row['purchase_order'] ?? '')) ?? '';
-            if ($po === '') {
+            $rawPo = trim((string) ($row['purchase_order'] ?? ''));
+            $poDigits = preg_replace('/\D/', '', $rawPo) ?? '';
+            $action = trim((string) ($row['action'] ?? ''));
+            $actionLc = strtolower($action);
+
+            // Numeric POs stay digits. Workflow global/brand config may log as GLOBAL / BRAND:CODE
+            // (Pass_po_validtion.purchase_order is NVARCHAR(20)).
+            if ($poDigits !== '') {
+                $displayPo = ltrim($poDigits, '0');
+                if ($displayPo === '') {
+                    $displayPo = '0';
+                }
+            } elseif ($actionLc === 'workflow') {
+                $token = strtoupper(preg_replace('/[^A-Za-z0-9:\-_]/', '', $rawPo) ?? '');
+                if ($token === '' || $token === '__GLOBAL__' || $token === 'GLOBAL') {
+                    $displayPo = 'GLOBAL';
+                } elseif (str_starts_with($rawPo, '__BRAND__:') || str_starts_with($token, 'BRAND')) {
+                    $brand = preg_replace('/^(__BRAND__:|BRAND:?)/i', '', $rawPo) ?? '';
+                    $brand = strtoupper(preg_replace('/[^A-Za-z0-9_\-]/', '', $brand) ?? '');
+                    $displayPo = substr('BRAND:' . ($brand !== '' ? $brand : 'X'), 0, 20);
+                } else {
+                    $displayPo = substr($token !== '' ? $token : 'WF-CONFIG', 0, 20);
+                }
+            } else {
                 return ['success' => false, 'id' => null, 'error' => 'purchase_order is required'];
-            }
-            $displayPo = ltrim($po, '0');
-            if ($displayPo === '') {
-                $displayPo = '0';
             }
 
             $payload = $row['payload'] ?? null;
@@ -212,7 +233,6 @@ class PassPoValidationLogService
                 $response = json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }
 
-            $action = trim((string) ($row['action'] ?? ''));
             $ok = array_key_exists('success', $row) ? !empty($row['success']) : true;
             $valueFlag = isset($row['value_flag']) ? (string) $row['value_flag'] : null;
             $status = trim((string) ($row['status'] ?? ''));
