@@ -3,7 +3,7 @@
  * AUTHOR : NANDHAKUMAR S V
  * DATE : 24/11/2026
  * DESCRIPTION : PO Sale Costing — search PO number → validation detail + aside
- */
+*/
 $home = (string) ($home ?? sap_reports_evol_url('portal_dashboard.php'));
 $catalogHome = (string) ($catalogHome ?? url('/'));
 $logoUrl = (string) ($logoUrl ?? sap_reports_logo_url());
@@ -32,24 +32,24 @@ $zcostUrl = (string) ($zcostUrl ?? url('zcost'));
 $activePanel = 'sale';
 ?>
 <div class="rpt-app is-po-sale-costing is-psc-lookup" id="pscPage"
-     data-validate-url="<?= e($validateUrl) ?>"
-     data-validate-bulk-url="<?= e($validateBulkUrl) ?>"
-     data-pass-url="<?= e($passUrl) ?>"
-     data-manual-map-url="<?= e($manualMapUrl) ?>"
-     data-charges-url="<?= e($chargesUrl) ?>"
-     data-portal-revert-url="<?= e($portalRevertUrl) ?>"
-     data-pdf-url="<?= e($pdfUrl) ?>"
-     data-list-url="<?= e($listDataUrl) ?>"
-     data-zcost-url="<?= e($zcostUrl) ?>"
-     data-can-pass-po="<?= $canPassPo ? '1' : '0' ?>"
-     data-can-validate="<?= $canValidate ? '1' : '0' ?>"
-     data-can-sap-revert="<?= $canSapRevert ? '1' : '0' ?>"
-     data-can-portal-revert="<?= $canPortalRevert ? '1' : '0' ?>"
-     data-can-esign="<?= $canEsign ? '1' : '0' ?>"
-     data-start-po="<?= e($startPo) ?>"
-     data-start-mat="<?= e($startMat) ?>"
-     data-po-costing-url="<?= e($poCostingUrl) ?>"
-     data-purchase-order-url="<?= e($purchaseOrderUrl) ?>">
+    data-validate-url="<?= e($validateUrl) ?>"
+    data-validate-bulk-url="<?= e($validateBulkUrl) ?>"
+    data-pass-url="<?= e($passUrl) ?>"
+    data-manual-map-url="<?= e($manualMapUrl) ?>"
+    data-charges-url="<?= e($chargesUrl) ?>"
+    data-portal-revert-url="<?= e($portalRevertUrl) ?>"
+    data-pdf-url="<?= e($pdfUrl) ?>"
+    data-list-url="<?= e($listDataUrl) ?>"
+    data-zcost-url="<?= e($zcostUrl) ?>"
+    data-can-pass-po="<?= $canPassPo ? '1' : '0' ?>"
+    data-can-validate="<?= $canValidate ? '1' : '0' ?>"
+    data-can-sap-revert="<?= $canSapRevert ? '1' : '0' ?>"
+    data-can-portal-revert="<?= $canPortalRevert ? '1' : '0' ?>"
+    data-can-esign="<?= $canEsign ? '1' : '0' ?>"
+    data-start-po="<?= e($startPo) ?>"
+    data-start-mat="<?= e($startMat) ?>"
+    data-po-costing-url="<?= e($poCostingUrl) ?>"
+    data-purchase-order-url="<?= e($purchaseOrderUrl) ?>">
 
     <?php
         // Lookup screen needs no boot loader; only show when deep-linking ?po=

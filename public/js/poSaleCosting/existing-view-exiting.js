@@ -489,7 +489,8 @@
         }
 
         if (revertBtn) {
-            const show = cfg.canPortalRevert && !!cfg.startPo;
+            // Approved PO: Pass PO and Portal Revert are both hidden
+            const show = cfg.canPortalRevert && !!cfg.startPo && !isApproved;
             revertBtn.hidden = !show;
             revertBtn.disabled = !show;
             revertBtn.title = !cfg.canPortalRevert
@@ -684,6 +685,169 @@
         }
     }
 
+    // ---- Pass PO → Sales Orders List modal --------------------------------------------------
+    // Per sale order: expandable table of PO value / budget / actual total grouped by material group.
+    // Accept / Reject are tracked in the modal; Pass PO continues only when every sale order is accepted.
+    const soState = new Map();   // so -> 'pending' | 'accepted' | 'rejected'
+    const soOpen = new Set();    // expanded sale orders
+    const soPicked = new Set();  // ticked (pending) sale orders
+
+    function soMatGroupOf(r) {
+        const fromCost = String(r.maktx || r.cost_description || '').split(':')[0].trim();
+        const g = fromCost || String(r.matgroup || r.material_group || '').trim() || String(r.mat_desc || '').trim() || 'OTHERS';
+        return g.toUpperCase();
+    }
+
+    function soGroups() {
+        const bySo = new Map();
+        (records || []).forEach((r) => {
+            if (String(r.row_kind || '').toLowerCase() === 'footer') return;
+            const so = String(r.salordno || r.sales_order || '').trim() || '—';
+            if (!bySo.has(so)) bySo.set(so, new Map());
+            const groups = bySo.get(so);
+            const g = soMatGroupOf(r);
+            if (!groups.has(g)) groups.set(g, []);
+            groups.get(g).push(r);
+        });
+        return bySo;
+    }
+
+    function soTableHtml(so, groups, accepted) {
+        let sumPo = 0; let sumBud = 0; let sumAct = 0;
+        const rows = Array.from(groups.entries()).map(([name, rows]) => {
+            const t = T.footerTotals(rows, records, cfg.startPo);
+            const po = Number(t.soWiseVal) || 0;
+            const bud = Number(t.budgetTotal) || 0;
+            const act = Number(t.actualTotal) || 0;
+            sumPo += po; sumBud += bud; sumAct += act;
+            return `<tr><td>${esc(name)}</td><td class="num">${T.money(0)}</td><td class="num">${T.money(po)}</td>
+                <td class="num">${T.money(bud)}</td><td class="num">${T.money(act)}</td><td class="c">${accepted ? 'Y' : 'N'}</td></tr>`;
+        }).join('');
+        return `<table class="eve-so-table">
+            <thead><tr><th>MAT GROUP</th><th class="num">CUM PO VALUE</th><th class="num">CURR PO VAL</th>
+                <th class="num">BUDGET TOTAL (INR)</th><th class="num">ACTUAL TOTAL (INR)</th><th class="c">STATUS</th></tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot><tr><td>TOTAL</td><td class="num">${T.money(0)}</td><td class="num">${T.money(sumPo)}</td>
+                <td class="num">${T.money(sumBud)}</td><td class="num">${T.money(sumAct)}</td><td class="c">${accepted ? 'Y' : 'N'}</td></tr></tfoot>
+        </table>`;
+    }
+
+    function renderSoModal() {
+        const list = $('eveSoList');
+        if (!list) return;
+        const bySo = soGroups();
+        list.innerHTML = Array.from(bySo.entries()).map(([so, groups]) => {
+            const st = soState.get(so) || 'pending';
+            const open = soOpen.has(so);
+            const badge = st === 'accepted' ? 'ACCEPTED' : (st === 'rejected' ? 'REJECTED' : 'PENDING');
+            const body = open ? `<div class="eve-so-body">${soTableHtml(so, groups, st === 'accepted')}
+                <div class="eve-so-actions">
+                    <button type="button" class="eve-so-act is-accept" data-so-accept="${esc(so)}">ACCEPT</button>
+                    <button type="button" class="eve-so-act is-reject" data-so-reject="${esc(so)}">REJECT</button>
+                </div></div>` : '';
+            return `<div class="eve-so-item is-${st}">
+                <div class="eve-so-row">
+                    <input type="checkbox" class="eve-so-pick" data-so-pick="${esc(so)}"${st === 'pending' ? '' : ' disabled'}${soPicked.has(so) && st === 'pending' ? ' checked' : ''}>
+                    <i class="eve-so-doc" aria-hidden="true">&#128196;</i>
+                    <strong class="eve-so-no">${esc(so)}</strong>
+                    <span class="eve-so-badge is-${st}">${badge}</span>
+                    <span class="eve-so-bar"></span>
+                    <button type="button" class="eve-so-toggle" data-so-toggle="${esc(so)}" aria-expanded="${open}">${open ? '&minus;' : '+'}</button>
+                </div>${body}</div>`;
+        }).join('') || '<div class="eve-so-empty">No sales orders linked to this PO.</div>';
+
+        const all = Array.from(bySo.keys());
+        const pending = all.filter((so) => (soState.get(so) || 'pending') === 'pending');
+        const accepted = all.filter((so) => soState.get(so) === 'accepted').length;
+        const rejected = all.filter((so) => soState.get(so) === 'rejected').length;
+        if ($('eveSoAll')) {
+            $('eveSoAll').checked = pending.length > 0 && pending.every((so) => soPicked.has(so));
+            $('eveSoAll').disabled = pending.length === 0;
+        }
+        if ($('eveSoAcceptSel')) $('eveSoAcceptSel').disabled = !pending.some((so) => soPicked.has(so));
+        if ($('eveSoSummary')) {
+            $('eveSoSummary').textContent = `${accepted} accepted · ${pending.length} pending · ${rejected} rejected`;
+        }
+        if ($('eveSoProceed')) $('eveSoProceed').disabled = !(all.length > 0 && accepted === all.length);
+    }
+
+    function openSoModal() {
+        const modal = $('eveSoModal');
+        if (!modal) { window.open(workbenchUrl('pass'), 'evePassEsign'); return; }
+        soState.clear(); soOpen.clear(); soPicked.clear();
+        if ($('eveSoPo')) $('eveSoPo').textContent = cfg.startPo || '—';
+        renderSoModal();
+        modal.hidden = false;
+        document.body.classList.add('eve-so-open');
+    }
+
+    function closeSoModal() {
+        const modal = $('eveSoModal');
+        if (modal) modal.hidden = true;
+        document.body.classList.remove('eve-so-open');
+    }
+
+    function bindSoModal() {
+        const modal = $('eveSoModal');
+        if (!modal) return;
+        modal.addEventListener('click', (e) => {
+            if (e.target.closest('[data-so-close]')) { closeSoModal(); return; }
+            const tog = e.target.closest('[data-so-toggle]');
+            if (tog) {
+                const so = tog.getAttribute('data-so-toggle');
+                if (soOpen.has(so)) soOpen.delete(so); else soOpen.add(so);
+                renderSoModal();
+                return;
+            }
+            const acc = e.target.closest('[data-so-accept]');
+            if (acc) {
+                const so = acc.getAttribute('data-so-accept');
+                soState.set(so, 'accepted'); soPicked.delete(so);
+                renderSoModal();
+                return;
+            }
+            const rej = e.target.closest('[data-so-reject]');
+            if (rej) {
+                const so = rej.getAttribute('data-so-reject');
+                soState.set(so, 'rejected'); soPicked.delete(so);
+                renderSoModal();
+            }
+        });
+        modal.addEventListener('change', (e) => {
+            const pick = e.target.closest('[data-so-pick]');
+            if (pick) {
+                const so = pick.getAttribute('data-so-pick');
+                if (pick.checked) soPicked.add(so); else soPicked.delete(so);
+                renderSoModal();
+                return;
+            }
+            if (e.target.id === 'eveSoAll') {
+                const on = e.target.checked;
+                soGroups().forEach((_g, so) => {
+                    if ((soState.get(so) || 'pending') !== 'pending') return;
+                    if (on) soPicked.add(so); else soPicked.delete(so);
+                });
+                renderSoModal();
+            }
+        });
+        $('eveSoAcceptSel')?.addEventListener('click', () => {
+            Array.from(soPicked).forEach((so) => {
+                if ((soState.get(so) || 'pending') === 'pending') soState.set(so, 'accepted');
+            });
+            soPicked.clear();
+            renderSoModal();
+        });
+        $('eveSoProceed')?.addEventListener('click', () => {
+            if ($('eveSoProceed').disabled) return;
+            closeSoModal();
+            // Keep window.opener so Approve can close e-sign tab and return here → Classic list
+            window.open(workbenchUrl('pass'), 'evePassEsign');
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.hidden) closeSoModal();
+        });
+    }
+
     function bind() {
         $('eveColBtn')?.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -784,9 +948,9 @@
         });
         $('evePassBtn')?.addEventListener('click', () => {
             if (!cfg.canPass || !cfg.startPo || $('evePassBtn')?.disabled) return;
-            // Keep window.opener so Approve can close e-sign tab and return here → Classic list
-            window.open(workbenchUrl('pass'), 'evePassEsign');
+            openSoModal();
         });
+        bindSoModal();
         $('evePortalRevertBtn')?.addEventListener('click', () => {
             void portalRevertPo();
         });

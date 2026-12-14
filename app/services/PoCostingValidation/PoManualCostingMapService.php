@@ -139,6 +139,11 @@ class PoManualCostingMapService
             return ['success' => false, 'id' => null, 'error' => 'PO and PO item are required.'];
         }
 
+        $zsecIn = strtolower(trim((string) ($payload['zsection'] ?? $payload['cost_section'] ?? '')));
+        if ($zsecIn === 'packing') {
+            return ['success' => false, 'id' => null, 'error' => 'Packing lines cannot be mapped. Select a Trims line.'];
+        }
+
         $user = trim((string) ($payload['updated_by'] ?? $payload['created_by'] ?? 'system'));
         $row = [
             'purchase_order' => $po,
@@ -242,7 +247,11 @@ class PoManualCostingMapService
                 ORDER BY updated_at DESC, id DESC
             ");
             $stmt->execute([$po]);
-            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $all = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            // Packing lines are never mapped (Trims only) — hide old saved Packing maps from every consumer
+            return array_values(array_filter($all, static function ($m) {
+                return strcasecmp(trim((string) ($m['zsection'] ?? '')), 'Packing') !== 0;
+            }));
         } catch (Throwable $e) {
             return [];
         }
@@ -263,6 +272,10 @@ class PoManualCostingMapService
 
         $byKey = [];
         foreach ($maps as $m) {
+            // Packing lines are never applied (Trims lines only) — old saved Packing maps are ignored
+            if (strcasecmp(trim((string) ($m['zsection'] ?? '')), 'Packing') === 0) {
+                continue;
+            }
             $key = $this->mapKey((string) ($m['po_item'] ?? ''), (string) ($m['material'] ?? ''));
             if ($key === '|' || isset($byKey[$key])) {
                 continue;
@@ -319,8 +332,8 @@ class PoManualCostingMapService
         $totalInr = $this->numOrNull($m['total_inr'] ?? $extra['total_inr'] ?? null);
         $gross = $this->numOrNull($m['gross'] ?? $extra['gross'] ?? null);
         $budget = null;
-        if ($totalInr !== null && $gross !== null && $gross > 0) {
-            $budget = round($totalInr / $gross, 6);
+        if ($totalInr !== null && $totalInr > 0) {
+            $budget = round($totalInr, 6); // direct zCOST TOTALINR (no ÷ GROSS)
         } elseif (isset($extra['budget_cost_per_gmt'])) {
             $budget = $this->numOrNull($extra['budget_cost_per_gmt']);
         }

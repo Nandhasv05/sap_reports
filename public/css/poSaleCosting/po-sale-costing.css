@@ -3437,15 +3437,15 @@ body.psc-overall-modal-open {
     background: var(--psc-gt, #eef2ff);
 }
 .psc-exiting-table thead tr.psc-ex-head-names th {
-    top: 56px;
+    top: 28px;
     z-index: 5;
     height: 34px;
     vertical-align: middle;
     background: var(--psc-gt, #eef2ff);
     border-bottom: 3px solid var(--psc-g, #6366f1);
 }
-/* Column-filter row sits under the three header rows (28 + 28 + 34) */
-.psc-exiting-table thead tr.psc-exiting-filter-row th { top: 90px !important; }
+/* Column-filter row sits under the two header rows (28 + 34) */
+.psc-exiting-table thead tr.psc-exiting-filter-row th { top: 62px !important; }
 /* Data-source colours */
 .psc-ex-g-hdr   { --psc-g: #475569; --psc-gt: #f1f5f9; }
 .psc-ex-g-quo   { --psc-g: #0891b2; --psc-gt: #ecfeff; }

@@ -5765,7 +5765,7 @@
         if (/\bQR\s*LABEL\b|\bQRL\b|30QRL/.test(t)) return 'QR';
         if (/BRAND\s*LBL|BRAND\s*LABEL|\bBRAND\b/.test(t)) return 'BRAND';
         if (/CARE\s*&?\s*CONTENT|WASH\s*CARE|CARE\s*LBL|CARELBL|CARE\s*LABEL|\bLCC\b|T[\s-]?LCC/.test(t)) return 'CARE';
-        if (/MAIN\s*LBL|MAINLBL|MAIN\s*LABEL|\bLML\b|T[\s-]?LML/.test(t)) return 'MAIN';
+        if (/MAIN\s*LBL|MAINLBL|MAIN\s*LABEL|MAN\s*LBL|MANLBL|\b\d{2}MAL[A-Z0-9]+|\bLML\b|T[\s-]?LML/.test(t)) return 'MAIN';
         // SIZE LABEL + material patterns like 30SIZSTNSIZNTN#L-16 / SIDE SEW LABEL … L/16
         if (
             /SIZE\s*LBL|SIZELBL|SIZE\s*LABEL|\bLSL\b|T[\s-]?LSL/.test(t)
@@ -6180,6 +6180,16 @@
         return String(line?.section || line?.zsection || '').trim();
     }
 
+    /** Sheet "Section" column (ZSECTION): Threads / Lining / Packing / Label / Tags / Button … */
+    function lineZsectionLabel(line) {
+        const z = String(line?.zsection || '').trim();
+        if (!z) return lineSectionName(line);
+        const up = z.toUpperCase();
+        if (up === 'LINNING' || up === 'LINING') return 'Lining';
+        if (up === 'T.FABRIC') return 'T.Fabric';
+        return z.charAt(0).toUpperCase() + z.slice(1).toLowerCase();
+    }
+
     function matchRemarkForLine(r, line) {
         const matCode = String(r.material || '').trim().toUpperCase();
         const item = String(line.item || line.material || '').trim().toUpperCase();
@@ -6322,6 +6332,9 @@
             // Never map to invoice Packing / Special sheets
             if (sheet === 'packing' || sheet === 'special') {
                 return false;
+            }
+            if (/^packing$/i.test(String(line.zsection || '').trim())) {
+                return false; // Trims lines only
             }
             if (wantSections.length && sheet && !wantSections.includes(sheet)) {
                 const item = String(line.item || line.material || '').toLowerCase();
@@ -6882,7 +6895,7 @@
                     </span>
                     <span class="pcw-mcol-quote" title="${esc(quote)}">${esc(quote)}</span>
                     <span class="pcw-mcol-item" title="${esc(item)}">${esc(item)}</span>
-                    <span class="pcw-mcol-section"><span class="pcw-nav-chip is-sec-${esc(section.toLowerCase())}">${esc(section)}</span></span>
+                    <span class="pcw-mcol-section"><span class="pcw-nav-chip is-sec-${esc(section.toLowerCase())}" title="${esc(section)}">${esc(lineZsectionLabel(line) || section)}</span></span>
                     <span class="pcw-mcol-desc" title="${esc(descTxt)}">${esc(descTxt)}</span>
                     <span class="pcw-mcol-total">${totInr !== null ? esc(fmtStep(totInr, 4)) : '—'}</span>
                     <span class="pcw-mcol-gross">${gross !== null ? esc(fmtStep(gross, 4)) : '—'}</span>

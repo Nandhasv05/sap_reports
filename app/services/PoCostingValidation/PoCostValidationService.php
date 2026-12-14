@@ -2079,6 +2079,10 @@ class PoCostValidationService
         }
 
         $budgetCostPerGmt = $expected;
+        // Budget Cost Per Garment shows the zCOST TOTALINR directly (no TOTALINR ÷ GROSS calculation)
+        if ($match && isset($match['total_inr']) && (float) $match['total_inr'] > 0) {
+            $budgetCostPerGmt = (float) $match['total_inr'];
+        }
         // Budget Cost Per Garment / budget_inr = matched-line TOTALINR only (never RATE / expected)
         $budgetInr = null;
         if ($match && isset($match['total_inr']) && $match['total_inr'] !== null
@@ -2129,11 +2133,14 @@ class PoCostValidationService
         }
 
         // Re-evaluate PASS/EXCEPTION against INR actual (not raw PORATE)
-        if ($match && $expected !== null && $expected > 0 && $actualCost !== null) {
-            $diff = round($actualCost - $expected, 4);
-            $variancePct = round(($diff / $expected) * 100, 2);
+        // Compare against the direct zCOST Total in INR (Budget Cost Per Garment column) — same value the
+        // screen shows — not TOTALINR ÷ GROSS, so a row shown as "Valid" is never flagged by a hidden ceiling.
+        $cmpBudget = ($budgetInr !== null && $budgetInr > 0) ? (float) $budgetInr : $expected;
+        if ($match && $cmpBudget !== null && $cmpBudget > 0 && $actualCost !== null) {
+            $diff = round($actualCost - $cmpBudget, 4);
+            $variancePct = round(($diff / $cmpBudget) * 100, 2);
             if ($score >= self::MATCH_SCORE_PASS) {
-                if ($actualCost <= $expected + 0.005) {
+                if ($actualCost <= $cmpBudget + 0.005) {
                     $status = 'PASS';
                     $result = 'PASS — material/group/description matched';
                 } else {
@@ -2433,10 +2440,66 @@ class PoCostValidationService
             return $empty;
         }
 
+        // Tooling items (DIE SET / DIESET …) have no zCOST costing line: never auto-match them to a
+        // Button/Trim line just because a size token (28L) overlaps → Mapping Required.
+        $descForSkip = $this->normText($description . ' ' . $material);
+        foreach (($this->cfg['po_cost_no_auto_desc'] ?? ['DIESET', 'DIE SET']) as $skipDesc) {
+            $needle = $this->normText((string) $skipDesc);
+            if ($needle !== '' && str_contains($descForSkip, $needle)) {
+                return $empty;
+            }
+        }
+        // Optional: whole material groups that never auto-match (empty by default)
+        $groupForSkip = $this->normText($materialGroup);
+        if ($groupForSkip !== '') {
+            foreach (($this->cfg['po_cost_no_auto_groups'] ?? []) as $skipGroup) {
+                $needle = $this->normText((string) $skipGroup);
+                if ($needle !== '' && str_contains($groupForSkip, $needle)) {
+                    return $empty;
+                }
+            }
+        }
+
         $wantSections = $this->sectionsForGroup($materialGroup, $categoryFilter !== 'all' ? $categoryFilter : $matCat);
         $matNorm = $this->normText($material);
         $descNorm = $this->normText($description);
         $groupNorm = $this->normText($materialGroup);
+
+        // PO "CARE LBL" with exactly ONE care-label line in the wanted Trim sections:
+        // brand / colour / size words on the PO ("BONOBOS CUTWASH CARE LBL,WHITE,16MMX66MM")
+        // never appear on the zCOST line ("WASHCARE LABEL: BNB-CARE_…") — the kind itself is the match.
+        $uniqueKind = '';
+        $poKindAll = $this->labelKind($materialGroup . ' ' . $description . ' ' . $material);
+        if ($poKindAll === 'CARE' || $poKindAll === 'MAIN') {
+            $kindHits = 0;
+            foreach ($costLines as $cl) {
+                if (!$this->lineMatchesWantedSections((string) ($cl['section'] ?? ''), (string) ($cl['zsection'] ?? ''), $wantSections)) {
+                    continue;
+                }
+                $clText = (string) ($cl['item'] ?? '') . ' ' . (string) ($cl['description'] ?? '') . ' ' . (string) ($cl['zcost_item'] ?? '');
+                if ($this->labelKind($clText) === $poKindAll) {
+                    $kindHits++;
+                }
+            }
+            if ($kindHits === 1) {
+                $uniqueKind = $poKindAll;
+            }
+        } elseif ($this->trimFamily($materialGroup . ' ' . $description . ' ' . $material) === 'ELASTIC') {
+            // PO "ELASTIC/KNITTED/KNITTED/WHITE/40" ↔ the only "ELASTIC: …" line of the quotation
+            $famHits = 0;
+            foreach ($costLines as $cl) {
+                if (!$this->lineMatchesWantedSections((string) ($cl['section'] ?? ''), (string) ($cl['zsection'] ?? ''), $wantSections)) {
+                    continue;
+                }
+                $clText = (string) ($cl['item'] ?? '') . ' ' . (string) ($cl['description'] ?? '') . ' ' . (string) ($cl['zcost_item'] ?? '');
+                if ($this->trimFamily($clText) === 'ELASTIC') {
+                    $famHits++;
+                }
+            }
+            if ($famHits === 1) {
+                $uniqueKind = 'ELASTIC';
+            }
+        }
 
         $best = null;
         $bestScore = -1;
@@ -2543,6 +2606,11 @@ class PoCostValidationService
                 }
             }
 
+            $kindIsUnique = $uniqueKind !== '' && (
+                ($uniqueKind === 'ELASTIC' && $poFamily === 'ELASTIC' && $lineFamily === 'ELASTIC')
+                || ($uniqueKind !== 'ELASTIC' && $poKind === $uniqueKind && $lineKind === $uniqueKind)
+            );
+
             // Style codes (VVVVSWH096) — strong SIZE LABEL match across L/M/S PO sizes
             $poStyles = $this->extractStyleCodes($description . ' ' . $material);
             $lineStyles = $this->extractStyleCodes($lineDesc . ' ' . $lineItem);
@@ -2561,14 +2629,21 @@ class PoCostValidationService
                 $score += 120;
                 $flags['description'] = true;
                 $flags['material_code'] = true;
-            } elseif ($poStyles !== [] && $lineStyles !== []) {
-                // Different article codes (e.g. VVVMNF00U vs VVVVHNV010) — not the same matrix row
+            } elseif ($poStyles !== [] && $lineStyles !== [] && !$kindIsUnique) {
+                // Different article codes (e.g. VVVMNF00U vs VVVVHNV010) — not the same matrix row.
+                // Exception: the ONLY MAIN / CARE label line of the quotation (MAIN LABEL:VVVVMWV02Q) —
+                // the article code on that line is just a remark; MAL / MANLBL = MAIN LABEL.
                 continue;
             }
 
             // Distinctive PO tokens (JOKER, style heads) must appear on the zCOST line when present
-            if ($this->poDescHasNoMatrixHit($description . ' ' . $material, $lineDesc . ' ' . $lineItem)) {
+            if (!$kindIsUnique
+                && $this->poDescHasNoMatrixHit($description . ' ' . $material, $lineDesc . ' ' . $lineItem)) {
                 continue;
+            }
+            if ($kindIsUnique) {
+                $flags['description'] = true;
+                $score += 30;
             }
 
             // Button ligne / hole count: PO "4H … 28L" ↔ zCOST "POLY BUTTON:4H …/28L" (WID_SIZ 28)
@@ -2723,6 +2798,10 @@ class PoCostValidationService
         if (in_array($section, ['Packing', 'Special'], true)) {
             return false;
         }
+        // Packing lines (ZSECTION = Packing, e.g. FLAT PACKED) are never mapped — Trims lines only
+        if (strcasecmp(trim($zsection), 'Packing') === 0) {
+            return false;
+        }
         if ($wantSections === []) {
             return in_array($section, ['Fabric', 'Trim'], true);
         }
@@ -2785,7 +2864,7 @@ class PoCostValidationService
         $s = strtoupper(trim($s));
         $s = str_replace(['HANG TAG', 'HANG-TAG'], 'HANGTAG', $s);
         $s = str_replace(['CARE LBL', 'CARE-LBL', 'CARELABEL', 'CARE-LABEL', 'CARE LABEL'], 'CARELBL', $s);
-        $s = str_replace(['MAIN LBL', 'MAIN-LBL', 'MAINLABEL', 'MAIN-LABEL', 'MAIN LABEL'], 'MAINLBL', $s);
+        $s = str_replace(['MAIN LBL', 'MAIN-LBL', 'MAINLABEL', 'MAIN-LABEL', 'MAIN LABEL', 'MAN LBL', 'MAN-LBL', 'MANLBL'], 'MAINLBL', $s);
         $s = str_replace(['SIZE LBL', 'SIZE-LBL', 'SIZELABEL', 'SIZE-LABEL', 'SIZE LABEL'], 'SIZELBL', $s);
         $s = str_replace(['POLY BAG', 'POLY-BAG'], 'POLYBAG', $s);
         $s = preg_replace('/[^A-Z0-9]+/', ' ', $s) ?? $s;
@@ -2825,6 +2904,7 @@ class PoCostValidationService
             || str_contains($t, 'LABEL')
             || str_contains($t, 'HANGTAG')
             || preg_match('/CARE\s*&?\s*CONTENT|WASH\s*CARE/', $t)
+            || preg_match('/MAN\s*LBL|MANLBL|\b\d{2}MAL[A-Z0-9]+/', $t)
         ) {
             return 'LABEL';
         }
@@ -2867,7 +2947,8 @@ class PoCostValidationService
         if (preg_match('/CARE\s*&?\s*CONTENT|WASH\s*CARE|CARE\s*LBL|CARELBL|CARE\s*LABEL|\bLCC\b|T[\s\-]?LCC/', $t)) {
             return 'CARE';
         }
-        if (preg_match('/MAIN\s*LBL|MAINLBL|MAIN\s*LABEL|\bLML\b|T[\s\-]?LML/', $t)) {
+        // MAN LBL / MANLBL (PO desc) and 30MAL… material codes (MAL = MAIN LABEL)
+        if (preg_match('/MAIN\s*LBL|MAINLBL|MAIN\s*LABEL|MAN\s*LBL|MANLBL|\b\d{2}MAL[A-Z0-9]+|\bLML\b|T[\s\-]?LML/', $t)) {
             return 'MAIN';
         }
         // SIZE LABEL + codes like 30SIZSTNSIZNTN#L-16 / SIDE SEW LABEL … L/16

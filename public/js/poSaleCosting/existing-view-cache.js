@@ -10,8 +10,8 @@
     'use strict';
 
     // v3: list cache must follow Released-only API (po_release_log); bump invalidates stale 60+ caches
-    const STORE_KEY = 'eve_validate_cache_v3';
-    const LIST_KEY = 'eve_list_cache_v2';
+    const STORE_KEY = 'eve_validate_cache_v8';
+    const LIST_KEY = 'eve_list_cache_v3';
     const memValidate = Object.create(null); // Map: poDigits → payload
     let memList = null; // { rows, matCat, fetchedAt, allPos }
 

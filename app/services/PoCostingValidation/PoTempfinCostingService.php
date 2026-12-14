@@ -832,7 +832,7 @@ final class PoTempfinCostingService
         if (preg_match('/CARE\s*&?\s*CONTENT|WASH\s*CARE|CARE\s*LBL|CARELBL|CARE\s*LABEL|\bLCC\b|T[\s\-]?LCC/', $t)) {
             return 'CARE';
         }
-        if (preg_match('/MAIN\s*LBL|MAINLBL|MAIN\s*LABEL|\bLML\b|T[\s\-]?LML/', $t)) {
+        if (preg_match('/MAIN\s*LBL|MAINLBL|MAIN\s*LABEL|MAN\s*LBL|MANLBL|\b\d{2}MAL[A-Z0-9]+|\bLML\b|T[\s\-]?LML/', $t)) {
             return 'MAIN';
         }
         if (preg_match('/SIZE\s*LBL|SIZELBL|SIZE\s*LABEL|\bLSL\b|T[\s\-]?LSL/', $t)) {

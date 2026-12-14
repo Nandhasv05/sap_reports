@@ -79,6 +79,13 @@ return [
         'LABEL'    => ['Trim'],
         'LABELS'   => ['Trim'],
     ],
+    /*
+     * PO items with no zCOST costing line are never auto-matched — they show "Mapping Required".
+     * po_cost_no_auto_desc  : words in PO material description / code (tooling, e.g. DIESET)
+     * po_cost_no_auto_groups: whole PO material groups (empty by default)
+     */
+    'po_cost_no_auto_desc'   => ['DIESET', 'DIE SET'],
+    'po_cost_no_auto_groups' => [],
     'username'         => 'APIUSER',
     'password'         => 'Api@321',
     'page_size'        => 500,

@@ -3,7 +3,7 @@
  * AUTHOR : NANDHAKUMAR S V
  * DATE : 09/12/2026
  * DESCRIPTION : Full-screen Exiting view for one PO (opened from Classic View list)
- */
+*/
 $home = (string) ($home ?? sap_reports_evol_url('portal_dashboard.php'));
 $catalogHome = (string) ($catalogHome ?? url('/'));
 $logoUrl = (string) ($logoUrl ?? sap_reports_logo_url());
@@ -202,6 +202,28 @@ $pvLoginUser = trim((string) (
     <div class="pcw-formula-example" id="eveFormulaExample" hidden>
         <span>SOURCE</span>
         <p id="eveFormulaExampleText"></p>
+    </div>
+</div>
+
+<!-- Pass PO → Sales Orders List (per sale order: PO value / budget / actual by material group) -->
+<div class="eve-so-modal" id="eveSoModal" hidden role="dialog" aria-modal="true" aria-labelledby="eveSoTitle">
+    <div class="eve-so-backdrop" data-so-close></div>
+    <div class="eve-so-card">
+        <button type="button" class="eve-so-x" data-so-close aria-label="Close">&times;</button>
+        <h3 class="eve-so-title" id="eveSoTitle">Sales Orders List</h3>
+        <div class="eve-so-panel">
+            <div class="eve-so-linked">LINKED SALES ORDERS FOR PO: <span id="eveSoPo">—</span></div>
+            <div class="eve-so-bulk">
+                <label class="eve-so-check"><input type="checkbox" id="eveSoAll"> <span>Select all pending</span></label>
+                <button type="button" class="eve-so-accept-all" id="eveSoAcceptSel">Accept all selected</button>
+            </div>
+            <div class="eve-so-list" id="eveSoList"></div>
+        </div>
+        <div class="eve-so-foot">
+            <span class="eve-so-summary" id="eveSoSummary"></span>
+            <button type="button" class="eve-so-btn" data-so-close>Cancel</button>
+            <button type="button" class="eve-so-btn is-primary" id="eveSoProceed" disabled>Proceed to Pass PO</button>
+        </div>
     </div>
 </div>
 
