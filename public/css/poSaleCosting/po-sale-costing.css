@@ -3403,6 +3403,59 @@ body.psc-overall-modal-open {
 .psc-exiting-table thead th.num {
     text-align: right;
 }
+
+/* Three-row header: Data Source (grouped) / Description / Column Name — rows stick one under another */
+.psc-exiting-table thead tr.psc-ex-head-group th,
+.psc-exiting-table thead tr.psc-ex-head-descs th,
+.psc-exiting-table thead tr.psc-ex-head-names th {
+    box-sizing: border-box;
+}
+.psc-exiting-table thead tr.psc-ex-head-group th {
+    top: 0;
+    z-index: 7;
+    height: 28px;
+    padding: 5px 12px;
+    vertical-align: middle;
+    text-align: center;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    color: #fff;
+    border-bottom: 1px solid #a5b4fc;
+    border-right: 1px solid rgba(255, 255, 255, 0.55);
+    background: var(--psc-g, #475569);
+}
+.psc-exiting-table thead tr.psc-ex-head-descs th {
+    top: 28px;
+    z-index: 6;
+    height: 28px;
+    padding: 5px 12px;
+    vertical-align: middle;
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #475569;
+    border-bottom: 1px solid #a5b4fc;
+    background: var(--psc-gt, #eef2ff);
+}
+.psc-exiting-table thead tr.psc-ex-head-names th {
+    top: 56px;
+    z-index: 5;
+    height: 34px;
+    vertical-align: middle;
+    background: var(--psc-gt, #eef2ff);
+    border-bottom: 3px solid var(--psc-g, #6366f1);
+}
+/* Column-filter row sits under the three header rows (28 + 28 + 34) */
+.psc-exiting-table thead tr.psc-exiting-filter-row th { top: 90px !important; }
+/* Data-source colours */
+.psc-ex-g-hdr   { --psc-g: #475569; --psc-gt: #f1f5f9; }
+.psc-ex-g-quo   { --psc-g: #0891b2; --psc-gt: #ecfeff; }
+.psc-ex-g-so    { --psc-g: #7c3aed; --psc-gt: #f5f3ff; }
+.psc-ex-g-coois { --psc-g: #db2777; --psc-gt: #fdf2f8; }
+.psc-ex-g-po    { --psc-g: #16a34a; --psc-gt: #f0fdf4; }
+.psc-ex-g-bom   { --psc-g: #ea580c; --psc-gt: #fff7ed; }
+.psc-ex-g-calc,
+.psc-ex-g-calc2 { --psc-g: #2563eb; --psc-gt: #eff6ff; }
+.psc-ex-g-zcost { --psc-g: #b45309; --psc-gt: #fffbeb; }
 .psc-exiting-table tbody td,
 .psc-exiting-table tfoot th {
     padding: 9px 12px;
@@ -3537,6 +3590,28 @@ body.psc-overall-modal-open {
     background: #334155;
     color: #fff;
     box-shadow: 2px 0 0 #334155;
+}
+.psc-ex-sum-toggle {
+    all: unset;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    width: 100%;
+}
+.psc-ex-sum-toggle-chev {
+    display: inline-block;
+    transition: transform .15s ease;
+    font-size: 0.85em;
+}
+.psc-exiting-table tr.psc-ex-sum-row.is-subtotal.is-open .psc-ex-sum-toggle-chev {
+    transform: rotate(90deg);
+}
+.psc-ex-sum-toggle:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
 }
 .psc-exiting-table tr.psc-ex-sum-row.is-charge th,
 .psc-exiting-table tr.psc-ex-sum-row.is-charge td {

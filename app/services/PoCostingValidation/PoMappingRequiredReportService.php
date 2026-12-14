@@ -12,6 +12,17 @@ class PoMappingRequiredReportService
     private const TZ = 'Asia/Kolkata';
 
     /**
+     * @return array<string, string>
+     */
+    private function environmentInfo(): array
+    {
+        if (!class_exists('PoDailyEsignReportService', false)) {
+            require_once base_path('app/services/PoCostingValidation/PoDailyEsignReportService.php');
+        }
+        return PoDailyEsignReportService::environmentInfo();
+    }
+
+    /**
      * Find Mapping Required Released POs and email brand recipients.
      *
      * @return array{
@@ -41,6 +52,7 @@ class PoMappingRequiredReportService
             $log = $this->writeDailyJsonLog('mapping_required', [
                 'phase' => 'build_failed',
                 'request' => ['brand_filter' => $brandFilter, 'dry_run' => $dryRun, 'as_of' => $asOf->format('c')],
+                'environment' => $this->environmentInfo(),
                 'api' => [
                     'list' => $built['api_list'] ?? null,
                     'validate' => $built['api_validate'] ?? null,
@@ -73,6 +85,7 @@ class PoMappingRequiredReportService
             $log = $this->writeDailyJsonLog('mapping_required', [
                 'phase' => 'no_mapping_pos',
                 'request' => ['brand_filter' => $brandFilter, 'dry_run' => $dryRun, 'as_of' => $asOf->format('c')],
+                'environment' => $this->environmentInfo(),
                 'api' => [
                     'list' => $built['api_list'] ?? null,
                     'validate' => $built['api_validate'] ?? null,
@@ -430,6 +443,10 @@ class PoMappingRequiredReportService
                     $validated[$k] = $v;
                 }
             }
+            if (!class_exists('PoDailyEsignReportService', false)) {
+                require_once base_path('app/services/PoCostingValidation/PoDailyEsignReportService.php');
+            }
+            $manualApplied = (new PoDailyEsignReportService())->applyManualMappings($validated);
 
             $validateMeta = [
                 'request' => [
@@ -441,6 +458,7 @@ class PoMappingRequiredReportService
                     'mode' => 'validated',
                     'list_light' => true,
                 ],
+                'manual_mappings_applied' => $manualApplied,
                 'buckets' => [],
                 'errors' => [],
             ];
@@ -456,8 +474,16 @@ class PoMappingRequiredReportService
                     $validateMeta['errors'][] = ['po' => $po, 'error' => 'validate_missing'];
                 } else {
                     $status = $this->statusFromValidate($payload);
-                    $summary = is_array($payload['summary'] ?? null) ? $payload['summary'] : [];
-                    $mappingItems = (int) ($summary['exceptions'] ?? 0);
+                    $mappingItems = 0;
+                    foreach (is_array($payload['records'] ?? null) ? $payload['records'] : [] as $rec) {
+                        if (!is_array($rec) || !empty($rec['is_footer'])
+                            || in_array(strtolower((string) ($rec['row_kind'] ?? 'detail')), ['footer', 'charge', 'tax'], true)) {
+                            continue;
+                        }
+                        if ($this->rowStatusBucket($rec) === 'mapping') {
+                            $mappingItems++;
+                        }
+                    }
                     if (!empty($payload['error'])) {
                         $validateMeta['errors'][] = ['po' => $po, 'error' => (string) $payload['error']];
                     }
@@ -595,92 +621,11 @@ class PoMappingRequiredReportService
         return 'MAPPING_REQUIRED';
     }
 
-    private function nVal(mixed $v): ?float
-    {
-        if ($v === null || $v === '') {
-            return null;
-        }
-        if (is_string($v)) {
-            $v = str_replace(',', '', $v);
-        }
-        if (!is_numeric($v)) {
-            return null;
-        }
-        return (float) $v;
-    }
-
-    /** @param array<string,mixed> $r */
-    private function hasCostingLink(array $r): bool
-    {
-        $matchedKey = trim((string) ($r['matched_line_key'] ?? ''));
-        $costItem = trim((string) ($r['cost_item'] ?? $r['zcost_item'] ?? $r['costing_item_no'] ?? ''));
-        $maktx = trim((string) ($r['maktx'] ?? ''));
-        if (!empty($r['manual_match']) && ($matchedKey !== '' || $costItem !== '' || $maktx !== '')) {
-            return true;
-        }
-        if ($matchedKey !== '' || $costItem !== '') {
-            return true;
-        }
-        $quote = trim((string) ($r['costing_quotation_no'] ?? $r['matched_quotation'] ?? ''));
-        $hasBudget = ($this->nVal($r['budget_cost_per_gmt'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_cost_per_piece'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['total_inr'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['expected_unit_cost'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_inr'] ?? null) ?? 0) > 0;
-        return $quote !== '' && $hasBudget;
-    }
-
-    /** @param array<string,mixed> $r */
-    private function needsMapping(array $r): bool
-    {
-        $hasBudget = ($this->nVal($r['budget_cost_per_gmt'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_cost_per_piece'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['total_inr'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['expected_unit_cost'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_inr'] ?? null) ?? 0) > 0;
-        if (!$hasBudget && empty($r['manual_match']) && trim((string) ($r['matched_line_key'] ?? '')) === '') {
-            $onlyQuote = trim((string) ($r['costing_quotation_no'] ?? $r['matched_quotation'] ?? '')) !== ''
-                && trim((string) ($r['cost_item'] ?? $r['zcost_item'] ?? $r['costing_item_no'] ?? '')) === '';
-            if ($onlyQuote || !$this->hasCostingLink($r)) {
-                return true;
-            }
-        }
-        return !$this->hasCostingLink($r);
-    }
-
-    /** @param array<string,mixed> $r */
+    /** Per-row status — same as Classic View (existing-view-cache.js rowStatusOf). */
     private function rowStatusBucket(array $r): string
     {
-        if ($this->needsMapping($r) || !$this->hasCostingLink($r)) {
-            return 'mapping';
-        }
-        $piece = $this->nVal($r['budget_cost_per_piece'] ?? $r['budget_cost_per_garment'] ?? null);
-        $tot = $this->nVal($r['total_inr'] ?? $r['cost_total_inr'] ?? $r['budget_inr'] ?? null);
-        $gmt = $this->nVal($r['budget_cost_per_gmt'] ?? $r['expected_unit_cost'] ?? null);
-        $budget = ($piece !== null && $piece > 0) ? $piece
-            : (($tot !== null && $tot > 0) ? $tot
-            : (($gmt !== null && $gmt > 0) ? $gmt : null));
-        $actual = $this->nVal($r['actual_cost'] ?? $r['po_unit_cost'] ?? $r['porate'] ?? $r['net_price'] ?? null);
-        if ($budget !== null && $budget > 0 && $actual !== null && $actual > 0) {
-            return ($actual > $budget + 0.005) ? 'review' : 'ok';
-        }
-        $st = strtoupper(str_replace(' ', '_', trim((string) ($r['status'] ?? ''))));
-        if ($st === 'PASS' || $st === 'VALID') {
-            return 'ok';
-        }
-        if ($st === 'NEEDS_REVIEW' || $st === 'AMBIGUOUS' || $st === 'EXCEPTION' || $st === 'FAIL'
-            || str_contains($st, 'REVIEW') || str_contains($st, 'NEED') || str_contains($st, 'WARN')) {
-            return 'review';
-        }
-        $vr = (string) ($r['validation_result'] ?? '');
-        if (preg_match('/^pass\b/i', $vr)) {
-            return 'ok';
-        }
-        $vrU = strtoupper($vr);
-        if (str_contains($vrU, 'MAP') || str_contains($vrU, 'NOT_MATCH') || str_contains($vrU, 'UNMATCH')) {
-            return 'mapping';
-        }
-        return 'review';
+        require_once base_path('app/services/PoCostingValidation/ClassicViewRowStatus.php');
+        return ClassicViewRowStatus::of($r);
     }
 
     /** @param array<string,mixed> $payload */

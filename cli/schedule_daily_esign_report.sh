@@ -18,9 +18,16 @@ mkdir -p "$ROOT/storage/logs"
 LOG="$ROOT/storage/logs/daily_esign_report.log"
 KEY="${EVOLV_DAILY_REPORT_KEY:-evolv-daily-esign-2300}"
 
+# CLI has no HTTP_HOST, so config/database.php + config/app.php would fall back to the
+# DEV database / localhost URL. Force LIVE unless the caller overrides (e.g. EVOLV_ENV=development).
+export EVOLV_ENV="${EVOLV_ENV:-production}"
+export EVOLV_HTTP_HOST="${EVOLV_HTTP_HOST:-apps.evolvclothing.com}"
+export EVOLV_PUBLIC_URL="${EVOLV_PUBLIC_URL:-https://apps.evolvclothing.com/sap_reports}"
+
 {
   echo "===== $(date '+%Y-%m-%d %H:%M:%S %Z') ====="
   echo "ROOT=$ROOT"
+  echo "EVOLV_ENV=$EVOLV_ENV EVOLV_HTTP_HOST=$EVOLV_HTTP_HOST"
 } >> "$LOG"
 
 PHP_BIN=""

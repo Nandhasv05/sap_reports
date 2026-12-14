@@ -97,47 +97,45 @@ $pvLoginUser = trim((string) (
         <?php require base_path('app/views/PoCostingValidation/partials/poc_sidenav.php'); ?>
 
         <main class="eve-main" id="eveMain">
-            <section class="eve-metrics" id="eveMetrics" aria-label="PO header metrics">
-                <article class="eve-met is-mint">
-                    <span class="eve-met-ico material-icons-round" aria-hidden="true">shopping_bag</span>
-                    <div class="eve-met-body">
-                        <span class="eve-met-label">PO Quantity</span>
-                        <strong id="eveMetPoQty">—</strong>
-                    </div>
-                </article>
-                <article class="eve-met is-lilac">
-                    <span class="eve-met-ico material-icons-round" aria-hidden="true">precision_manufacturing</span>
-                    <div class="eve-met-body">
-                        <span class="eve-met-label">Total BOM Requirement</span>
-                        <strong id="eveMetBom">—</strong>
-                    </div>
-                </article>
-                <article class="eve-met is-coral">
-                    <span class="eve-met-ico material-icons-round" aria-hidden="true">swap_vert</span>
-                    <div class="eve-met-body">
-                        <span class="eve-met-label">Quantity Variance</span>
-                        <strong id="eveMetVar">—</strong>
-                    </div>
-                </article>
-                <article class="eve-met is-peach">
-                    <span class="eve-met-ico material-icons-round" aria-hidden="true">payments</span>
-                    <div class="eve-met-body">
-                        <span class="eve-met-label">PO Rate</span>
-                        <strong id="eveMetPoRate">—</strong>
-                    </div>
-                </article>
-                <article class="eve-met is-cyan">
-                    <span class="eve-met-ico material-icons-round" aria-hidden="true">analytics</span>
-                    <div class="eve-met-body">
-                        <span class="eve-met-label">Avg. Costing Rate</span>
-                        <strong id="eveMetCostRate">—</strong>
-                    </div>
-                </article>
-            </section>
-
             <section class="eve-card" aria-label="Exiting view table">
                 <div class="eve-toolbar" role="toolbar" aria-label="Exiting view actions">
-                    <span class="eve-row-count" id="eveRowCount">—</span>
+                    <div class="eve-metrics is-inline" id="eveMetrics" aria-label="PO header metrics">
+                        <div class="eve-met is-mint">
+                            <span class="eve-met-ico material-icons-round" aria-hidden="true">shopping_bag</span>
+                            <div class="eve-met-body">
+                                <span class="eve-met-label">PO Quantity</span>
+                                <strong id="eveMetPoQty">—</strong>
+                            </div>
+                        </div>
+                        <div class="eve-met is-lilac">
+                            <span class="eve-met-ico material-icons-round" aria-hidden="true">precision_manufacturing</span>
+                            <div class="eve-met-body">
+                                <span class="eve-met-label">Total BOM Requirement</span>
+                                <strong id="eveMetBom">—</strong>
+                            </div>
+                        </div>
+                        <div class="eve-met is-coral">
+                            <span class="eve-met-ico material-icons-round" aria-hidden="true">swap_vert</span>
+                            <div class="eve-met-body">
+                                <span class="eve-met-label">Quantity Variance</span>
+                                <strong id="eveMetVar">—</strong>
+                            </div>
+                        </div>
+                        <div class="eve-met is-peach">
+                            <span class="eve-met-ico material-icons-round" aria-hidden="true">payments</span>
+                            <div class="eve-met-body">
+                                <span class="eve-met-label">PO Rate</span>
+                                <strong id="eveMetPoRate">—</strong>
+                            </div>
+                        </div>
+                        <div class="eve-met is-cyan">
+                            <span class="eve-met-ico material-icons-round" aria-hidden="true">analytics</span>
+                            <div class="eve-met-body">
+                                <span class="eve-met-label">Avg. Costing Rate</span>
+                                <strong id="eveMetCostRate">—</strong>
+                            </div>
+                        </div>
+                    </div>
                     <div class="eve-toolbar-actions">
                         <div class="eve-col-dropdown" id="eveColDropdown">
                             <button type="button" class="eve-tb-btn" id="eveColBtn" title="Show or hide columns">
@@ -159,6 +157,10 @@ $pvLoginUser = trim((string) (
                             <span class="material-icons-round" aria-hidden="true">forum</span>
                             <span>Remarks</span>
                         </button>
+                        <button type="button" class="eve-tb-btn is-fullscreen" id="eveFullscreenBtn" title="Full screen" aria-pressed="false">
+                            <span class="material-icons-round" aria-hidden="true" id="eveFullscreenIco">fullscreen</span>
+                            <span id="eveFullscreenTxt">Full screen</span>
+                        </button>
                     </div>
                 </div>
                 <div class="eve-table-wrap">
@@ -166,7 +168,7 @@ $pvLoginUser = trim((string) (
                         <table class="eve-table" id="eveTable">
                             <thead id="eveHead"></thead>
                             <tbody id="eveBody">
-                                <tr class="eve-empty"><td colspan="33">Loading Exiting view…</td></tr>
+                                <tr class="eve-empty"><td colspan="36">Loading Exiting view…</td></tr>
                             </tbody>
                             <tfoot id="eveFoot" hidden></tfoot>
                         </table>
@@ -188,7 +190,7 @@ $pvLoginUser = trim((string) (
     <div class="pcw-formula-formula" id="eveFormulaExpr" hidden>
         <div class="pcw-formula-formula-label">
             <span class="pcw-formula-sigma" aria-hidden="true">Σ</span>
-            SAP API COLUMN
+            <span id="eveFormulaExprLabel">SAP API COLUMN</span>
         </div>
         <code id="eveFormulaExprText"></code>
     </div>

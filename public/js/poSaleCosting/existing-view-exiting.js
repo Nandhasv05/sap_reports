@@ -30,6 +30,8 @@
         startMat: String(page.getAttribute('data-start-mat') || 'all').toLowerCase(),
     };
 
+    T.setZcostUrl(page.getAttribute('data-zcost-url') || 'zcost');
+
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? '')
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -742,6 +744,32 @@
             e.preventDefault();
             runHeaderSearch();
         });
+        const setFullscreen = (on) => {
+            document.body.classList.toggle('eve-is-fullscreen', on);
+            const btn = $('eveFullscreenBtn');
+            if (btn) {
+                btn.setAttribute('aria-pressed', String(on));
+                btn.title = on ? 'Exit full screen' : 'Full screen';
+            }
+            if ($('eveFullscreenIco')) $('eveFullscreenIco').textContent = on ? 'fullscreen_exit' : 'fullscreen';
+            if ($('eveFullscreenTxt')) $('eveFullscreenTxt').textContent = on ? 'Exit full screen' : 'Full screen';
+        };
+        $('eveFullscreenBtn')?.addEventListener('click', () => {
+            const on = !document.body.classList.contains('eve-is-fullscreen');
+            setFullscreen(on);
+            // Browser fullscreen on the whole page so body-level popups / modals stay visible
+            if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else if (!on && document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            }
+        });
+        document.addEventListener('fullscreenchange', () => {
+            if (!document.fullscreenElement && document.body.classList.contains('eve-is-fullscreen')) {
+                setFullscreen(false);
+            }
+        });
+
         $('eveOpenPdfBtn')?.addEventListener('click', () => {
             if (!cfg.startPo) return;
             window.open(pdfHref(), '_blank', 'noopener');
@@ -861,7 +889,7 @@
                 const key = chargeBtn.getAttribute('data-charge') || '';
                 const amount = Number(chargeBtn.getAttribute('data-amount')) || 0;
                 if (typeof T.explainCharge === 'function') {
-                    showFormulaPop(T.explainCharge(key, amount, summary), key, chargeBtn);
+                    showFormulaPop(T.explainCharge(key, amount, summary, records, cfg.startPo), key, chargeBtn);
                 }
                 return;
             }
@@ -946,6 +974,7 @@
 
         const exprBox = $('eveFormulaExpr');
         const exprText = $('eveFormulaExprText');
+        if ($('eveFormulaExprLabel')) $('eveFormulaExprLabel').textContent = info.formulaLabel || 'SAP API COLUMN';
         if (exprBox && exprText) {
             if (info.formula) {
                 exprBox.hidden = false;

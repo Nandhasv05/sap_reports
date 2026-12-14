@@ -13,6 +13,28 @@ class PoDailyEsignReportService
     private const TZ = 'Asia/Kolkata';
     private const TARGET_DAYS = 5;
 
+    private ?string $recipientError = null;
+
+    /**
+     * Which DB / URL this process resolved — cron (CLI) has no HTTP_HOST, so it can silently pick DEV.
+     *
+     * @return array<string, string>
+     */
+    public static function environmentInfo(): array
+    {
+        $db = function_exists('config') ? (array) config('database') : [];
+        $app = function_exists('config') ? (array) config('app') : [];
+        return [
+            'sapi' => PHP_SAPI,
+            'http_host' => (string) ($_SERVER['HTTP_HOST'] ?? ''),
+            'evolv_env' => (string) (getenv('EVOLV_ENV') ?: ''),
+            'evolv_http_host' => (string) (getenv('EVOLV_HTTP_HOST') ?: ''),
+            'db_server' => (string) ($db['server'] ?? ''),
+            'db_database' => (string) ($db['database'] ?? ''),
+            'app_url' => (string) ($app['url'] ?? ''),
+        ];
+    }
+
     /**
      * Build snapshot (KPIs + pending rows) then email Daily Report assignees.
      *
@@ -49,14 +71,20 @@ class PoDailyEsignReportService
                 'sent' => 0,
                 'failed' => 0,
                 'skipped' => 0,
-                'errors' => ['No Daily Report assignees configured (Workflow → Daily Report Assignment)'],
+                'errors' => array_values(array_filter([
+                    'No Daily Report assignees configured (Workflow → Daily Report Assignment)',
+                    $this->recipientError !== null ? 'Workflow config load failed: ' . $this->recipientError : null,
+                ])),
                 'summary' => $report['summary'],
                 'recipients' => [],
-                'error' => 'No Daily Report assignees configured',
+                'error' => $this->recipientError !== null
+                    ? 'Workflow config load failed: ' . $this->recipientError
+                    : 'No Daily Report assignees configured',
             ];
             $this->writeDailyJsonLog('daily_report', [
                 'phase' => 'no_recipients',
                 'request' => ['as_of' => $asOf->format('c')],
+                'environment' => self::environmentInfo(),
                 'response' => $fail,
                 'report_summary' => $report['summary'] ?? [],
                 'pending_count' => count($report['pending'] ?? []),
@@ -341,6 +369,9 @@ class PoDailyEsignReportService
         try {
             require_once base_path('app/services/PoWorkflowAssignmentService.php');
             $cfg = (new PoWorkflowAssignmentService())->getGlobalConfig();
+            if (empty($cfg['success']) && !empty($cfg['error'])) {
+                $this->recipientError = (string) $cfg['error'];
+            }
             // HARD RULE: only daily_reporters — ignore approvers / viewers completely
             $rows = is_array($cfg['daily_reporters'] ?? null) ? $cfg['daily_reporters'] : [];
             $mailCfg = function_exists('config') ? config('mail') : [];
@@ -381,6 +412,7 @@ class PoDailyEsignReportService
                 ];
             }
         } catch (Throwable $e) {
+            $this->recipientError = $e->getMessage();
             error_log('PoDailyEsignReportService resolveRecipients: ' . $e->getMessage());
         }
         return $out;
@@ -642,6 +674,7 @@ HTML;
                 $validated[$k] = $v;
             }
         }
+        $manualApplied = $this->applyManualMappings($validated);
 
         $valid = 0;
         $needReview = 0;
@@ -657,6 +690,7 @@ HTML;
                 'mode' => 'validated',
                 'list_light' => true,
             ],
+            'manual_mappings_applied' => $manualApplied,
             'buckets' => [],
             'errors' => [],
         ];
@@ -762,6 +796,39 @@ HTML;
         ];
     }
 
+    /**
+     * Re-apply saved Manual Map Costing — Classic View does this after validateMany, so without it
+     * manually mapped POs show as Mapping Required in mail.
+     *
+     * @param array<string, array<string,mixed>> $validated
+     * @return array{pos:int,error:?string}
+     */
+    public function applyManualMappings(array &$validated): array
+    {
+        $applied = 0;
+        try {
+            require_once base_path('app/services/PoManualCostingMapService.php');
+            $mapSvc = new PoManualCostingMapService();
+            foreach ($validated as $po => &$payload) {
+                if (!is_array($payload) || empty($payload['records']) || !is_array($payload['records'])) {
+                    continue;
+                }
+                $maps = $mapSvc->listForPo((string) $po);
+                if ($maps === []) {
+                    continue;
+                }
+                $payload['records'] = $mapSvc->applyToRecords((string) $po, $payload['records']);
+                $payload['manual_mappings'] = $maps;
+                $applied++;
+            }
+            unset($payload);
+        } catch (Throwable $e) {
+            error_log('PoDailyEsignReportService applyManualMappings: ' . $e->getMessage());
+            return ['pos' => $applied, 'error' => $e->getMessage()];
+        }
+        return ['pos' => $applied, 'error' => null];
+    }
+
     /** @param array<string,mixed> $payload */
     private function statusFromValidate(array $payload): string
     {
@@ -815,98 +882,11 @@ HTML;
         return 'MAPPING_REQUIRED';
     }
 
-    /** Numeric helper for Classic View-compatible rollup. */
-    private function nVal(mixed $v): ?float
-    {
-        if ($v === null || $v === '') {
-            return null;
-        }
-        if (is_string($v)) {
-            $v = str_replace(',', '', $v);
-        }
-        if (!is_numeric($v)) {
-            return null;
-        }
-        return (float) $v;
-    }
-
-    /** Same bar as existing-view-cache.js hasCostingLink. */
-    private function hasCostingLink(array $r): bool
-    {
-        $matchedKey = trim((string) ($r['matched_line_key'] ?? ''));
-        $costItem = trim((string) ($r['cost_item'] ?? $r['zcost_item'] ?? $r['costing_item_no'] ?? ''));
-        $maktx = trim((string) ($r['maktx'] ?? ''));
-        if (!empty($r['manual_match']) && ($matchedKey !== '' || $costItem !== '' || $maktx !== '')) {
-            return true;
-        }
-        if ($matchedKey !== '' || $costItem !== '') {
-            return true;
-        }
-        $quote = trim((string) ($r['costing_quotation_no'] ?? $r['matched_quotation'] ?? ''));
-        $hasBudget = ($this->nVal($r['budget_cost_per_gmt'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_cost_per_piece'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['total_inr'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['expected_unit_cost'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_inr'] ?? null) ?? 0) > 0;
-        return $quote !== '' && $hasBudget;
-    }
-
-    /** Same bar as existing-view-cache.js needsMapping. */
-    private function needsMapping(array $r): bool
-    {
-        $hasBudget = ($this->nVal($r['budget_cost_per_gmt'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_cost_per_piece'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['total_inr'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['expected_unit_cost'] ?? null) ?? 0) > 0
-            || ($this->nVal($r['budget_inr'] ?? null) ?? 0) > 0;
-        if (!$hasBudget && empty($r['manual_match']) && trim((string) ($r['matched_line_key'] ?? '')) === '') {
-            $onlyQuote = trim((string) ($r['costing_quotation_no'] ?? $r['matched_quotation'] ?? '')) !== ''
-                && trim((string) ($r['cost_item'] ?? $r['zcost_item'] ?? $r['costing_item_no'] ?? '')) === '';
-            if ($onlyQuote || !$this->hasCostingLink($r)) {
-                return true;
-            }
-        }
-        if ($this->hasCostingLink($r)) {
-            return false;
-        }
-        return true;
-    }
-
-    /** Per-row status — matches Classic View existing-view-cache.js rowStatusOf. */
+    /** Per-row status — same as Classic View (existing-view-cache.js rowStatusOf). */
     private function rowStatusBucket(array $r): string
     {
-        if ($this->needsMapping($r) || !$this->hasCostingLink($r)) {
-            return 'mapping';
-        }
-        $piece = $this->nVal($r['budget_cost_per_piece'] ?? $r['budget_cost_per_garment'] ?? null);
-        $tot = $this->nVal($r['total_inr'] ?? $r['cost_total_inr'] ?? $r['budget_inr'] ?? null);
-        $gmt = $this->nVal($r['budget_cost_per_gmt'] ?? $r['expected_unit_cost'] ?? null);
-        $budget = ($piece !== null && $piece > 0) ? $piece
-            : (($tot !== null && $tot > 0) ? $tot
-            : (($gmt !== null && $gmt > 0) ? $gmt : null));
-        $actual = $this->nVal($r['actual_cost'] ?? $r['po_unit_cost'] ?? $r['porate'] ?? $r['net_price'] ?? null);
-
-        if ($budget !== null && $budget > 0 && $actual !== null && $actual > 0) {
-            return ($actual > $budget + 0.005) ? 'review' : 'ok';
-        }
-
-        $st = strtoupper(str_replace(' ', '_', trim((string) ($r['status'] ?? ''))));
-        if ($st === 'PASS' || $st === 'VALID') {
-            return 'ok';
-        }
-        if ($st === 'NEEDS_REVIEW' || $st === 'AMBIGUOUS' || $st === 'EXCEPTION' || $st === 'FAIL'
-            || str_contains($st, 'REVIEW') || str_contains($st, 'NEED') || str_contains($st, 'WARN')) {
-            return 'review';
-        }
-        $vr = (string) ($r['validation_result'] ?? '');
-        if (preg_match('/^pass\b/i', $vr)) {
-            return 'ok';
-        }
-        $vrU = strtoupper($vr);
-        if (str_contains($vrU, 'MAP') || str_contains($vrU, 'NOT_MATCH') || str_contains($vrU, 'UNMATCH')) {
-            return 'mapping';
-        }
-        return 'review';
+        require_once base_path('app/services/PoCostingValidation/ClassicViewRowStatus.php');
+        return ClassicViewRowStatus::of($r);
     }
 
     /** @param array<string,mixed> $payload */

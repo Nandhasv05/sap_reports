@@ -1,0 +1,405 @@
+{
+  "info": {
+    "_postman_id": "evolv-sap-odata-all-apis",
+    "name": "EVOLV — SAP OData APIs (all)",
+    "description": "Every SAP OData endpoint used by sap_reports (config/sap.php + services).\n\n**Auth:** Basic Auth at collection level → set `sapUser` / `sapPassword` once (Collection → Variables). Every request inherits it.\n\n**Hosts:** `sapBase` = Production (default). Switch to `sapDevBase` for testing write calls.\n\n**Sample values:** change `po`, `so`, `quotation`, `material`, `plant`, `fromDate`, `toDate` in Collection → Variables.\n\n**⚠ POST requests write to SAP** (PO Approve / Revert). Prefer `sapDevBase`. A pre-request script fetches the `X-CSRF-Token` automatically.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      { "key": "username", "value": "{{sapUser}}", "type": "string" },
+      { "key": "password", "value": "{{sapPassword}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "sapBase", "value": "http://app-prod.evolvclothing.com:8000" },
+    { "key": "sapDevBase", "value": "http://app-dev.evolvclothing.com:8000" },
+    { "key": "sapUser", "value": "APIUSER" },
+    { "key": "sapPassword", "value": "", "description": "Set the SAP API password here (same as config/sap.php)." },
+    { "key": "po", "value": "4000008721" },
+    { "key": "poPadded", "value": "4000008721", "description": "10-digit PO (left-pad with zeros if shorter)." },
+    { "key": "so", "value": "4678" },
+    { "key": "soPadded", "value": "0000004678" },
+    { "key": "quotation", "value": "22006937" },
+    { "key": "material", "value": "95ELSKNIELSWHT##25D" },
+    { "key": "plant", "value": "P002" },
+    { "key": "fromDate", "value": "2026-12-01" },
+    { "key": "toDate", "value": "2026-12-10" },
+    { "key": "requestId", "value": "100001" }
+  ],
+  "item": [
+    {
+      "name": "1) PO Validation / Costing — Z_QuotationZCostCom",
+      "item": [
+        {
+          "name": "Particular PO — costing lines (to_Fabric / to_Trim / to_Packing / to_Special)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/Z_QuotationZCostCom?$filter=PurchaseOrder eq '{{po}}'&$expand=to_Fabric,to_Trim,to_Packing,to_Special&$format=json",
+            "description": "Used by PoCostValidationService::validate / validateMany (Classic View, Released PO, PO Costing)."
+          }
+        },
+        {
+          "name": "Released list — all NotApproved PO lines",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/Z_QuotationZCostCom?$filter=ApprovedStatus eq 'NOTAPPROVED'&$format=json",
+            "description": "PoCostValidationService::listNotApprovedPurchaseOrders — Classic View / Daily Report list (then filtered to po_release_log = Released)."
+          }
+        },
+        {
+          "name": "PO ApprovedStatus only",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/Z_QuotationZCostCom?$filter=PurchaseOrder eq '{{po}}'&$select=PurchaseOrder,ApprovedStatus&$format=json",
+            "description": "SapPurchaseOrderService — Approved / NotApproved check."
+          }
+        },
+        {
+          "name": "PO charges + GST (to_Cond / to_GST)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/Z_QuotationZCostCom?$filter=PurchaseOrder eq '{{po}}'&$expand=to_Cond,to_GST&$top=1&$format=json",
+            "description": "Other / Freight / MOQ / Screen / Bank (to_Cond) + SGST / CGST / IGST (to_GST). Same values as PO PDF footer."
+          }
+        },
+        {
+          "name": "PO conditions — ZI_PO_CONDITION_HUB",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/ZI_PO_CONDITION_HUB?$filter=PurchaseOrder eq '{{poPadded}}'&$format=json",
+            "description": "Fallback for charges when to_Cond is empty."
+          }
+        },
+        {
+          "name": "PO GST total — ZI_PO_GST_TOTAL",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/ZI_PO_GST_TOTAL('{{po}}')?$format=json",
+            "description": "sgst / cgst / igst / waers for one PO."
+          }
+        },
+        {
+          "name": "$metadata",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{sapBase}}/sap/opu/odata/sap/Z_QUOTATIONZCOSTCOM_CDS/$metadata"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2) Purchase Order — ZI_PurchaseOrderAPI_HUB",
+      "item": [
+        {
+          "name": "PO lines by PO number",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_PURCHASEORDERAPI_HUB_CDS/ZI_PurchaseOrderAPI_HUB?$filter=PurchaseOrder eq '{{po}}'&$format=json",
+            "description": "Purchase Order Report (SapPurchaseOrderService)."
+          }
+        },
+        {
+          "name": "PO net value (PDF Sub Total)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_PURCHASEORDERAPI_HUB_CDS/ZI_PurchaseOrderAPI_HUB?$filter=PurchaseOrder eq '{{poPadded}}'&$select=PurchaseOrder,PurchaseOrderItem,NetPriceAmount,DocumentCurrency&$format=json",
+            "description": "Σ NetPriceAmount per item = PDF Sub Total (Excluding Tax)."
+          }
+        },
+        {
+          "name": "$metadata",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_PURCHASEORDERAPI_HUB_CDS/$metadata"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3) PO PDF & Approval — ZCOST_SRV",
+      "item": [
+        {
+          "name": "PO PDF (binary) — POPDFSet",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/pdf" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZCOST_SRV/POPDFSet(EBELN='{{poPadded}}')/$value",
+            "description": "Returns the SAP PO PDF. Use Postman 'Send and Download' to save it."
+          }
+        },
+        {
+          "name": "⚠ PO Approve (Pass PO) — POApprovalSet [WRITES SAP]",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Fetch X-CSRF-Token (cookies are kept by Postman's cookie jar)",
+                  "const base = pm.request.url.toString().split('/sap/opu/odata/')[0];",
+                  "pm.sendRequest({",
+                  "  url: base + '/sap/opu/odata/sap/ZCOST_SRV/',",
+                  "  method: 'GET',",
+                  "  header: { 'X-CSRF-Token': 'Fetch', 'Accept': 'application/json',",
+                  "    'Authorization': 'Basic ' + btoa(pm.collectionVariables.get('sapUser') + ':' + pm.collectionVariables.get('sapPassword')) }",
+                  "}, (err, res) => {",
+                  "  if (err) { console.log(err); return; }",
+                  "  const token = res.headers.get('x-csrf-token');",
+                  "  if (token) pm.request.headers.upsert({ key: 'X-CSRF-Token', value: token });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestId\": \"{{requestId}}\",\n  \"ApprovalToItems\": [\n    {\n      \"RequestId\": \"{{requestId}}\",\n      \"Ebeln\": \"{{poPadded}}\",\n      \"Value\": \"X\"\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{sapDevBase}}/sap/opu/odata/sap/ZCOST_SRV/POApprovalSet",
+            "description": "Value \"X\" = Approve. Response MessageType S = approved, E = failed. Defaults to DEV host — change to {{sapBase}} only when you really want to approve on Production."
+          }
+        },
+        {
+          "name": "⚠ PO Revert (SAP Revert) — POApprovalSet [WRITES SAP]",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const base = pm.request.url.toString().split('/sap/opu/odata/')[0];",
+                  "pm.sendRequest({",
+                  "  url: base + '/sap/opu/odata/sap/ZCOST_SRV/',",
+                  "  method: 'GET',",
+                  "  header: { 'X-CSRF-Token': 'Fetch', 'Accept': 'application/json',",
+                  "    'Authorization': 'Basic ' + btoa(pm.collectionVariables.get('sapUser') + ':' + pm.collectionVariables.get('sapPassword')) }",
+                  "}, (err, res) => {",
+                  "  if (err) { console.log(err); return; }",
+                  "  const token = res.headers.get('x-csrf-token');",
+                  "  if (token) pm.request.headers.upsert({ key: 'X-CSRF-Token', value: token });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestId\": \"{{requestId}}\",\n  \"ApprovalToItems\": [\n    {\n      \"RequestId\": \"{{requestId}}\",\n      \"Ebeln\": \"{{poPadded}}\",\n      \"Value\": \"\"\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{sapDevBase}}/sap/opu/odata/sap/ZCOST_SRV/POApprovalSet",
+            "description": "Value \"\" (empty) = Revert to NotApproved."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4) ZCOST Costing Sheet — ZCOSTHSet",
+      "item": [
+        {
+          "name": "Costing sheet by Sales Order (Vbeln) + sections",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZCOST_SRV/ZCOSTHSet?$filter=Vbeln eq '{{quotation}}'&$expand=to_Fabric,to_Trim,to_Special,to_Packing&$format=json",
+            "description": "SapCostService / ZCOST app. Vbeln = quotation / sales document number."
+          }
+        },
+        {
+          "name": "$metadata",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZCOST_SRV/$metadata"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5) Quotation ↔ Sales Order — ZI_QuotationSalesOrder_HUB",
+      "item": [
+        {
+          "name": "By document (Quotation / SalesOrder / FollowOnDocument)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_QUOTATIONSALESORDER_HUB_CDS/ZI_QuotationSalesOrder_HUB?$filter=Quotation eq '{{quotation}}' or SalesOrder eq '{{quotation}}' or FollowOnDocument eq '{{quotation}}'&$format=json"
+          }
+        },
+        {
+          "name": "By quotation date range",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_QUOTATIONSALESORDER_HUB_CDS/ZI_QuotationSalesOrder_HUB?$filter=QuotationDate ge datetime'{{fromDate}}T00:00:00' and QuotationDate le datetime'{{toDate}}T23:59:59'&$format=json"
+          }
+        },
+        {
+          "name": "Quotation → SO link (select)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_QUOTATIONSALESORDER_HUB_CDS/ZI_QuotationSalesOrder_HUB?$filter=Quotation eq '{{quotation}}'&$select=Quotation,QuotationItem,SalesOrder,FollowOnDocument&$format=json",
+            "description": "PO Costing step 2 (PoCostValidationService)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6) Sales — ZI_SaleOrderItems / ZI_SalesApi_HUB",
+      "item": [
+        {
+          "name": "Sale order items by creation date",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_SALEORDERITEMS_CDS/ZI_SaleOrderItems?$filter=CreationDate ge datetime'{{fromDate}}T00:00:00' and CreationDate le datetime'{{toDate}}T23:59:59'&$format=json",
+            "description": "Sales Dashboard (SapSalesService)."
+          }
+        },
+        {
+          "name": "Sale order items by SO",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_SALEORDERITEMS_CDS/ZI_SaleOrderItems?$filter=SalesOrder eq '{{so}}' or SalesOrder eq '{{soPadded}}'&$format=json"
+          }
+        },
+        {
+          "name": "Sales API hub by SO",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_SALESAPI_HUB_CDS/ZI_SalesApi_HUB?$filter=SalesOrder eq '{{so}}' or SalesOrder eq '{{soPadded}}'&$format=json"
+          }
+        },
+        {
+          "name": "Sales API hub by creation date",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_SALESAPI_HUB_CDS/ZI_SalesApi_HUB?$filter=CreationDate ge datetime'{{fromDate}}T00:00:00' and CreationDate le datetime'{{toDate}}T23:59:59'&$format=json"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7) Fabric / Trims Utilization — ZBUSINESS_API_SRV",
+      "item": [
+        {
+          "name": "Fabric utilization by SO",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZBUSINESS_API_SRV/FABRIC_UTILIZATIONSet?$filter=SalesOrder eq '{{so}}'&$format=json"
+          }
+        },
+        {
+          "name": "Trims utilization by SO",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZBUSINESS_API_SRV/TRIMS_UTILIZATIONSet?$filter=SalesOrder eq '{{so}}'&$format=json"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8) Production — ZPROD_NEWSet",
+      "item": [
+        {
+          "name": "Production by SO + Plant",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZBUSINESS_API_SRV/ZPROD_NEWSet?$filter=SalesOrder eq '{{so}}' and Plant eq '{{plant}}'&$format=json",
+            "description": "Plants used: P002, P003, P004."
+          }
+        },
+        {
+          "name": "SO + Plant list by creation date",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZBUSINESS_API_SRV/ZPROD_NEWSet?$filter=Creationdate ge datetime'{{fromDate}}T00:00:00' and Creationdate le datetime'{{toDate}}T23:59:59'&$select=Salesorder,Plant&$format=json"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9) Procurement — ProcurementDashboardSet",
+      "item": [
+        {
+          "name": "Procurement by Sales Doc (+ PR set)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZBUSINESS_API_SRV/ProcurementDashboardSet?$filter=SalesDoc eq '{{soPadded}}'&$expand=ProcurementPRSet&$format=json"
+          }
+        },
+        {
+          "name": "PR set for one component (navigation)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZBUSINESS_API_SRV/ProcurementDashboardSet(SalesDoc='{{soPadded}}',ComponentMaterial='{{material}}')/ProcurementPRSet?$format=json"
+          }
+        },
+        {
+          "name": "ZBUSINESS_API_SRV $metadata",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZBUSINESS_API_SRV/$metadata"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10) Components & Material",
+      "item": [
+        {
+          "name": "COOIS components by SO — ZC_COOISComp_Hub",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZC_COOISCOMP_HUB_CDS/ZC_COOISComp_Hub?$filter=SalesOrder eq '{{so}}'&$format=json"
+          }
+        },
+        {
+          "name": "Material master by Product — ZI_MaterialAPI_HUB",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{sapBase}}/sap/opu/odata/sap/ZI_MATERIALAPI_HUB_CDS/ZI_MaterialAPI_HUB?$filter=Product eq '{{material}}'&$format=json"
+          }
+        }
+      ]
+    }
+  ]
+}

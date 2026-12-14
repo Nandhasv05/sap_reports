@@ -98,8 +98,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 12px 16px 14px;
+    gap: 6px;
+    padding: 4px 4px 4px 0;
     overflow: hidden;
     background: transparent;
 }
@@ -232,8 +232,74 @@
     .eve-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* Compact KPI chips inside the table toolbar (between row count and actions) */
+.eve-toolbar:has(.eve-metrics.is-inline) {
+    flex-wrap: nowrap;
+}
+.eve-toolbar:has(.eve-metrics.is-inline) .eve-row-count,
+.eve-toolbar:has(.eve-metrics.is-inline) .eve-toolbar-actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+}
+.eve-toolbar:has(.eve-metrics.is-inline) {
+    container-type: inline-size;
+    container-name: evetb;
+}
+.eve-metrics.is-inline {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.eve-metrics.is-inline .eve-met {
+    flex-shrink: 0;
+    gap: 6px;
+    padding: 4px 9px 4px 5px;
+    border-radius: 10px;
+    box-shadow: none;
+    animation: none;
+}
+.eve-metrics.is-inline .eve-met:hover {
+    transform: none;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+.eve-metrics.is-inline .eve-met-ico {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    font-size: 15px !important;
+    box-shadow: none;
+}
+.eve-metrics.is-inline .eve-met-body { gap: 0; }
+.eve-metrics.is-inline .eve-met-label {
+    font-size: 0.58rem;
+    letter-spacing: 0.04em;
+}
+.eve-metrics.is-inline .eve-met strong {
+    font-size: 0.86rem;
+}
+
+/* Not enough room for chips + labelled buttons → icon-only buttons (name stays in the tooltip) */
+@container evetb (max-width: 1380px) {
+    .eve-toolbar-actions { gap: 6px; }
+    .eve-toolbar-actions .eve-tb-btn { padding: 7px 8px; gap: 0; }
+    .eve-toolbar-actions .eve-tb-btn > span:not(.material-icons-round),
+    .eve-toolbar-actions .eve-tb-chevron { display: none; }
+}
+/* Still tight → drop chip icons */
+@container evetb (max-width: 1060px) {
+    .eve-metrics.is-inline .eve-met-ico { display: none; }
+    .eve-metrics.is-inline .eve-met { padding: 4px 8px; }
+}
+/* Very narrow → let the toolbar wrap instead of hiding anything */
+@container evetb (max-width: 900px) {
+    .eve-metrics.is-inline { flex-wrap: wrap; }
+}
+
 .eve-card {
-    flex: 1;
+    flex: 0 1 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -249,7 +315,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 10px 14px;
+    padding: 6px 8px;
     border-bottom: 1px solid #e2e8f0;
     background: #fff;
     flex-shrink: 0;
@@ -295,7 +361,8 @@
 .eve-col-dropdown .eve-tb-btn,
 .eve-tb-btn.is-pdf,
 .eve-tb-btn.is-sent,
-.eve-tb-btn.is-remarks {
+.eve-tb-btn.is-remarks,
+.eve-tb-btn.is-fullscreen {
     border-color: #cbd5e1;
     background: #fff;
     color: #334155;
@@ -304,7 +371,8 @@
 .eve-col-dropdown .eve-tb-btn:hover:not(:disabled),
 .eve-tb-btn.is-pdf:hover:not(:disabled),
 .eve-tb-btn.is-sent:hover:not(:disabled),
-.eve-tb-btn.is-remarks:hover:not(:disabled) {
+.eve-tb-btn.is-remarks:hover:not(:disabled),
+.eve-tb-btn.is-fullscreen:hover:not(:disabled) {
     background: #f8fafc;
     border-color: #94a3b8;
     color: #0f172a;
@@ -313,6 +381,24 @@
 .eve-tb-btn.is-pdf .material-icons-round { color: #be123c; }
 .eve-tb-btn.is-sent .material-icons-round { color: #2563eb; }
 .eve-tb-btn.is-remarks .material-icons-round { color: #7c3aed; }
+.eve-tb-btn.is-fullscreen .material-icons-round { color: #0f766e; }
+
+/* Full screen: table card covers the viewport (popups/modals at z-index 1200+ stay on top) */
+body.eve-is-fullscreen { overflow: hidden; }
+body.eve-is-fullscreen .eve-card {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    background: #fff;
+}
+body.eve-is-fullscreen .eve-table-wrap,
+body.eve-is-fullscreen .eve-table-scroll {
+    flex: 1 1 auto;
+}
 .eve-col-menu {
     position: absolute;
     top: calc(100% + 6px);
@@ -414,17 +500,16 @@
 }
 
 .eve-table-wrap {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-height: 0;
-    height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding: 0 12px 12px;
+    padding: 0 4px 4px;
     background: #fff;
 }
 .eve-table-scroll {
-    flex: 1;
+    flex: 0 1 auto;
     min-height: 0;
     overflow: auto;
     border: 1px solid #c7d2fe;
@@ -475,6 +560,54 @@
 .eve-table thead th:last-child {
     border-right: 0 !important;
 }
+
+/* Three-row header: Data Source (grouped) / Description / Column Name — each row sticks under the previous one */
+.eve-table thead tr.eve-head-group th,
+.eve-table thead tr.eve-head-descs th {
+    box-sizing: border-box;
+    height: 28px;
+    padding: 5px 12px;
+    vertical-align: middle;
+    border-bottom: 1px solid #a5b4fc !important;
+}
+.eve-table thead tr.eve-head-group th {
+    top: 0;
+    z-index: 7;
+    text-align: center;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    color: #fff !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.55) !important;
+}
+.eve-table thead tr.eve-head-descs th {
+    top: 28px;
+    z-index: 6;
+    font-size: 0.62rem;
+    font-weight: 700;
+    background: #eef2ff !important;
+    color: #475569 !important;
+}
+.eve-table thead tr.eve-head-names th {
+    top: 56px;
+    z-index: 5;
+}
+/* Data-source colours (group row solid, description / name rows keep a tinted bar of the same hue) */
+.eve-table thead th.eve-grp-hdr   { --eve-g: #475569; --eve-gt: #f1f5f9; }
+.eve-table thead th.eve-grp-quo   { --eve-g: #0891b2; --eve-gt: #ecfeff; }
+.eve-table thead th.eve-grp-so    { --eve-g: #7c3aed; --eve-gt: #f5f3ff; }
+.eve-table thead th.eve-grp-coois { --eve-g: #db2777; --eve-gt: #fdf2f8; }
+.eve-table thead th.eve-grp-po    { --eve-g: #16a34a; --eve-gt: #f0fdf4; }
+.eve-table thead th.eve-grp-bom   { --eve-g: #ea580c; --eve-gt: #fff7ed; }
+.eve-table thead th.eve-grp-calc,
+.eve-table thead th.eve-grp-calc2 { --eve-g: #2563eb; --eve-gt: #eff6ff; }
+.eve-table thead th.eve-grp-zcost { --eve-g: #b45309; --eve-gt: #fffbeb; }
+.eve-table thead tr.eve-head-group th { background: var(--eve-g) !important; }
+.eve-table thead tr.eve-head-descs th,
+.eve-table thead tr.eve-head-names th {
+    background: var(--eve-gt) !important;
+    border-bottom-color: var(--eve-g) !important;
+}
+.eve-table thead tr.eve-head-names th { border-bottom-width: 3px !important; }
 .eve-table td.num,
 .eve-table th.num {
     text-align: right;
@@ -546,6 +679,32 @@
     background: #334155 !important;
     color: #fff !important;
     box-shadow: 2px 0 0 #334155;
+}
+.eve-sum-toggle,
+.psc-ex-sum-toggle {
+    all: unset;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    width: 100%;
+}
+.eve-sum-toggle-chev,
+.psc-ex-sum-toggle-chev {
+    display: inline-block;
+    transition: transform .15s ease;
+    font-size: 0.85em;
+}
+tr.is-subtotal.is-open .eve-sum-toggle-chev,
+tr.is-subtotal.is-open .psc-ex-sum-toggle-chev {
+    transform: rotate(90deg);
+}
+.eve-sum-toggle:focus-visible,
+.psc-ex-sum-toggle:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
 }
 .eve-table tr.eve-sum-row.is-charge .eve-sum-label {
     background: #e2e8f0 !important;
@@ -647,7 +806,7 @@
 
 @media (max-width: 900px) {
     .eve-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .eve-main { padding: 10px; }
+    .eve-main { padding: 4px; }
 }
 
 /*

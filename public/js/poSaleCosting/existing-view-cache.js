@@ -134,6 +134,11 @@
         if (needsMapping(r) || !hasCostingLink(r)) {
             return { key: 'mapping', label: 'Mapping Required', cls: 'is-mapping' };
         }
+        // Server cost-variance verdict wins: PO rate is in PO currency (USD…) while budget is INR,
+        // so the raw actual-vs-budget check below can call an over-limit row "Valid".
+        if (String(r.status || '').toUpperCase().replace(/\s+/g, '_') === 'EXCEPTION') {
+            return { key: 'review', label: 'Need to Review', cls: 'is-review' };
+        }
         const budget = budgetForCompare(r);
         const actual = actualForCompare(r);
         if (budget !== null && budget > 0 && actual !== null && actual > 0) {

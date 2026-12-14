@@ -437,7 +437,7 @@ $activePanel = 'sale';
         <div class="pcw-formula-formula" id="pscFormulaExpr" hidden>
             <div class="pcw-formula-formula-label">
                 <span class="pcw-formula-sigma" aria-hidden="true">Σ</span>
-                SAP API COLUMN
+                <span id="pscFormulaExprLabel">SAP API COLUMN</span>
             </div>
             <code id="pscFormulaExprText"></code>
         </div>

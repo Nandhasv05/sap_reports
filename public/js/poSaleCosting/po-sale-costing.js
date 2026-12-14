@@ -58,6 +58,8 @@
         }
         let derived = null;
         if (fgBom > 0 && reqBom > 0) derived = reqBom / fgBom;
+        // CONSUMPTION = Component Req. Qty ÷ FG QTY whenever both exist — SAP TEMPFIN value is fallback only
+        if (derived !== null && derived > 0) return snapQty(derived, 4);
         const soQty = nVal(r?.so_qty) ?? nVal(r?.prwise_so_qty) ?? nVal(r?.sale_order_quantity);
         const fromSo = (soQty && soQty > 0 && reqBom > 0) ? (reqBom / soQty) : null;
 
@@ -94,10 +96,10 @@
         if (fgBom > 0 && cons > 0) return snapQty(fgBom * cons, 4);
         return snapQty(reqBom, 4);
     }
-    function resolveBomSoWiseQty(orderQty, totalReq, peerSoQty) {
-        if (!(peerSoQty > 0) || !(totalReq > 0)) return 0;
-        const allocBase = Math.min(Number(orderQty) || 0, peerSoQty);
-        return snapQty((allocBase * totalReq) / peerSoQty, 4);
+    /** SO Wise QTY = PO QTY × Component Req. Qty ÷ Total SO QTY (not capped — splits the full PO qty). */
+    function resolveBomSoWiseQty(orderQty, reqShare, peerSoQty) {
+        if (!(peerSoQty > 0) || !(reqShare > 0)) return 0;
+        return snapQty(((Number(orderQty) || 0) * reqShare) / peerSoQty, 4);
     }
     const digits = (v) => String(v ?? '').replace(/\D/g, '');
     const fmtDate = (iso) => {
@@ -283,9 +285,9 @@
             desc: 'Total SO QTY = sum of ReqBOMQuantity across SO lines for this PO item.',
         },
         so_wise_qty: {
-            api: 'OrderQuantity × Total Req.Qty with Consumption / Total SO QTY',
+            api: 'OrderQuantity × Component Req. Qty / Total SO QTY',
             source: 'Z_QuotationZCostCom',
-            desc: 'SO Wise QTY = OrderQuantity × Total Req.Qty with Consumption ÷ Total SO QTY.',
+            desc: 'SO Wise QTY = PO QTY × Component Req. Qty ÷ Total SO QTY.',
         },
         so_wise_value: {
             api: 'Per Rate (PO) × SO Wise QTY × CONV',
@@ -337,6 +339,11 @@
         ouom: { api: 'PurchaseOrderQuantityUnit', source: 'Z_QuotationZCostCom', desc: 'PO quantity unit.' },
         po_currency: { api: 'DocumentCurrency', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO document currency (PO_CURRENCY).' },
         budget_inr: { api: 'TOTALINR', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS / TEMPFIN', desc: 'Budget total in INR (BUDGET_INR / TOTALINR).' },
+        cost_description: {
+            api: 'MaterialDescription (zCOST line)',
+            source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
+            desc: 'Budget Material Description = description of the matched zCOST costing line.',
+        },
         budget_currency: {
             api: 'CURUNIT',
             source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS',
@@ -745,43 +752,59 @@
     }
 
     /** Sale Order Wise / Exiting view columns — hide/save + filters */
+    // Order follows data source: PO header → Quotation → SO → COOIS → PO → BOM → CALCULATION → ZCOST → CALCULATION
+    // grp = data source band (header row 1), desc = description (row 2), label = column name (row 3)
     const EXITING_COLS = [
-        { id: 'pono', label: 'PO Number' },
-        { id: 'po_date', label: 'PO Date' },
-        { id: 'poitem', label: 'PO Item' },
-        { id: 'salordno', label: 'Sale Order' },
-        { id: 'quotation', label: 'Quotation' },
-        { id: 'style', label: 'FG Material' },
-        { id: 'fg_material_desc', label: 'FG Material Description' },
-        { id: 'so_qty', label: 'FG Qty', numeric: true },
-        { id: 'fg_qty_bom', label: 'FG QTY (as per BOM)', numeric: true },
-        { id: 'material', label: 'PO Material' },
-        { id: 'mat_desc', label: 'PO Material Description' },
-        { id: 'matgroup', label: 'PO Material Group' },
-        { id: 'required_qty_bom', label: 'Component Req. Qty (as per BOM)', numeric: true },
-        { id: 'consumption', label: 'CONSUMPTION', numeric: true },
-        { id: 'total_req_with_cons', label: 'Total Req.Qty', numeric: true },
-        { id: 'tot_poqty', label: 'PO QTY', numeric: true },
-        { id: 'total_so_qty', label: 'Total SO QTY', numeric: true },
-        { id: 'so_wise_qty', label: 'SO Wise QTY', numeric: true },
-        { id: 'so_wise_value', label: 'SO Wise PO Value', numeric: true },
-        { id: 'ouom', label: 'UOM' },
-        { id: 'per_rate', label: 'Per Rate', numeric: true },
-        { id: 'totvalue', label: 'Total Value', numeric: true },
-        { id: 'po_currency', label: 'PO Currency' },
-        { id: 'budgeted_cons', label: 'Budget Consumption', numeric: true },
-        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true },
-        { id: 'budget_currency', label: 'Budget Currency' },
-        { id: 'budget_conv_rt', label: 'Budget Conv RT', numeric: true },
-        { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true },
-        { id: 'conv', label: 'CONV', numeric: true },
-        { id: 'buom', label: 'BUOM' },
-        { id: 'porate', label: 'PO Rate', numeric: true },
-        { id: 'actual_cost', label: 'Actual cost', numeric: true },
-        { id: 'status', label: 'Status' },
+        { id: 'pono', label: 'PO Number', grp: 'hdr', desc: 'PO Number' },
+        { id: 'po_date', label: 'PO Date', grp: 'hdr', desc: 'PO Date' },
+        { id: 'poitem', label: 'PO Item', grp: 'hdr', desc: 'PO Item' },
+        { id: 'quotation', label: 'Quotation', grp: 'quo', desc: 'Quotation' },
+        { id: 'salordno', label: 'Sale Order', grp: 'so', desc: 'Sale Order Number' },
+        { id: 'style', label: 'FG Material', grp: 'so', desc: 'Sale Order Header Material' },
+        { id: 'fg_material_desc', label: 'FG Material Description', grp: 'so', desc: 'FG Material Description' },
+        { id: 'so_qty', label: 'FG Qty', numeric: true, grp: 'so', desc: 'FG Qty as per Sale Order' },
+        { id: 'fg_qty_bom', label: 'FG QTY (as per BOM)', numeric: true, grp: 'coois', desc: 'FG Qty as per BOM Header' },
+        { id: 'material', label: 'PO Material', grp: 'po', desc: 'PO Material' },
+        { id: 'mat_desc', label: 'PO Material Description', grp: 'po', desc: 'PO Material Description' },
+        { id: 'matgroup', label: 'PO Material Group', grp: 'po', desc: 'PO Material Group' },
+        { id: 'tot_poqty', label: 'PO QTY', numeric: true, grp: 'po', desc: 'PO Qty' },
+        { id: 'ouom', label: 'UOM', grp: 'po', desc: 'UOM' },
+        { id: 'per_rate', label: 'Per Rate', numeric: true, grp: 'po', desc: 'Per Rate' },
+        { id: 'totvalue', label: 'Total Value', numeric: true, grp: 'po', desc: 'Total Amount' },
+        { id: 'po_currency', label: 'PO Currency', grp: 'po', desc: 'Currency (PO)' },
+        { id: 'required_qty_bom', label: 'Component Req. Qty (as per BOM)', numeric: true, grp: 'bom', desc: 'Component Req. Qty' },
+        { id: 'consumption', label: 'CONSUMPTION', numeric: true, grp: 'calc', desc: 'Consumption' },
+        { id: 'total_req_with_cons', label: 'Total Req.Qty', numeric: true, grp: 'calc', desc: 'Total Req. Qty with Cons' },
+        { id: 'total_so_qty', label: 'Total SO QTY', numeric: true, grp: 'calc', desc: 'Total SO Req. Qty' },
+        { id: 'so_wise_qty', label: 'SO Wise QTY', numeric: true, grp: 'calc', desc: 'SO Wise PO Qty' },
+        { id: 'so_wise_value', label: 'SO Wise PO Value', numeric: true, grp: 'calc', desc: 'SO Wise PO Value' },
+        { id: 'cost_description', label: 'Material Description', grp: 'zcost', desc: 'Budget Material Description' },
+        { id: 'budgeted_cons', label: 'Budget Consumption', numeric: true, grp: 'zcost', desc: 'ZCOST (Gross)' },
+        { id: 'budget_conv_rt', label: 'Budget Conv RT', numeric: true, grp: 'zcost', desc: 'ZCOST (E.Curr)' },
+        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true, grp: 'zcost', desc: 'ZCOST (P.Price)' },
+        { id: 'budget_currency', label: 'Budget Currency', grp: 'zcost', desc: 'ZCOST (Curr)' },
+        { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true, grp: 'zcost', desc: 'ZCOST (Total in INR)' },
+        { id: 'buom', label: 'BUOM', grp: 'zcost', desc: 'Budget UOM' },
+        { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
+        { id: 'porate', label: 'PO Rate', numeric: true, grp: 'calc2', desc: 'PO Rate' },
+        { id: 'actual_cost', label: 'Actual cost', numeric: true, grp: 'calc2', desc: 'Actual Cost' },
+        { id: 'porate_inr', label: 'PO Rate (INR)', numeric: true, grp: 'calc2', desc: 'PO Rate in INR' },
+        { id: 'actual_cost_inr', label: 'Actual Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual Cost in INR' },
+        { id: 'status', label: 'Status', grp: 'calc2', desc: 'Validation Status' },
     ];
+    const EXITING_GROUP_LABEL = {
+        hdr: 'PO HEADER',
+        quo: 'QUOTATION',
+        so: 'SO DATA',
+        coois: 'COOIS',
+        po: 'PO DATA',
+        bom: 'BOM',
+        calc: 'CALCULATION',
+        zcost: 'ZCOST',
+        calc2: 'CALCULATION',
+    };
     const EXITING_COL_STORAGE = 'psc_exiting_hidden_cols_v1';
-    const EXITING_COL_ORDER_STORAGE = 'psc_exiting_col_order_v1';
+    const EXITING_COL_ORDER_STORAGE = 'psc_exiting_col_order_v3';
     let exitingHiddenCols = [];
     let exitingColOrder = EXITING_COLS.map((c) => c.id);
     let exitingFiltersOpen = false;
@@ -799,8 +822,14 @@
             seen.add(id);
             next.push(id);
         });
-        EXITING_COLS.forEach((c) => {
-            if (!seen.has(c.id)) next.push(c.id);
+        // Columns added after the user saved an order go next to their default neighbour, not at the end
+        EXITING_COLS.forEach((c, idx) => {
+            if (seen.has(c.id)) return;
+            const prev = idx > 0 ? EXITING_COLS[idx - 1].id : null;
+            const at = prev ? next.indexOf(prev) : -1;
+            if (at >= 0) next.splice(at + 1, 0, c.id);
+            else next.push(c.id);
+            seen.add(c.id);
         });
         return next;
     }
@@ -864,6 +893,7 @@
         const order = exitingColOrder.length ? exitingColOrder : loadExitingColOrder();
         applyDataColOrder($('pscExitingTable'), order);
         applyDataColOrder($('pscExitingModalTable'), order);
+        refreshExitingGroupBands();
     }
 
     function saveExitingHiddenCols(ids) {
@@ -905,6 +935,7 @@
         style.textContent = hidden
             .map((id) => `.psc-exiting-table [data-col-id="${id}"]{display:none !important;}`)
             .join('\n');
+        refreshExitingGroupBands();
         ['pscExitingColBtn', 'pscExitingModalColBtn'].forEach((id) => {
             $(id)?.classList.toggle('is-active', hidden.length > 0);
         });
@@ -929,10 +960,36 @@
         applyExitingRowFilters(table);
     }
 
+    /** Row 1 — data source bands. Follows current column order; hidden columns are not counted. */
+    function exitingGroupBandsHtml() {
+        const hidden = new Set(exitingHiddenCols.length ? exitingHiddenCols : loadExitingHiddenCols());
+        const bands = [];
+        getExitingOrderedCols().forEach((c) => {
+            if (hidden.has(c.id)) return;
+            const last = bands[bands.length - 1];
+            if (last && last.grp === c.grp) last.n += 1;
+            else bands.push({ grp: c.grp, n: 1 });
+        });
+        return bands.map((b) => (
+            `<th class="psc-ex-grp psc-ex-g-${esc(b.grp)}" colspan="${b.n}">${esc(EXITING_GROUP_LABEL[b.grp] || b.grp)}</th>`
+        )).join('');
+    }
+
+    /** Re-count band colspans after columns are hidden / reordered. */
+    function refreshExitingGroupBands() {
+        document.querySelectorAll('.psc-exiting-table thead tr.psc-ex-head-group').forEach((tr) => {
+            tr.innerHTML = exitingGroupBandsHtml();
+        });
+    }
+
     function buildExitingHeaderRowHtml() {
-        return `<tr class="rpt-header-row">${getExitingOrderedCols().map((c) => (
-            `<th class="${c.numeric ? 'num' : ''}" data-col-id="${esc(c.id)}">${esc(c.label)}</th>`
-        )).join('')}</tr>`;
+        const cols = getExitingOrderedCols();
+        const cell = (c, text) => (
+            `<th class="${c.numeric ? 'num ' : ''}psc-ex-g-${esc(c.grp)}" data-col-id="${esc(c.id)}">${esc(text)}</th>`
+        );
+        return `<tr class="psc-ex-head-group">${exitingGroupBandsHtml()}</tr>`
+            + `<tr class="psc-ex-head-descs">${cols.map((c) => cell(c, c.desc || c.label)).join('')}</tr>`
+            + `<tr class="rpt-header-row psc-ex-head-names">${cols.map((c) => cell(c, c.label)).join('')}</tr>`;
     }
 
     function buildExitingFilterRowHtml() {
@@ -1799,7 +1856,7 @@
                 const data = packed.map((p, i) => buildExitingRowHtml(p.row, i, p.item, allRows)).join('');
                 return summary + data;
             })()
-            : '<tr class="pwv-empty-row"><td colspan="33">No exiting view data for this PO.</td></tr>';
+            : '<tr class="pwv-empty-row"><td colspan="36">No exiting view data for this PO.</td></tr>';
         // Modal footer: totals across every PO item / SO row
         fillExitingFooter($('pscExitingModalFoot'), allRows, null, allRows);
         tagExitingTableColumns($('pscExitingModalTable'));
@@ -4024,6 +4081,8 @@
             r.po_unit_cost = a;
         }
         if (needsMapping(r)) return;
+        // Keep the server's cost-variance EXCEPTION (PO currency vs INR budget — local compare would flip it to PASS)
+        if (!r.manual_match && String(r.status || '').toUpperCase().replace(/\s+/g, '_') === 'EXCEPTION') return;
         const budget = budgetForCompare(r);
         const actual = actualForCompare(r);
         if (budget !== null && budget > 0 && actual !== null && actual > 0) {
@@ -5010,7 +5069,58 @@
         return raw === '' || raw == null ? '—' : String(raw);
     }
 
+    /** PO Rate (INR) / Actual Cost (INR) — UI columns × E.curr (CONVR). */
+    function explainInrFor(key, r) {
+        const convrRaw = Number(budgetConvRtDisplay(r));
+        const eCurr = convrRaw > 0 ? convrRaw : 1;
+        const eTxt = fmtStep(eCurr, 4);
+        if (key === 'porate_inr') {
+            const tot = nVal(r.totvalue) ?? nVal(r.net_value) ?? nVal(r.net_price_amount);
+            const q = nVal(r.tot_poqty) ?? nVal(r.po_qty) ?? nVal(r.order_qty);
+            const rate = (tot != null && q) ? tot / q : (nVal(r.porate) ?? nVal(r.net_price) ?? 0);
+            const val = fmtStep(Number((rate * eCurr).toFixed(4)), 4);
+            const expr = (tot != null && q)
+                ? `${money(tot)} ÷ ${qty(q)} × ${eTxt}`
+                : `${fmtStep(rate, 4)} × ${eTxt}`;
+            return {
+                title: 'PO Rate (INR)',
+                desc: 'PO Rate in INR = Total Value ÷ PO QTY × E.curr (CONVR).',
+                formula: 'Total Value ÷ PO QTY × E.curr (CONVR)',
+                formulaLabel: 'UI COLUMNS',
+                example: 'Source: Z_QuotationZCostCom (NetPriceAmount / OrderQuantity) + ZCOSTI CONVR',
+                steps: [
+                    { label: 'UI columns', value: 'Total Value ÷ PO QTY × E.curr (CONVR)' },
+                    { label: 'Total Value', value: tot != null ? money(tot) : '—' },
+                    { label: 'PO QTY', value: q != null ? qty(q) : '—' },
+                    { label: 'E.curr (CONVR)', value: eTxt },
+                    { label: 'Formula with values', value: expr },
+                ],
+                resultLabel: 'PO Rate (INR)',
+                resultExpr: `= ${expr} = ${val}`,
+            };
+        }
+        const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.po_unit_cost);
+        const aTxt = actual != null ? fmtStep(actual, 4) : '—';
+        const val = actual != null ? fmtStep(Number((actual * eCurr).toFixed(4)), 4) : '—';
+        return {
+            title: 'Actual Cost (INR)',
+            desc: 'Actual Cost in INR = PO Rate × CONSUMPTION (CONV applied) × E.curr (CONVR).',
+            formula: 'Actual cost × E.curr (CONVR)',
+            formulaLabel: 'UI COLUMNS',
+            example: 'Source: Actual cost column + ZCOSTI CONVR',
+            steps: [
+                { label: 'UI columns', value: 'PO Rate × CONSUMPTION (CONV applied) × E.curr (CONVR)' },
+                { label: 'Actual cost', value: aTxt },
+                { label: 'E.curr (CONVR)', value: eTxt },
+                ...(actual != null ? [{ label: 'Formula with values', value: `${aTxt} × ${eTxt}` }] : []),
+            ],
+            resultLabel: 'Actual Cost (INR)',
+            resultExpr: actual != null ? `= ${aTxt} × ${eTxt} = ${val}` : '= —',
+        };
+    }
+
     function explainFor(key, r) {
+        if (key === 'porate_inr' || key === 'actual_cost_inr') return explainInrFor(key, r);
         const meta = API_COL_REF[key];
         if (!meta) return null;
         const original = formatExplainValue(key, r);
@@ -5047,27 +5157,21 @@
             const totalSo = nVal(r._total_so_qty) ?? req;
             const orderQty = nVal(r.tot_poqty) ?? nVal(r.order_qty) ?? nVal(r.po_qty) ?? 0;
             const poRate = nVal(r.porate) ?? nVal(r.net_price) ?? 0;
-            const allocBase = Math.min(orderQty || 0, totalSo || 0);
-            const soWiseQty = resolveBomSoWiseQty(orderQty, totalReq, totalSo);
+            const soWiseQty = resolveBomSoWiseQty(orderQty, req, totalSo);
             steps.push({ label: 'FG_HEAD_QTY (FG QTY BOM)', value: String(fgBom) });
             steps.push({ label: 'Required QTY (BOM)', value: String(req) });
             steps.push({ label: 'CONSUMPTION', value: String(cons) });
-            if (key === 'total_req_with_cons' || key === 'so_wise_qty' || key === 'so_wise_value') {
+            if (key === 'total_req_with_cons') {
                 steps.push({ label: 'Total Req.Qty with Consumption', value: String(totalReq) });
             }
             if (key === 'so_wise_qty' || key === 'so_wise_value') {
                 steps.push({ label: 'OrderQuantity', value: String(orderQty) });
+                steps.push({ label: 'Component Req. Qty (as per BOM)', value: String(req) });
                 steps.push({ label: 'Total SO QTY', value: String(totalSo) });
                 steps.push({
                     label: 'SO Wise QTY',
-                    value: `min(${orderQty}, ${totalSo}) × ${totalReq} ÷ ${totalSo} = ${soWiseQty}`,
+                    value: `${orderQty} × ${req} ÷ ${totalSo} = ${soWiseQty}`,
                 });
-                if (orderQty > totalSo) {
-                    steps.push({
-                        label: 'Note',
-                        value: `PO qty capped to Total SO QTY (${allocBase}) so SO Wise never exceeds Total SO QTY`,
-                    });
-                }
             }
             if (key === 'so_wise_value') {
                 const conv = (!r.conv_defaulted && nVal(r.conv) !== null && nVal(r.conv) > 0)
@@ -5349,6 +5453,7 @@
         $('pscFormulaDesc').textContent = info.desc || '';
 
         const exprBox = $('pscFormulaExpr');
+        if ($('pscFormulaExprLabel')) $('pscFormulaExprLabel').textContent = info.formulaLabel || 'SAP API COLUMN';
         if (info.formula) {
             exprBox.hidden = false;
             $('pscFormulaExprText').textContent = info.formula;
@@ -5502,7 +5607,7 @@
                 const reqBom = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
                 const cons = resolveBomConsumption(r, reqBom, fgBom || 0);
                 const totalReqWithCons = resolveBomTotalReq(reqBom, fgBom || 0, cons);
-                const soWiseQty = resolveBomSoWiseQty(orderQty, totalReqWithCons, totalSoQty);
+                const soWiseQty = resolveBomSoWiseQty(orderQty, reqBom, totalSoQty);
                 const soWiseVal = Number((poRate * soWiseQty * (cons > 0 ? cons : 1)).toFixed(2));
                 r._total_so_qty = snapQty(totalSoQty, 4);
                 r._so_wise_qty = soWiseQty;
@@ -5639,13 +5744,14 @@
         const peerSoQty = snapQty(peerList.reduce((sum, row) => (
             sum + (Number(row.reqqty || row.req_bom_quantity || 0) || 0)
         ), 0), 4);
-        const soWiseQty = resolveBomSoWiseQty(orderQty, totalReq, peerSoQty);
+        const soWiseQty = resolveBomSoWiseQty(orderQty || poQty, reqBom, peerSoQty);
         const uom = String(r.ouom || r.unit || item?.uom || '').trim();
         const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? itemPoRate;
         const poCurr = String(r.po_currency || r.currency || 'INR').trim() || 'INR';
         const budgetCons = positiveNum(r.gross) ?? positiveNum(r.net) ?? positiveNum(r.budgeted_cons);
         const budgetPerPrice = budgetPerPriceDisplay(r);
         const budgetCurr = budgetCurrencyDisplay(r);
+        const costDesc = String(r.cost_description || r.maktx || r.budget_material_description || '').trim();
         const budgetConvRt = budgetConvRtDisplay(r);
         const budgetTotalInr = budgetCostPerGarmentDisplay(r);
         const unitConv = unitConvDisplay(r);
@@ -5657,11 +5763,16 @@
             : Number((Number(perRate || 0) * Number(orderQty || poQty || 0)).toFixed(2));
         // SO Wise PO Value = share of PDF line net by Req (sums to NetPriceAmount)
         const soWiseVal = peerSoQty > 0
-            ? Number((totValue * (Number(totalReq) || 0) / peerSoQty).toFixed(2))
+            ? Number((totValue * (Number(reqBom) || 0) / peerSoQty).toFixed(2))
             : 0;
         const costingRate = costingRateDisplay(r);
         const buom = sanitizeUom(r.buom || r.quoted_uom || uom) || sanitizeUom(uom) || '';
         const actual = actualCostInr(r) ?? nVal(r.actual_cost) ?? nVal(r.po_unit_cost);
+        // E.curr (zCOST CONVR) — missing / 0 means no conversion
+        const eCurr = Number(budgetConvRt) > 0 ? Number(budgetConvRt) : 1;
+        const rateFromValue = poQty > 0 ? totValue / poQty : (Number(perRate) || 0);
+        const poRateInr = Number((rateFromValue * eCurr).toFixed(4));
+        const actualInr = actual != null ? Number((Number(actual) * eCurr).toFixed(4)) : null;
         const saleOrder = String(
             r.salordno || r.sales_order || (Array.isArray(r.sales_orders) ? r.sales_orders[0] : '') || ''
         ).trim();
@@ -5692,8 +5803,9 @@
             fgMat, fgMatDesc, fgQty, fgBom, poMat, poDesc, poGroup, reqBom, cons, totalReq, poQty,
             peerSoQty: peerSoQty || totalSoQty, soWiseQty, soWiseVal, totValue,
             uom, perRate, poCurr,
-            budgetCons, budgetPerPrice, budgetCurr, budgetConvRt, budgetTotalInr, unitConv,
+            budgetCons, budgetPerPrice, budgetCurr, costDesc, budgetConvRt, budgetTotalInr, unitConv,
             costingRate, buom, poRate: perRate, actual, saleOrder, quotation, quoteItem, matKey,
+            eCurr, rateFromValue, poRateInr, actualInr,
         };
     }
 
@@ -5710,6 +5822,8 @@
             costingRate: 0, costingRateN: 0,
             poRate: 0, poRateN: 0,
             actual: 0, actualN: 0,
+            poRateInr: 0, poRateInrN: 0,
+            actualInr: 0, actualInrN: 0,
             rowCount: 0,
         };
         const poSeen = new Map();
@@ -5741,6 +5855,8 @@
             addOpt('costingRate', 'costingRateN', m.costingRate);
             addOpt('poRate', 'poRateN', m.poRate);
             addOpt('actual', 'actualN', m.actual);
+            addOpt('poRateInr', 'poRateInrN', m.poRateInr);
+            addOpt('actualInr', 'actualInrN', m.actualInr);
             // PO QTY / Total SO QTY repeat per SO line — count once per PO material
             if (!poSeen.has(m.matKey)) {
                 poSeen.set(m.matKey, Number(m.poQty) || 0);
@@ -5756,37 +5872,36 @@
         return has ? num(value, dig) : '—';
     }
 
-    /** Full footer (33 cols) so totals stay visible when scrolled right. */
+    /** Full footer (35 cols) so totals stay visible when scrolled right. */
     function exitingFooterHtml(totals) {
+        const v = {
+            so_qty: qty(totals.fgQty),
+            fg_qty_bom: qty(totals.fgBom),
+            required_qty_bom: qty(totals.compReq),
+            consumption: footNumOrDash(totals.consN, totals.cons, 4),
+            total_req_with_cons: qty(totals.totalReq),
+            tot_poqty: qty(totals.poQty),
+            total_so_qty: qty(totals.soQty),
+            so_wise_qty: qty(totals.soWiseQty),
+            so_wise_value: money(totals.soWiseVal),
+            per_rate: footNumOrDash(totals.perRateN, totals.perRate, 4),
+            totvalue: money(totals.totValue),
+            budgeted_cons: footNumOrDash(totals.budgetConsN, totals.budgetCons, 4),
+            budget_per_price: footNumOrDash(totals.budgetPerPriceN, totals.budgetPerPrice, 4),
+            budget_conv_rt: footNumOrDash(totals.budgetConvRtN, totals.budgetConvRt, 4),
+            budget_cost_per_gmt: footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4),
+            conv: footNumOrDash(totals.unitConvN, totals.unitConv, 4),
+            porate: footNumOrDash(totals.poRateN, totals.poRate, 4),
+            actual_cost: footNumOrDash(totals.actualN, totals.actual, 4),
+            porate_inr: footNumOrDash(totals.poRateInrN, totals.poRateInr, 4),
+            actual_cost_inr: footNumOrDash(totals.actualInrN, totals.actualInr, 4),
+        };
+        // Cells carry data-col-id so column order / hiding never depends on position
+        const cells = EXITING_COLS.slice(1).map((c) => (
+            `<th class="${c.numeric ? 'num' : ''}" data-col-id="${c.id}">${v[c.id] ?? ''}</th>`
+        )).join('');
         return `<tr class="pwv-table-foot">
-            <th class="psc-ex-foot-label">Total (${totals.rowCount})</th>
-            <th></th><th></th><th></th><th></th><th></th><th></th>
-            <th class="num">${qty(totals.fgQty)}</th>
-            <th class="num">${qty(totals.fgBom)}</th>
-            <th></th>
-            <th></th>
-            <th></th>
-            <th class="num">${qty(totals.compReq)}</th>
-            <th class="num">${footNumOrDash(totals.consN, totals.cons, 4)}</th>
-            <th class="num">${qty(totals.totalReq)}</th>
-            <th class="num">${qty(totals.poQty)}</th>
-            <th class="num">${qty(totals.soQty)}</th>
-            <th class="num">${qty(totals.soWiseQty)}</th>
-            <th class="num">${money(totals.soWiseVal)}</th>
-            <th></th>
-            <th class="num">${footNumOrDash(totals.perRateN, totals.perRate, 4)}</th>
-            <th class="num">${money(totals.totValue)}</th>
-            <th></th>
-            <th class="num">${footNumOrDash(totals.budgetConsN, totals.budgetCons, 4)}</th>
-            <th class="num">${footNumOrDash(totals.budgetPerPriceN, totals.budgetPerPrice, 4)}</th>
-            <th></th>
-            <th class="num">${footNumOrDash(totals.budgetConvRtN, totals.budgetConvRt, 4)}</th>
-            <th class="num">${footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4)}</th>
-            <th class="num">${footNumOrDash(totals.unitConvN, totals.unitConv, 4)}</th>
-            <th></th>
-            <th class="num">${footNumOrDash(totals.poRateN, totals.poRate, 4)}</th>
-            <th class="num">${footNumOrDash(totals.actualN, totals.actual, 4)}</th>
-            <th></th>
+            <th class="psc-ex-foot-label" data-col-id="pono">Total (${totals.rowCount})</th>${cells}
         </tr>`;
     }
 
@@ -5827,6 +5942,22 @@
         return money(n);
     }
 
+    // Charge rows under SUB-TOTAL stay collapsed until the SUB-TOTAL accordion is opened (kept across re-renders)
+    let exitingChargesOpen = false;
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest && e.target.closest('.psc-ex-sum-toggle');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        exitingChargesOpen = !exitingChargesOpen;
+        const table = btn.closest('table');
+        if (!table) return;
+        table.querySelectorAll('tr.psc-ex-sum-row.is-charge').forEach((tr) => { tr.hidden = !exitingChargesOpen; });
+        table.querySelectorAll('tr.psc-ex-sum-row.is-subtotal').forEach((tr) => tr.classList.toggle('is-open', exitingChargesOpen));
+        table.querySelectorAll('.psc-ex-sum-toggle').forEach((b) => b.setAttribute('aria-expanded', String(exitingChargesOpen)));
+    });
+
     /** Classic TEMPFIN top block: SUB-TOTAL → charges → TOTAL (then data rows). */
     function buildExitingSummaryBlockHtml(totals) {
         if (!totals || !totals.rowCount) return '';
@@ -5841,8 +5972,10 @@
             ? grandFromApi
             : round2(subVal + nonTax + tax);
 
-        // Label sits in PO Number column only; next 6 text cols stay empty before FG Qty
-        const leadEmpty = '<td></td><td></td><td></td><td></td><td></td><td></td>';
+        // Label sits in the PO Number column; every other cell is placed by column id
+        const rowTds = (v) => EXITING_COLS.slice(1).map((c) => (
+            `<td class="${c.numeric ? 'num' : ''}" data-col-id="${c.id}">${v[c.id] ?? ''}</td>`
+        )).join('');
         const sumCells = (opts = {}) => {
             const withNums = opts.withNums !== false;
             // Sub-Total: only SO Wise PO Value + Total Value; other cols blank
@@ -5857,58 +5990,43 @@
             const totValTxt = (withNums || valuesOnly)
                 ? money(valueOverride != null ? valueOverride : baseVal)
                 : '';
-            return `
-                ${leadEmpty}
-                <td class="num">${showNums ? qty(totals.fgQty) : ''}</td>
-                <td class="num">${showNums ? qty(totals.fgBom) : ''}</td>
-                <td></td><td></td><td></td>
-                <td class="num">${showNums ? qty(totals.compReq) : ''}</td>
-                <td class="num">${showNums ? footNumOrDash(totals.consN, totals.cons, 4) : ''}</td>
-                <td class="num">${showNums ? qty(totals.totalReq) : ''}</td>
-                <td class="num">${showNums ? qty(totals.poQty) : ''}</td>
-                <td class="num">${showNums ? qty(totals.soQty) : ''}</td>
-                <td class="num">${showNums ? qty(totals.soWiseQty) : ''}</td>
-                <td class="num">${soWiseValTxt}</td>
-                <td></td>
-                <td class="num">${showNums ? footNumOrDash(totals.perRateN, totals.perRate, 4) : ''}</td>
-                <td class="num">${totValTxt}</td>
-                <td></td>
-                <td class="num">${showNums ? footNumOrDash(totals.budgetConsN, totals.budgetCons, 4) : ''}</td>
-                <td class="num">${showNums ? footNumOrDash(totals.budgetPerPriceN, totals.budgetPerPrice, 4) : ''}</td>
-                <td></td>
-                <td class="num">${showNums ? footNumOrDash(totals.budgetConvRtN, totals.budgetConvRt, 4) : ''}</td>
-                <td class="num">${showNums ? footNumOrDash(totals.budgetTotalInrN, totals.budgetTotalInr, 4) : ''}</td>
-                <td class="num">${showNums ? footNumOrDash(totals.unitConvN, totals.unitConv, 4) : ''}</td>
-                <td></td>
-                <td class="num">${showNums ? footNumOrDash(totals.poRateN, totals.poRate, 4) : ''}</td>
-                <td class="num">${showNums ? footNumOrDash(totals.actualN, totals.actual, 4) : ''}</td>
-                <td></td>`;
+            const g = (has, value) => (showNums ? footNumOrDash(has, value, 4) : '');
+            return rowTds({
+                so_qty: showNums ? qty(totals.fgQty) : '',
+                fg_qty_bom: showNums ? qty(totals.fgBom) : '',
+                required_qty_bom: showNums ? qty(totals.compReq) : '',
+                consumption: g(totals.consN, totals.cons),
+                total_req_with_cons: showNums ? qty(totals.totalReq) : '',
+                tot_poqty: showNums ? qty(totals.poQty) : '',
+                total_so_qty: showNums ? qty(totals.soQty) : '',
+                so_wise_qty: showNums ? qty(totals.soWiseQty) : '',
+                so_wise_value: soWiseValTxt,
+                per_rate: g(totals.perRateN, totals.perRate),
+                totvalue: totValTxt,
+                budgeted_cons: g(totals.budgetConsN, totals.budgetCons),
+                budget_per_price: g(totals.budgetPerPriceN, totals.budgetPerPrice),
+                budget_conv_rt: g(totals.budgetConvRtN, totals.budgetConvRt),
+                budget_cost_per_gmt: g(totals.budgetTotalInrN, totals.budgetTotalInr),
+                conv: g(totals.unitConvN, totals.unitConv),
+                porate: g(totals.poRateN, totals.poRate),
+                actual_cost: g(totals.actualN, totals.actual),
+                porate_inr: g(totals.poRateInrN, totals.poRateInr),
+                actual_cost_inr: g(totals.actualInrN, totals.actualInr),
+            });
         };
 
         const chargeRowHtml = (label, amount) => {
             const amt = Number(amount) || 0;
             const valCell = exitingChargeMoneyCell(amt);
-            return `<tr class="psc-ex-sum-row is-charge">
-                <th class="psc-ex-sum-label">${esc(label)}</th>
-                ${leadEmpty}
-                <td class="num"></td><td class="num"></td>
-                <td></td><td></td><td></td>
-                <td class="num"></td><td class="num"></td><td class="num"></td>
-                <td class="num"></td><td class="num"></td><td class="num"></td>
-                <td class="num">${valCell}</td>
-                <td></td><td class="num"></td>
-                <td class="num">${valCell}</td>
-                <td></td>
-                <td class="num"></td><td class="num"></td><td></td>
-                <td class="num"></td><td class="num"></td><td class="num"></td>
-                <td></td><td class="num"></td><td class="num"></td>
-                <td></td>
+            return `<tr class="psc-ex-sum-row is-charge"${exitingChargesOpen ? '' : ' hidden'}>
+                <th class="psc-ex-sum-label" data-col-id="pono">${esc(label)}</th>
+                ${rowTds({ so_wise_value: valCell, totvalue: valCell })}
             </tr>`;
         };
 
         return `
-            <tr class="psc-ex-sum-row is-subtotal">
-                <th class="psc-ex-sum-label">SUB-TOTAL</th>
+            <tr class="psc-ex-sum-row is-subtotal${exitingChargesOpen ? ' is-open' : ''}">
+                <th class="psc-ex-sum-label" data-col-id="pono"><button type="button" class="psc-ex-sum-toggle" aria-expanded="${exitingChargesOpen}" title="Show / hide charges"><span class="psc-ex-sum-toggle-chev" aria-hidden="true">▸</span>SUB-TOTAL</button></th>
                 ${sumCells({ valuesOnly: true, subOverride: subVal })}
             </tr>
             ${chargeRowHtml('Other Charges', ch.other)}
@@ -5920,7 +6038,7 @@
             ${chargeRowHtml('CGST', ch.cgst)}
             ${chargeRowHtml('IGST', ch.igst)}
             <tr class="psc-ex-sum-row is-total">
-                <th class="psc-ex-sum-label">TOTAL</th>
+                <th class="psc-ex-sum-label" data-col-id="pono">TOTAL</th>
                 ${sumCells({ withNums: true, valueOverride: grandVal })}
             </tr>`;
     }
@@ -5933,7 +6051,7 @@
     function buildExitingBodyHtml(rows, item, list, opts = {}) {
         const listRows = Array.isArray(rows) ? rows : [];
         if (!listRows.length) {
-            return '<tr class="pwv-empty-row"><td colspan="33">No exiting view data for this PO item.</td></tr>';
+            return '<tr class="pwv-empty-row"><td colspan="36">No exiting view data for this PO item.</td></tr>';
         }
         const data = listRows.map((r, i) => buildExitingRowHtml(r, i, item, list)).join('');
         if (!opts.includeSummary) return data;
@@ -5979,6 +6097,7 @@
             per_rate: `<td class="num" data-col-id="per_rate">${cellBtn('porate', i, num(m.perRate, 4))}</td>`,
             totvalue: `<td class="num" data-col-id="totvalue">${cellBtn('totvalue', i, money(m.totValue))}</td>`,
             po_currency: `<td data-col-id="po_currency">${cellBtn('po_currency', i, dash(m.poCurr))}</td>`,
+            cost_description: `<td data-col-id="cost_description">${cellBtn('cost_description', i, dash(m.costDesc))}</td>`,
             budgeted_cons: `<td class="num" data-col-id="budgeted_cons">${cellBtn('budgeted_cons', i, m.budgetCons != null ? num(m.budgetCons, 4) : '—')}</td>`,
             budget_per_price: `<td class="num" data-col-id="budget_per_price">${cellBtn('budget_per_price', i, m.budgetPerPrice != null ? fmtStep(m.budgetPerPrice, 4) : '—')}</td>`,
             budget_currency: `<td data-col-id="budget_currency">${cellBtn('budget_currency', i, dash(m.budgetCurr))}</td>`,
@@ -5988,6 +6107,8 @@
             buom: `<td data-col-id="buom">${cellBtn('buom', i, dash(m.buom))}</td>`,
             porate: `<td class="num ${toneCls}" data-col-id="porate">${cellBtn('porate', i, num(m.poRate, 4))}</td>`,
             actual_cost: `<td class="num ${toneCls}" data-col-id="actual_cost">${cellBtn('actual_cost', i, m.actual != null ? num(m.actual, 4) : '—')}</td>`,
+            porate_inr: `<td class="num ${toneCls}" data-col-id="porate_inr">${cellBtn('porate_inr', i, num(m.poRateInr, 4))}</td>`,
+            actual_cost_inr: `<td class="num ${toneCls}" data-col-id="actual_cost_inr">${cellBtn('actual_cost_inr', i, m.actualInr != null ? num(m.actualInr, 4) : '—')}</td>`,
             status: `<td class="psc-exiting-status" data-col-id="status">${cellBtn('status', i, `<span class="pwv-badge ${statusBadgeCls}">${esc(st.label)}</span>`)}</td>`,
         };
         const ordered = getExitingOrderedCols().map((c) => cells[c.id] || '').join('');
@@ -5999,6 +6120,19 @@
         if (!body) return;
         const list = Array.isArray(rows) ? rows : [];
         // Tab: hide SUB-TOTAL / charges / TOTAL block — keep data rows + footer only
+        const tabHead = $('pscExitingHead');
+        if (tabHead && !tabHead.querySelector('.psc-ex-head-group')) {
+            const prevFilters = Object.create(null);
+            tabHead.querySelectorAll('.psc-exiting-filter-input').forEach((input) => {
+                const id = input.getAttribute('data-col-id');
+                if (id) prevFilters[id] = input.value;
+            });
+            tabHead.innerHTML = buildExitingHeadHtml();
+            tabHead.querySelectorAll('.psc-exiting-filter-input').forEach((input) => {
+                const id = input.getAttribute('data-col-id');
+                if (id && prevFilters[id] != null) input.value = prevFilters[id];
+            });
+        }
         body.innerHTML = buildExitingBodyHtml(list, item, list, { includeSummary: false });
         fillExitingFooter($('pscExitingFoot'), list, item, list);
         tagExitingTableColumns($('pscExitingTable'));

@@ -39,6 +39,9 @@ $svc = new PoDailyEsignReportService();
 $asOf = new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata'));
 
 echo '[' . $asOf->format('Y-m-d H:i:s') . ' IST] Building Released PO Daily Report…' . PHP_EOL;
+$envInfo = PoDailyEsignReportService::environmentInfo();
+echo 'db=' . $envInfo['db_server'] . '/' . $envInfo['db_database'] . ' app_url=' . $envInfo['app_url']
+    . ' EVOLV_ENV=' . ($envInfo['evolv_env'] !== '' ? $envInfo['evolv_env'] : '(unset)') . PHP_EOL;
 
 if ($dry) {
     $report = $svc->buildReport($asOf);

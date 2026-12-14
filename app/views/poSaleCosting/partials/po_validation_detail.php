@@ -459,6 +459,8 @@ $canPassPoDetail = !empty($canPassPo);
                                     <th data-col-id="buom">BUOM</th>
                                     <th class="num" data-col-id="porate">PO Rate</th>
                                     <th class="num" data-col-id="actual_cost">Actual cost</th>
+                                    <th class="num" data-col-id="porate_inr">PO Rate (INR)</th>
+                                    <th class="num" data-col-id="actual_cost_inr">Actual Cost (INR)</th>
                                     <th data-col-id="status">Status</th>
                                 </tr>
                                 <tr class="rpt-filter-row psc-exiting-filter-row" id="pscExitingFilterRow" hidden>

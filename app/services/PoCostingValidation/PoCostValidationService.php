@@ -651,8 +651,12 @@ class PoCostValidationService
             ];
         }
 
-        // PO Validation page: only POs marked Released in dbo.po_release_log
-        if ($records !== [] && is_file(base_path('app/services/PoReleaseLogService.php'))) {
+        // PO Validation page: only POs marked Released in dbo.po_release_log.
+        // Exception: an exact PO-number search is shown even if it was never released, so a PO that
+        // opens on PO Sale Costing can also be found in Classic View. The normal list stays Released-only.
+        if ($searchPo !== '') {
+            // keep $records as fetched from SAP for this PO
+        } elseif ($records !== [] && is_file(base_path('app/services/PoReleaseLogService.php'))) {
             require_once base_path('app/services/PoReleaseLogService.php');
             $poNums = [];
             foreach ($records as $rec) {
