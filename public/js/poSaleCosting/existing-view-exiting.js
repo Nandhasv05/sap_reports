@@ -577,9 +577,57 @@
         }
     }
 
+    /** Fill Budget Per.Price from zCOST lines when validate/map omitted PURP. */
+    function enrichRecordsPurp(recs, lines) {
+        if (!Array.isArray(recs) || !recs.length || !Array.isArray(lines) || !lines.length) return recs;
+        const linePurp = (l) => mapNum(l?.purp ?? l?.PURP ?? l?.Purp ?? l?.budget_per_price);
+        const findLine = (r) => {
+            const zItem = String(r.zcost_item || r.cost_item || r.costing_item_no || '').trim();
+            const maktx = String(r.cost_description || r.maktx || '').trim().toLowerCase();
+            const quote = mapDigits(r.costing_quotation_no || r.matched_quotation || '');
+            const tot = mapNum(r.budget_cost_per_gmt ?? r.total_inr ?? r.cost_total_inr);
+            const matchedKey = String(r.matched_line_key || '').trim();
+            const lineNo = String(r.matched_line_no || r.line_no || '').trim();
+            let best = null;
+            for (let i = 0; i < lines.length; i++) {
+                const l = lines[i];
+                if (!l || linePurp(l) == null || linePurp(l) <= 0) continue;
+                if (matchedKey && mapLineKey(l, i) === matchedKey) return l;
+                const lItem = String(l.item || l.zcost_item || l.costing_item_no || '').trim();
+                const lQuote = mapQuoteOf(l);
+                const lMaktx = String(l.maktx || l.description || '').trim().toLowerCase();
+                const lLine = String(l.line_no || '').trim();
+                const lTot = mapNum(l.total_inr);
+                if (zItem && lItem === zItem && (!quote || lQuote === quote)) {
+                    if (!lineNo || lLine === lineNo) return l;
+                    best = best || l;
+                }
+                if (maktx && lMaktx === maktx) {
+                    if (tot != null && lTot != null && Math.abs(lTot - tot) < 0.02) return l;
+                    best = best || l;
+                }
+            }
+            return best;
+        };
+        return recs.map((r) => {
+            const has = mapNum(r.purp ?? r.budget_per_price);
+            if (has != null && has > 0) {
+                return { ...r, purp: has, budget_per_price: has };
+            }
+            const line = findLine(r);
+            const purp = line ? linePurp(line) : null;
+            if (purp == null || purp <= 0) return r;
+            return { ...r, purp, budget_per_price: purp };
+        });
+    }
+
     function applyPayload(payload) {
         payloadMeta = payload && typeof payload === 'object' ? payload : null;
-        const all = Array.isArray(payload?.records) ? payload.records : [];
+        const lines = Array.isArray(payload?.all_cost_lines) && payload.all_cost_lines.length
+            ? payload.all_cost_lines
+            : (Array.isArray(payload?.cost_lines) ? payload.cost_lines : []);
+        let all = Array.isArray(payload?.records) ? payload.records : [];
+        all = enrichRecordsPurp(all, lines);
         records = all.filter((r) => String(r.row_kind || '').toLowerCase() !== 'footer');
         summary = payload?.summary && typeof payload.summary === 'object' ? payload.summary : null;
         itemsCache = T.buildAsideItems(records);

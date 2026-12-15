@@ -364,7 +364,13 @@ class PoSaleCostingController extends ReportsController
             }
             try {
                 if (!empty($payload['records']) && is_array($payload['records']) && $mapSvc) {
-                    $payload['records'] = $mapSvc->applyToRecords($po, $payload['records']);
+                    $costLines = [];
+                    if (!empty($payload['all_cost_lines']) && is_array($payload['all_cost_lines'])) {
+                        $costLines = $payload['all_cost_lines'];
+                    } elseif (!empty($payload['cost_lines']) && is_array($payload['cost_lines'])) {
+                        $costLines = $payload['cost_lines'];
+                    }
+                    $payload['records'] = $mapSvc->applyToRecords($po, $payload['records'], $costLines);
                     $payload['manual_mappings'] = $mapSvc->listForPo($po);
                 } else {
                     $payload['manual_mappings'] = $payload['manual_mappings'] ?? [];

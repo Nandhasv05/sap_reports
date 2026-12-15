@@ -1522,7 +1522,7 @@ class PoCostValidationService
 
                     // OData may emit UPPER or PascalCase (same as SapCostService Net/Purp/Gross).
                     $rate = $this->sapNumber($line['RATE'] ?? $line['Rate'] ?? 0);
-                    $purp = $this->sapNumber($line['PURP'] ?? $line['Purp'] ?? 0);
+                    $purp = $this->sapNumber($line['PURP'] ?? $line['Purp'] ?? $line['purp'] ?? 0);
                     $convr = $this->sapNumber($line['CONVR'] ?? $line['Convr'] ?? 1);
                     $gross = $this->sapNumber($line['GROSS'] ?? $line['Gross'] ?? 0);
                     $netQty = $this->sapNumber($line['NET'] ?? $line['Net'] ?? 0);

@@ -817,7 +817,13 @@ HTML;
                 if ($maps === []) {
                     continue;
                 }
-                $payload['records'] = $mapSvc->applyToRecords((string) $po, $payload['records']);
+                $costLines = [];
+                if (!empty($payload['all_cost_lines']) && is_array($payload['all_cost_lines'])) {
+                    $costLines = $payload['all_cost_lines'];
+                } elseif (!empty($payload['cost_lines']) && is_array($payload['cost_lines'])) {
+                    $costLines = $payload['cost_lines'];
+                }
+                $payload['records'] = $mapSvc->applyToRecords((string) $po, $payload['records'], $costLines);
                 $payload['manual_mappings'] = $maps;
                 $applied++;
             }

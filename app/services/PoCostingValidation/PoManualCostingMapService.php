@@ -484,17 +484,19 @@ class PoManualCostingMapService
 
     /**
      * Apply saved manual mappings onto validate records (shared for all users).
+     * Optional $costLines backfills Budget Per.Price (PURP) for older maps that omitted it.
      *
      * @param list<array<string,mixed>> $records
+     * @param list<array<string,mixed>> $costLines
      * @return list<array<string,mixed>>
      */
-    public function applyToRecords(string $purchaseOrder, array $records): array
+    public function applyToRecords(string $purchaseOrder, array $records, array $costLines = []): array
     {
-        $maps = $this->listForPo($purchaseOrder);
-        if ($maps === [] || $records === []) {
+        if ($records === []) {
             return $records;
         }
 
+        $maps = $this->listForPo($purchaseOrder);
         $byKey = [];
         foreach ($maps as $m) {
             // Packing lines are never applied (Trims lines only) — old saved Packing maps are ignored
@@ -512,31 +514,121 @@ class PoManualCostingMapService
             if (!empty($rec['is_footer']) || !empty($rec['_footer'])) {
                 continue;
             }
-            $poItem = (string) ($rec['poitem'] ?? $rec['po_item'] ?? '');
-            $material = (string) ($rec['material'] ?? '');
-            $key = $this->mapKey($poItem, $material);
-            $m = $byKey[$key] ?? null;
-            if ($m === null && $material !== '') {
-                // Fallback: same PO item only when material blank on either side
-                $itemOnly = strtolower($this->normItem($poItem) . '|');
-                foreach ($byKey as $k => $cand) {
-                    if (str_starts_with($k, $itemOnly) || $this->normItem((string) ($cand['po_item'] ?? '')) === $this->normItem($poItem)) {
-                        if (strcasecmp(trim((string) ($cand['material'] ?? '')), trim($material)) === 0
-                            || trim((string) ($cand['material'] ?? '')) === '') {
-                            $m = $cand;
-                            break;
+            if ($byKey !== []) {
+                $poItem = (string) ($rec['poitem'] ?? $rec['po_item'] ?? '');
+                $material = (string) ($rec['material'] ?? '');
+                $key = $this->mapKey($poItem, $material);
+                $m = $byKey[$key] ?? null;
+                if ($m === null && $material !== '') {
+                    // Fallback: same PO item only when material blank on either side
+                    $itemOnly = strtolower($this->normItem($poItem) . '|');
+                    foreach ($byKey as $k => $cand) {
+                        if (str_starts_with($k, $itemOnly) || $this->normItem((string) ($cand['po_item'] ?? '')) === $this->normItem($poItem)) {
+                            if (strcasecmp(trim((string) ($cand['material'] ?? '')), trim($material)) === 0
+                                || trim((string) ($cand['material'] ?? '')) === '') {
+                                $m = $cand;
+                                break;
+                            }
                         }
                     }
                 }
+                if ($m !== null) {
+                    $rec = $this->mergeMappingIntoRecord($rec, $m);
+                }
             }
-            if ($m === null) {
-                continue;
-            }
-            $rec = $this->mergeMappingIntoRecord($rec, $m);
+            // Always backfill PURP when missing (manual map or auto-match gap)
+            $rec = $this->fillPurpFromCostLines($rec, $costLines);
         }
         unset($rec);
 
         return $records;
+    }
+
+    /**
+     * Budget Per.Price = zCOST PURP — recover from cost lines when the record/map omitted it.
+     *
+     * @param array<string,mixed> $rec
+     * @param list<array<string,mixed>> $costLines
+     * @return array<string,mixed>
+     */
+    private function fillPurpFromCostLines(array $rec, array $costLines): array
+    {
+        $existing = $this->numOrNull($rec['purp'] ?? $rec['budget_per_price'] ?? null);
+        if ($existing !== null && $existing > 0) {
+            $rec['purp'] = $existing;
+            $rec['budget_per_price'] = $existing;
+            return $rec;
+        }
+        if ($costLines === []) {
+            return $rec;
+        }
+
+        $line = $this->findCostLineForRecord($rec, $costLines);
+        if ($line === null) {
+            return $rec;
+        }
+        $purp = $this->numOrNull($line['purp'] ?? $line['PURP'] ?? $line['Purp'] ?? null);
+        if ($purp !== null && $purp > 0) {
+            $rec['purp'] = $purp;
+            $rec['budget_per_price'] = $purp;
+        }
+        return $rec;
+    }
+
+    /**
+     * @param array<string,mixed> $rec
+     * @param list<array<string,mixed>> $costLines
+     * @return array<string,mixed>|null
+     */
+    private function findCostLineForRecord(array $rec, array $costLines): ?array
+    {
+        $zItem = trim((string) ($rec['zcost_item'] ?? $rec['cost_item'] ?? $rec['costing_item_no'] ?? ''));
+        $maktx = strtolower(trim((string) ($rec['cost_description'] ?? $rec['maktx'] ?? '')));
+        $quote = preg_replace('/\D/', '', (string) ($rec['costing_quotation_no'] ?? $rec['matched_quotation'] ?? '')) ?? '';
+        $tot = $this->numOrNull($rec['budget_cost_per_gmt'] ?? $rec['total_inr'] ?? $rec['cost_total_inr'] ?? null);
+        $lineNo = trim((string) ($rec['matched_line_no'] ?? $rec['line_no'] ?? ''));
+        $matchedKey = trim((string) ($rec['matched_line_key'] ?? ''));
+
+        $best = null;
+        foreach ($costLines as $i => $line) {
+            if (!is_array($line)) {
+                continue;
+            }
+            $purp = $this->numOrNull($line['purp'] ?? $line['PURP'] ?? $line['Purp'] ?? null);
+            if ($purp === null || $purp <= 0) {
+                continue;
+            }
+            $key = implode('|', [
+                (string) ($line['quotation_no'] ?? ''),
+                (string) ($line['so_item'] ?? ''),
+                (string) ($line['line_no'] ?? ''),
+                (string) ($line['item'] ?? ''),
+                (string) ($line['maktx'] ?? $line['description'] ?? ''),
+                (string) $i,
+            ]);
+            if ($matchedKey !== '' && $key === $matchedKey) {
+                return $line;
+            }
+            $lItem = trim((string) ($line['item'] ?? $line['zcost_item'] ?? $line['costing_item_no'] ?? ''));
+            $lQuote = preg_replace('/\D/', '', (string) ($line['quotation_no'] ?? $line['costing_quotation_no'] ?? '')) ?? '';
+            $lMaktx = strtolower(trim((string) ($line['maktx'] ?? $line['description'] ?? '')));
+            $lLine = trim((string) ($line['line_no'] ?? ''));
+            $lTot = $this->numOrNull($line['total_inr'] ?? null);
+
+            if ($zItem !== '' && $lItem === $zItem && ($quote === '' || $lQuote === $quote)) {
+                if ($lineNo === '' || $lLine === $lineNo) {
+                    return $line;
+                }
+                $best = $best ?? $line;
+            }
+            if ($maktx !== '' && $lMaktx === $maktx) {
+                if ($tot !== null && $lTot !== null && abs($lTot - $tot) < 0.02) {
+                    return $line;
+                }
+                $best = $best ?? $line;
+            }
+        }
+        return $best;
     }
 
     /**

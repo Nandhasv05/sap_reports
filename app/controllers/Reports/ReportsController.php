@@ -2084,7 +2084,13 @@ class ReportsController extends Controller
             if (!empty($payload['records']) && is_array($payload['records'])) {
                 require_once base_path('app/services/PoManualCostingMapService.php');
                 $mapSvc = new PoManualCostingMapService();
-                $payload['records'] = $mapSvc->applyToRecords($po, $payload['records']);
+                $costLines = [];
+                if (!empty($payload['all_cost_lines']) && is_array($payload['all_cost_lines'])) {
+                    $costLines = $payload['all_cost_lines'];
+                } elseif (!empty($payload['cost_lines']) && is_array($payload['cost_lines'])) {
+                    $costLines = $payload['cost_lines'];
+                }
+                $payload['records'] = $mapSvc->applyToRecords($po, $payload['records'], $costLines);
                 $payload['summary'] = $this->recountPoCostSummary($payload['records'], $payload['summary'] ?? []);
                 $payload['manual_mappings'] = $mapSvc->listForPo($po);
             } else {
