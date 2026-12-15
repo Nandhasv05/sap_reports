@@ -1024,7 +1024,22 @@ class ReportsController extends Controller
             return;
         }
 
-        $latest = (new PoReleaseLogService())->latestForPo($digits);
+        $svc = new PoReleaseLogService();
+        $wantHistory = in_array(strtolower(trim((string) ($_GET['history'] ?? ''))), ['1', 'true', 'yes'], true);
+        if ($wantHistory) {
+            $rows = $svc->historyForPurchaseOrder($digits, (int) ($_GET['limit'] ?? 80));
+            $this->jsonResponse([
+                'success' => true,
+                'message' => $rows === [] ? 'No status history yet' : 'Status history loaded',
+                'data'    => [
+                    'purchase_order' => ltrim($digits, '0') ?: $digits,
+                    'rows'           => $rows,
+                    'count'          => count($rows),
+                ],
+            ]);
+            return;
+        }
+        $latest = $svc->latestForPo($digits);
         $this->jsonResponse([
             'success' => true,
             'message' => $latest ? 'Status loaded' : 'No status update yet',
@@ -1794,9 +1809,25 @@ class ReportsController extends Controller
     {
         require_once base_path('app/services/PassPoValidationLogService.php');
         $svc = new PassPoValidationLogService();
+        $po = (string) ($_GET['po'] ?? '');
+        $wantHistory = in_array(strtolower(trim((string) ($_GET['history'] ?? ''))), ['1', 'true', 'yes'], true);
+        if ($wantHistory && $po !== '') {
+            $rows = $svc->historyForPurchaseOrder($po, (int) ($_GET['limit'] ?? 80));
+            $this->jsonResponse([
+                'success' => true,
+                'message' => $rows === [] ? 'No e-sign / pass log yet' : 'E-sign / pass log loaded',
+                'data'    => [
+                    'purchase_order' => preg_replace('/\D/', '', $po) ?? '',
+                    'rows'           => $rows,
+                    'count'          => count($rows),
+                    'stats'          => ['total_pos' => count($rows)],
+                ],
+            ]);
+            return;
+        }
         $res = $svc->listPassed([
             'limit' => (int) ($_GET['limit'] ?? 200),
-            'po' => (string) ($_GET['po'] ?? ''),
+            'po' => $po,
             'username' => (string) ($_GET['username'] ?? $_GET['user'] ?? ''),
             'action' => (string) ($_GET['action'] ?? ''),
             'from' => (string) ($_GET['from'] ?? ''),
@@ -3110,11 +3141,12 @@ HTML;
 
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
         $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-        $workbenchPath = function_exists('url')
-            ? url('po-costing' . ($po !== '' ? ('?po=' . rawurlencode($po)) : ''))
-            : '/sap_reports/po-costing';
-        $workbenchUrl = $scheme . '://' . $host . $workbenchPath;
-        $safeWorkbenchUrl = htmlspecialchars($workbenchUrl, ENT_QUOTES, 'UTF-8');
+        // Deep-link to Classic Exiting view for this PO
+        $exitingPath = function_exists('url')
+            ? url('existing-view/exiting' . ($po !== '' ? ('?po=' . rawurlencode($po)) : ''))
+            : '/sap_reports/existing-view/exiting' . ($po !== '' ? ('?po=' . rawurlencode($po)) : '');
+        $exitingUrl = $scheme . '://' . $host . $exitingPath;
+        $safeExitingUrl = htmlspecialchars($exitingUrl, ENT_QUOTES, 'UTF-8');
 
         $body = <<<HTML
 <!DOCTYPE html>
@@ -3159,13 +3191,13 @@ HTML;
             <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 8px;">
               <tr>
                 <td style="border-radius:10px;background:#4f46e5;">
-                  <a href="{$safeWorkbenchUrl}" style="display:inline-block;padding:12px 18px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;">
+                  <a href="{$safeExitingUrl}" style="display:inline-block;padding:12px 18px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;">
                     Open PO Costing Workbench →
                   </a>
                 </td>
               </tr>
             </table>
-            <div style="font-size:12px;color:#94a3b8;margin-top:10px;">Reply from the workbench activity panel on this PO.</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:10px;">Opens Classic Exiting view — reply from Status &amp; Remarks on this PO.</div>
           </td>
         </tr>
         <tr>

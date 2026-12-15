@@ -31,6 +31,7 @@ $pvLoginUser = trim((string) (
     $_SESSION['username']
     ?? ($_SESSION['user_name'] ?? ($_SESSION['name'] ?? 'User'))
 ));
+$pvLoginInitial = strtoupper(substr($pvLoginUser !== '' ? $pvLoginUser : 'U', 0, 1));
 ?>
 <div class="rpt-app is-existing-view-exiting is-po-sale-costing" id="evePage"
      data-validate-url="<?= e($validateUrl) ?>"
@@ -45,6 +46,9 @@ $pvLoginUser = trim((string) (
      data-manual-map-url="<?= e((string) ($manualMapUrl ?? url('existing-view/manual-map'))) ?>"
     data-manual-map-delete-url="<?= e((string) ($manualMapDeleteUrl ?? url('existing-view/manual-map-delete'))) ?>"
     data-manual-map-log-url="<?= e((string) ($manualMapLogUrl ?? url('existing-view/manual-map-log'))) ?>"
+     data-pass-log-url="<?= e((string) ($passLogUrl ?? url('purchase-order/pass-log'))) ?>"
+     data-sent-log-url="<?= e((string) ($sentLogUrl ?? url('po-costing/related-po/sent-log'))) ?>"
+     data-release-status-url="<?= e((string) ($releaseStatusUrl ?? url('po-costing/related-po/status'))) ?>"
      data-existing-url="<?= e($existingViewListUrl) ?>"
      data-exiting-url="<?= e($exitingBaseUrl) ?>"
      data-can-pass="<?= $canPassPo ? '1' : '0' ?>"
@@ -160,6 +164,10 @@ $pvLoginUser = trim((string) (
                             <span class="material-icons-round" aria-hidden="true">forum</span>
                             <span>Remarks</span>
                         </button>
+                        <button type="button" class="eve-tb-btn is-audit" id="eveAuditBtn" title="Audit — full PoCosting log activity" disabled>
+                            <span class="material-icons-round" aria-hidden="true">fact_check</span>
+                            <span>Audit</span>
+                        </button>
                         <button type="button" class="eve-tb-btn is-maplog" id="eveMapLogBtn" title="Mapping log — who mapped / changed / removed a costing line">
                             <span class="material-icons-round" aria-hidden="true">history</span>
                             <span>Mapping Log</span>
@@ -181,12 +189,64 @@ $pvLoginUser = trim((string) (
                         </table>
                     </div>
                 </div>
+
+                <section class="eve-remarks-inline" id="eveRemarksPanel" aria-label="Status &amp; Remarks">
+                    <div class="eve-remarks-topbar">
+                        <div class="eve-remarks-topbar-title">
+                            <span class="material-icons-round" aria-hidden="true">forum</span>
+                            <strong>Status &amp; Remarks</strong>
+                            <span class="pcw-history-count" id="eveHistoryCount">—</span>
+                        </div>
+                        <div class="eve-remarks-topbar-actions">
+                            <button type="button" class="rpt-tb-btn" id="eveRemarksHideDetails" title="Hide activity details">Hide</button>
+                        </div>
+                    </div>
+                    <div class="eve-remarks-body">
+                        <div class="pcw-activity-compose-row eve-remarks-compose-row">
+                            <span class="pcw-activity-avatar" id="eveActivityAvatar" aria-hidden="true"><?= e($pvLoginInitial) ?></span>
+                            <div class="pcw-activity-compose" id="eveActivityCompose" aria-label="Write a comment">
+                                <textarea id="eveValidateRemarks" rows="2" placeholder="Write a comment… Use @ to mention someone" disabled></textarea>
+                                <div class="pcw-mention-menu" id="eveMentionMenu" hidden role="listbox" aria-label="Mention users"></div>
+                                <div class="pcw-activity-compose-actions" id="eveActivityComposeActions" hidden>
+                                    <small class="pcw-activity-compose-hint">@mention · Ctrl+Enter</small>
+                                    <button type="button" class="rpt-tb-btn" id="eveValidateCancel">Cancel</button>
+                                    <button type="button" class="rpt-tb-btn rpt-tb-btn-primary" id="eveValidateSave">Save</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="eve-remarks-feed is-timeline" id="eveHistoryBody" role="list">
+                            <div class="pcw-history-empty">Load a PO to see Status &amp; Remarks.</div>
+                        </div>
+                    </div>
+                </section>
             </section>
         </main>
     </div>
 </div>
 <?php require base_path('app/views/purchaseOrderReport/partials/po_validation_offcanvas.php'); ?>
 <?php require base_path('app/views/PoCostingValidation/partials/po_sent_modal.php'); ?>
+
+<div class="pcw-action-offcanvas is-activity is-audit" id="eveAuditModal" hidden aria-hidden="true">
+    <div class="pcw-action-offcanvas-backdrop" id="eveAuditBackdrop"></div>
+    <aside class="pcw-action-offcanvas-panel pcw-activity-panel eve-audit-panel" role="dialog" aria-modal="true" aria-labelledby="eveAuditTitle">
+        <div class="pcw-activity-topbar">
+            <div class="pcw-activity-topbar-title">
+                <span class="material-icons-round" aria-hidden="true">fact_check</span>
+                <strong id="eveAuditTitle">Audit</strong>
+                <span class="pcw-history-count" id="eveAuditCount">—</span>
+            </div>
+            <div class="pcw-activity-topbar-actions">
+                <button type="button" class="rpt-tb-btn" id="eveAuditHideDetails" title="Hide audit details">Hide</button>
+                <button type="button" class="pcw-cdm-close" id="eveAuditClose" aria-label="Close">&times;</button>
+            </div>
+        </div>
+        <div class="pcw-action-offcanvas-body is-activity-body is-audit-body">
+            <div class="eve-audit-feed" id="eveAuditBody" role="list">
+                <div class="pcw-history-empty">Load a PO to see audit activity.</div>
+            </div>
+        </div>
+    </aside>
+</div>
 
 <div class="pcw-formula-pop" id="eveFormulaPop" hidden role="dialog" aria-modal="false" aria-labelledby="eveFormulaTitle">
     <button type="button" class="pcw-formula-close" id="eveFormulaClose" aria-label="Close">&times;</button>

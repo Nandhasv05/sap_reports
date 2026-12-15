@@ -758,6 +758,7 @@ class PoCostValidationService
             ['key' => 'purchase_order_type', 'label' => 'PO Type', 'type' => 'text'],
             ['key' => 'po_type_name', 'label' => 'PO Type Name', 'type' => 'text'],
             ['key' => 'date', 'label' => 'PO Date', 'type' => 'date'],
+            ['key' => 'sap_released_date', 'label' => 'SAP Released', 'type' => 'date'],
             ['key' => 'plant', 'label' => 'Plant', 'type' => 'text'],
             ['key' => 'supplier', 'label' => 'Supplier', 'type' => 'text'],
             ['key' => 'supplier_full_name', 'label' => 'Supplier Name', 'type' => 'text'],
@@ -960,6 +961,8 @@ class PoCostValidationService
                     'purchase_order_type'     => $poType,
                     'po_type_name'            => $typeName,
                     'date'                    => $this->sapDate($row['PurchaseOrderDate'] ?? null),
+                    'sap_released_date'       => $this->sapReleasedOnFromRow($row),
+                    'sap_released_by'         => $this->sapReleasedByFromRow($row),
                     'supplier'                => $this->displayNumber((string) ($row['Supplier'] ?? '')),
                     'supplier_full_name'      => trim((string) ($row['SupplierFullName'] ?? '')),
                     'brand_name'              => $brandName,
@@ -991,6 +994,19 @@ class PoCostValidationService
                 $p['items_count']++;
                 $p['total_qty'] += $qty;
                 $p['total_value'] += $net;
+            }
+
+            if (($p['sap_released_date'] ?? '') === '') {
+                $on = $this->sapReleasedOnFromRow($row);
+                if ($on !== '') {
+                    $p['sap_released_date'] = $on;
+                }
+            }
+            if (($p['sap_released_by'] ?? '') === '') {
+                $by = $this->sapReleasedByFromRow($row);
+                if ($by !== '') {
+                    $p['sap_released_by'] = $by;
+                }
             }
 
             if ($plant !== '' && !in_array($plant, $p['plants'], true)) {
@@ -3992,6 +4008,62 @@ class PoCostValidationService
             'currency'        => 'INR',
             'can_pass_po'     => false,
         ];
+    }
+
+    /**
+     * SAP OData may expose release fields in snake_case or PascalCase.
+     *
+     * @param array<string,mixed> $row
+     */
+    private function sapRowField(array $row, string ...$names): string
+    {
+        foreach ($names as $name) {
+            if (!array_key_exists($name, $row)) {
+                continue;
+            }
+            $val = $row[$name];
+            if ($val === null || $val === '') {
+                continue;
+            }
+            if (is_scalar($val)) {
+                $s = trim((string) $val);
+                if ($s !== '' && strtoupper($s) !== '00000000') {
+                    return $s;
+                }
+            }
+        }
+        return '';
+    }
+
+    /** @param array<string,mixed> $row */
+    private function sapReleasedOnFromRow(array $row): string
+    {
+        $raw = $this->sapRowField(
+            $row,
+            'zreleased_on_sap',
+            'ZreleasedOnSap',
+            'Zreleased_On_Sap',
+            'ZRELEASED_ON_SAP',
+            'zReleasedOnSap'
+        );
+        if ($raw === '') {
+            return '';
+        }
+        $iso = $this->sapDate($raw);
+        return $iso !== '' ? $iso : $raw;
+    }
+
+    /** @param array<string,mixed> $row */
+    private function sapReleasedByFromRow(array $row): string
+    {
+        return $this->sapRowField(
+            $row,
+            'zreleased_by_sap',
+            'ZreleasedBySap',
+            'Zreleased_By_Sap',
+            'ZRELEASED_BY_SAP',
+            'zReleasedBySap'
+        );
     }
 }
 ?>

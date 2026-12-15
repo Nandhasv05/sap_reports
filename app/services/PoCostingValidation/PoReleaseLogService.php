@@ -204,6 +204,63 @@ class PoReleaseLogService
     }
 
     /**
+     * Full Draft / Review / Released history for one PO (newest first).
+     *
+     * @return list<array{status:string,created_by:string,created_on:?string,remarks:string}>
+     */
+    public function historyForPurchaseOrder(string $purchaseOrder, int $limit = 80): array
+    {
+        $po = preg_replace('/\D/', '', $purchaseOrder) ?? '';
+        $norm = ltrim($po, '0');
+        if ($norm === '' || !preg_match('/^\d{1,10}$/', $norm)) {
+            return [];
+        }
+        $limit = max(1, min(200, $limit));
+        $this->ensureTable();
+        if (!$this->tableExists()) {
+            return [];
+        }
+        try {
+            $pdo = Database::connection();
+            $variants = array_values(array_unique(array_filter([
+                $norm,
+                str_pad($norm, 10, '0', STR_PAD_LEFT),
+                $po,
+            ])));
+            $ph = implode(',', array_fill(0, count($variants), '?'));
+            $stmt = $pdo->prepare("
+                SELECT TOP ({$limit})
+                    [status], [created_by], [created_on], [remarks]
+                FROM [dbo].[" . self::TABLE . "]
+                WHERE [po_number] IN ({$ph})
+                ORDER BY [id] DESC
+            ");
+            $stmt->execute($variants);
+            $rows = [];
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $rawStatus = trim((string) ($row['status'] ?? ''));
+                $status = self::normalizeStatus($rawStatus);
+                if ($status === '' && $rawStatus !== '') {
+                    $status = $rawStatus;
+                }
+                $rows[] = [
+                    'status'     => $status,
+                    'created_by' => trim((string) ($row['created_by'] ?? '')),
+                    'created_on' => isset($row['created_on']) ? (string) $row['created_on'] : null,
+                    'remarks'    => trim((string) ($row['remarks'] ?? '')),
+                ];
+            }
+            return $rows;
+        } catch (Throwable $e) {
+            error_log('PoReleaseLogService historyForPurchaseOrder: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * @return array{status:string,created_by:string,created_on:?string,remarks:string}|null
      */
     public function latestForPo(string $purchaseOrder): ?array

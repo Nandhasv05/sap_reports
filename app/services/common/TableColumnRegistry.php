@@ -95,6 +95,7 @@ final class TableColumnRegistry
                 'purchase_order_type'  => 'PO Type',
                 'po_type_name'         => 'PO Type Name',
                 'date'                 => 'PO Date',
+                'sap_released_date'    => 'SAP Released',
                 'plant'                => 'Plant',
                 'supplier'             => 'Supplier',
                 'supplier_full_name'   => 'Supplier Name',

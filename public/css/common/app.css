@@ -10586,8 +10586,19 @@ body.pcw-action-offcanvas-open { overflow: hidden; }
 .pcw-action-offcanvas.is-history .pcw-action-offcanvas-kicker,
 .pcw-action-offcanvas.is-activity .pcw-action-offcanvas-kicker { color: #4f46e5; }
 .pcw-action-offcanvas.is-activity .pcw-activity-panel {
-    width: min(460px, 100vw) !important;
+    width: min(400px, 100vw) !important;
+    max-width: 400px !important;
     background: #fff;
+}
+.pcw-activity-compose-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+.pcw-activity-compose-row .pcw-activity-compose {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 .pcw-activity-topbar {
     display: flex;
@@ -21452,13 +21463,60 @@ body:has(.rpt-app.is-po-costing) {
 /* Header Material + Brand filters (between title and Admin) */
 .rpt-app.is-po-costing.is-related-po .rpt-bar {
     flex-wrap: nowrap;
+    min-height: 0 !important;
+    height: auto;
+    padding: 4px 12px !important;
+    gap: 8px;
 }
 .rpt-app.is-po-costing.is-related-po .rpt-bar-left {
     flex: 0 1 auto;
+    gap: 6px;
 }
 .rpt-app.is-po-costing.is-related-po .rpt-bar-right {
     flex: 0 0 auto;
     margin-left: 0;
+    gap: 6px;
+}
+.rpt-app.is-po-costing.is-related-po .rpt-brand img,
+.rpt-app.is-po-costing.is-related-po .hub-brand-logo {
+    height: 22px !important;
+    max-height: 22px !important;
+}
+.rpt-app.is-po-costing.is-related-po .rpt-home,
+.rpt-app.is-po-costing.is-related-po .hub-quick-icon-btn,
+.rpt-app.is-po-costing.is-related-po .po-back-nav {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+}
+.rpt-app.is-po-costing.is-related-po .rpt-home .material-icons-round,
+.rpt-app.is-po-costing.is-related-po .hub-quick-icon-btn .material-icons-round,
+.rpt-app.is-po-costing.is-related-po .po-back-nav .material-icons-round {
+    font-size: 16px;
+}
+.rpt-app.is-po-costing.is-related-po .rpt-name,
+.rpt-app.is-po-costing.is-related-po .rpt-name.pcb-bar-title,
+.rpt-app.is-po-costing.is-related-po .rpt-name strong {
+    font-size: 14px !important;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.rpt-app.is-po-costing.is-related-po .hub-user-badge {
+    height: 28px;
+    padding: 0 6px 0 4px;
+    gap: 6px;
+}
+.rpt-app.is-po-costing.is-related-po .hub-user-badge img,
+.rpt-app.is-po-costing.is-related-po .hub-user-badge .hub-avatar {
+    width: 22px;
+    height: 22px;
+}
+.rpt-app.is-po-costing.is-related-po .hub-user-name {
+    font-size: 12px;
+}
+.rpt-app.is-po-costing.is-related-po .poc-related-header-filters {
+    gap: 6px;
+    margin-right: 6px;
 }
 .rpt-app.is-po-costing .poc-released-header-filters,
 .rpt-app.is-po-costing .poc-related-header-filters,
@@ -21927,18 +21985,75 @@ body:has(.rpt-app.is-po-costing) {
     font-weight: 800;
     color: #0f172a;
 }
-.rpt-app.is-po-costing .poc-related-header-filters .rpt-field {
-    margin: 0;
-    min-width: 132px;
-    max-width: 170px;
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-mat-seg {
+    display: inline-flex;
+    align-items: stretch;
+    flex-shrink: 0;
+    height: 28px;
+    padding: 2px;
+    gap: 2px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f1f5f9;
+    box-sizing: border-box;
+}
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-mat-select {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-mat-opt {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 52px;
+    height: 100%;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #64748b;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-mat-opt:hover {
+    color: #334155;
+    background: rgba(255, 255, 255, 0.55);
+}
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-mat-opt.is-active {
+    background: #fff;
+    color: #5b21b6;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 .rpt-app.is-po-costing .poc-related-header-filters .poc-related-brand {
     flex-shrink: 0;
 }
 .rpt-app.is-po-costing .poc-related-header-filters .poc-related-brand .po-multi-trigger {
-    height: 38px;
-    min-width: 168px;
-    max-width: 220px;
+    height: 28px;
+    min-width: 120px;
+    max-width: 160px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 11.5px;
+    border-radius: 8px;
+    border-color: #e2e8f0;
+    background: #fff;
+    box-shadow: none;
+}
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-brand .po-multi-icon,
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-brand .po-multi-arrow {
+    font-size: 15px;
+}
+.rpt-app.is-po-costing .poc-related-header-filters .poc-related-brand .po-multi-label {
+    max-width: 100px;
 }
 .rpt-app.is-po-costing .poc-related-header-filters .poc-related-brand .po-multi-menu {
     right: 0;
@@ -21949,34 +22064,34 @@ body:has(.rpt-app.is-po-costing) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 5px;
     flex-shrink: 0;
     white-space: nowrap;
-    height: 38px;
-    min-width: 118px;
-    padding: 0 14px;
+    height: 28px;
+    min-width: 0;
+    padding: 0 10px;
     border: 1px solid #fecaca;
-    border-radius: 10px;
+    border-radius: 8px;
     background: linear-gradient(135deg, #ef4444 0%, #f97316 100%);
     color: #fff;
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 800;
     letter-spacing: .01em;
     cursor: pointer;
-    box-shadow: 0 6px 14px rgba(239, 68, 68, .22);
+    box-shadow: 0 4px 10px rgba(239, 68, 68, .18);
     transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
 }
 .rpt-app.is-po-costing .poc-related-header-filters .poc-related-clear:hover {
     transform: translateY(-1px);
     filter: brightness(1.05);
-    box-shadow: 0 8px 18px rgba(239, 68, 68, .3);
+    box-shadow: 0 6px 14px rgba(239, 68, 68, .28);
 }
 .rpt-app.is-po-costing .poc-related-header-filters .poc-related-clear:active {
     transform: translateY(0);
 }
 .rpt-app.is-po-costing .poc-related-header-filters .poc-related-clear .material-icons-round {
-    font-size: 17px;
+    font-size: 15px;
     color: #fff;
 }
 .rpt-app.is-po-costing .poc-related-header-filters[hidden] {
@@ -22022,7 +22137,7 @@ body:has(.rpt-app.is-po-costing) {
     height: 100%;
     width: 100%;
     margin: 0 !important;
-    padding: 10px 12px 8px !important;
+    padding: 6px 8px 4px !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
@@ -22033,57 +22148,71 @@ body:has(.rpt-app.is-po-costing) {
     display: none !important;
 }
 .rpt-app.is-po-costing .poc-related-stats {
-    margin: 0 0 10px;
+    margin: 0 0 6px;
     flex-shrink: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(140px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(5, minmax(120px, 1fr));
+    gap: 6px;
 }
 .rpt-app.is-po-costing .poc-related-stats .rpt-stat {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     min-width: 0;
-    min-height: 64px;
-    padding: 12px 14px;
+    min-height: 0;
+    height: 44px;
+    padding: 6px 10px;
     overflow: hidden;
+    border-radius: 10px;
 }
 .rpt-app.is-po-costing .poc-related-stats .rpt-stat > .material-icons-round {
-    flex: 0 0 36px;
-    width: 36px;
-    height: 36px;
-    font-size: 20px;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
+    border-radius: 8px;
 }
 .rpt-app.is-po-costing .poc-related-stats .rpt-stat > div {
     flex: 1 1 auto;
     min-width: 0;
 }
 .rpt-app.is-po-costing .poc-related-stats .rpt-stat b {
-    font-size: 22px;
+    font-size: 16px;
     font-weight: 800;
     line-height: 1.1;
     white-space: nowrap;
 }
 .rpt-app.is-po-costing .poc-related-stats .rpt-stat small {
+    font-size: 0.62rem;
+    letter-spacing: 0.03em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .rpt-app.is-po-costing .poc-related-toolbar {
-    margin: 0 0 8px;
+    margin: 0 0 6px;
     flex-shrink: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     flex-wrap: nowrap;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
+    padding: 4px 6px !important;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
 }
 .rpt-app.is-po-costing .poc-related-toolbar .rpt-tb-search {
-    flex: 0 1 220px;
-    min-width: 160px;
-    max-width: 240px;
+    flex: 0 1 180px;
+    min-width: 140px;
+    max-width: 200px;
+}
+.rpt-app.is-po-costing .poc-related-toolbar .rpt-tb-btn {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+}
+.rpt-app.is-po-costing .poc-related-toolbar .rpt-tb-count {
+    font-size: 0.72rem;
 }
 .rpt-app.is-po-costing .poc-related-toolbar .rpt-tb-actions {
     flex-wrap: nowrap;
@@ -22181,8 +22310,89 @@ body:has(.rpt-app.is-po-costing) {
     position: relative;
 }
 .rpt-app.is-po-costing .poc-related-wrap.is-scroll-body {
-    max-height: calc(100vh - 240px) !important;
+    max-height: calc(100vh - 168px) !important;
     overflow: auto !important;
+}
+/* Compact Related PO table density — more rows + columns in view */
+.rpt-app.is-po-costing #pocRelatedTable {
+    font-size: 0.74rem;
+}
+.rpt-app.is-po-costing #pocRelatedTable thead tr.rpt-header-row th,
+.rpt-app.is-po-costing #pocRelatedTable tfoot th {
+    padding: 6px 8px !important;
+    font-size: 0.68rem !important;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.rpt-app.is-po-costing #pocRelatedTable tbody td {
+    padding: 5px 8px !important;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.rpt-app.is-po-costing #pocRelatedTable td[data-col-id="sap_released_date"] {
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+}
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-status-cell .pcb-status-pill,
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-status-cell button {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 0.68rem;
+}
+/* Compact Related PO action buttons */
+.rpt-app.is-po-costing #pocRelatedTable .pcb-esign-btn,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-sent-btn,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-pdf-btn,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-portal-revert-btn,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-mail-btn,
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-mail-btn,
+.rpt-app.is-po-costing #pocRelatedTable button.pcb-mail-cell {
+    height: 22px;
+    min-height: 22px;
+    max-height: 22px;
+    padding: 0 7px !important;
+    gap: 3px;
+    font-size: 10.5px !important;
+    font-weight: 700;
+    line-height: 1;
+    border-radius: 6px;
+    box-shadow: none;
+    flex-direction: row;
+    align-items: center;
+}
+.rpt-app.is-po-costing #pocRelatedTable .pcb-esign-btn .material-icons-round,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-sent-btn .material-icons-round,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-pdf-btn .material-icons-round,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-portal-revert-btn .material-icons-round,
+.rpt-app.is-po-costing #pocRelatedTable .pcb-mail-btn .material-icons-round,
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-mail-btn .material-icons-round {
+    font-size: 13px !important;
+}
+.rpt-app.is-po-costing #pocRelatedTable button.pcb-mail-cell .pcb-mail-user,
+.rpt-app.is-po-costing #pocRelatedTable button.pcb-mail-cell .pcb-mail-email {
+    font-size: 10.5px;
+    max-width: 110px;
+}
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-remarks-chip {
+    padding: 2px 7px 2px 5px;
+    gap: 4px;
+    border-radius: 6px;
+    max-width: 140px;
+}
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-remarks-chip .material-icons-round {
+    font-size: 13px;
+    margin-top: 0;
+}
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-remarks-chip em,
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-remarks-view {
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rpt-app.is-po-costing #pocRelatedTable .poc-related-remarks-cell {
+    min-width: 88px;
+    max-width: 140px;
 }
 .rpt-app.is-po-costing .poc-related-wrap.is-expanded,
 .rpt-app.is-po-costing .poc-related-wrap:not(.is-scroll-body) {

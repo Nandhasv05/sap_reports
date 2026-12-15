@@ -436,6 +436,16 @@
                 return `<td data-col-id="purchase_order"><span class="po-item-tag">${esc(rec.purchase_order)}</span></td>`;
             case 'date':
                 return `<td data-col-id="date">${fmtDate(rec.date)}</td>`;
+            case 'sap_released_date': {
+                const on = fmtDate(rec.sap_released_date);
+                const by = String(rec.sap_released_by || '').trim();
+                if (on === '—' && !by) {
+                    return `<td data-col-id="sap_released_date">—</td>`;
+                }
+                const label = by ? `${on}[${esc(by)}]` : on;
+                const tip = by ? `SAP released ${on} by ${by}` : `SAP released ${on}`;
+                return `<td data-col-id="sap_released_date" title="${esc(tip)}">${label}</td>`;
+            }
             case 'plant':
                 return `<td data-col-id="plant"><span class="po-plant-badge">${dash(rec.plant)}</span></td>`;
             case 'material_type':
@@ -673,7 +683,7 @@
         setFoot('items_count', qty(itemsSum));
         setFoot('total_qty', qty(qtySum));
         setFoot('total_value', money(valueSum));
-        ['purchase_order', 'purchase_order_type', 'po_type_name', 'date', 'plant',
+        ['purchase_order', 'purchase_order_type', 'po_type_name', 'date', 'sap_released_date', 'plant',
             'supplier', 'supplier_full_name', 'brand_name', 'material_type', 'mat_type_desc', 'material_group', 'unit', 'currency',
             'status_update', 'status_remarks', 'sent', 'sent_receive_log', 'esign', 'pdf', 'portal_revert'
         ].forEach((k) => setFoot(k, ''));
@@ -1142,6 +1152,11 @@
                 if (c.key === 'esign') return 'eSign';
                 if (c.key === 'pdf') return 'View PDF PDF';
                 if (c.key === 'portal_revert') return 'Portal Revert';
+                if (c.key === 'sap_released_date') {
+                    const on = String(rec.sap_released_date || '').trim();
+                    const by = String(rec.sap_released_by || '').trim();
+                    return [on, by, by ? `${on}[${by}]` : ''].filter(Boolean).join(' ');
+                }
                 return (tr.children[i]?.textContent || '').replace(/\s+/g, ' ').trim();
             });
             return { rec, tr, origIndex: index, texts, searchText: texts.join(' ').toLowerCase(), visible: true };
@@ -1276,10 +1291,32 @@
         headerFilters?.addEventListener('submit', (e) => {
             e.preventDefault();
         });
-        $('pocRelatedMatCat')?.addEventListener('change', () => { void loadRelated(true); });
+        function syncMatSeg(value) {
+            const v = String(value || 'all').toLowerCase();
+            const sel = $('pocRelatedMatCat');
+            if (sel) sel.value = v;
+            document.querySelectorAll('.poc-related-mat-opt').forEach((btn) => {
+                const on = (btn.getAttribute('data-mat') || '') === v;
+                btn.classList.toggle('is-active', on);
+                btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+        }
+        document.querySelector('.poc-related-mat-seg')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('.poc-related-mat-opt[data-mat]');
+            if (!btn) return;
+            const next = btn.getAttribute('data-mat') || 'all';
+            if (String($('pocRelatedMatCat')?.value || 'all') === next) return;
+            syncMatSeg(next);
+            void loadRelated(true);
+        });
+        $('pocRelatedMatCat')?.addEventListener('change', () => {
+            syncMatSeg($('pocRelatedMatCat')?.value || 'all');
+            void loadRelated(true);
+        });
+        syncMatSeg($('pocRelatedMatCat')?.value || 'all');
         bindBrandMultiSelect();
         $('pocRelatedClearHeaderBtn')?.addEventListener('click', () => {
-            if ($('pocRelatedMatCat')) $('pocRelatedMatCat').value = 'all';
+            syncMatSeg('all');
             const dd = $('pocRelatedBrandDropdown');
             if (dd) {
                 dd.querySelectorAll('.po-multi-checkbox').forEach((c) => { c.checked = false; });

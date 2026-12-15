@@ -357,14 +357,16 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         <?php endif; ?>
         <?php if (!empty($canAsideRelated)): ?>
         <form class="rpt-search poc-related-header-filters" id="pocRelatedHeaderFilters" autocomplete="off" hidden aria-label="Draft PO filters">
-            <label class="rpt-field rpt-field-mat-cat" title="Filter by Fabric, Trims, or All materials">
-                <span class="material-icons-round">category</span>
-                <select id="pocRelatedMatCat" name="mat_cat" aria-label="Material category">
+            <div class="poc-related-mat-seg" role="group" aria-label="Material category" title="Filter by Fabric, Trims, or All materials">
+                <select id="pocRelatedMatCat" name="mat_cat" class="poc-related-mat-select" aria-label="Material category" hidden>
                     <option value="all" selected>All Materials</option>
                     <option value="fabric">Fabric</option>
                     <option value="trims">Trims</option>
                 </select>
-            </label>
+                <button type="button" class="poc-related-mat-opt is-active" data-mat="all" aria-pressed="true">All</button>
+                <button type="button" class="poc-related-mat-opt" data-mat="fabric" aria-pressed="false">Fabric</button>
+                <button type="button" class="poc-related-mat-opt" data-mat="trims" aria-pressed="false">Trims</button>
+            </div>
             <div class="po-multi-dropdown poc-related-brand" id="pocRelatedBrandDropdown" title="Filter by brand name (multi-select)">
                 <input type="hidden" name="brand" id="pocRelatedBrand" value="">
                 <button type="button" class="po-multi-trigger" id="pocRelatedBrandTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Brand name">

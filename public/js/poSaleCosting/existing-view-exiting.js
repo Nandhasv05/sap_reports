@@ -25,6 +25,9 @@
         manualMapUrl: page.getAttribute('data-manual-map-url') || 'manual-map',
         manualMapDeleteUrl: page.getAttribute('data-manual-map-delete-url') || 'manual-map-delete',
         manualMapLogUrl: page.getAttribute('data-manual-map-log-url') || 'manual-map-log',
+        passLogUrl: page.getAttribute('data-pass-log-url') || 'purchase-order/pass-log',
+        sentLogUrl: page.getAttribute('data-sent-log-url') || 'po-costing/related-po/sent-log',
+        releaseStatusUrl: page.getAttribute('data-release-status-url') || 'po-costing/related-po/status',
         existingUrl: page.getAttribute('data-existing-url') || 'existing-view?list=1',
         exitingUrl: page.getAttribute('data-exiting-url') || 'existing-view/exiting',
         canPass: page.getAttribute('data-can-pass') === '1',
@@ -127,16 +130,270 @@
         return String(raw || '').replace('T', ' ').slice(0, 19) || '—';
     }
 
-    async function loadActivityFeed(po) {
-        const body = $('pcwHistoryBody');
-        const countEl = $('pcwHistoryCount');
-        if (!po) {
-            if (countEl) countEl.textContent = '—';
-            if (body) body.innerHTML = '<div class="pcw-history-empty">Load a PO to see activity.</div>';
+    function extractMentionsFromText(text) {
+        const out = [];
+        const seen = new Set();
+        String(text || '').replace(/@([A-Za-z0-9._-]+)/g, (_, name) => {
+            const key = String(name).toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                out.push(name);
+            }
+            return _;
+        });
+        return out;
+    }
+
+    function getMentionContext(ta) {
+        if (!ta) return null;
+        const pos = ta.selectionStart ?? 0;
+        const before = String(ta.value || '').slice(0, pos);
+        const m = before.match(/(^|[\s([{])@([A-Za-z0-9._-]*)$/);
+        if (!m) return null;
+        const query = m[2] || '';
+        const start = pos - query.length - 1;
+        return { start, end: pos, query };
+    }
+
+    let mentionTimer = null;
+    let mentionUsers = [];
+    let mentionActiveIdx = -1;
+    let activeRemarksTa = null;
+
+    function getActiveRemarksTa() {
+        if (activeRemarksTa && document.contains(activeRemarksTa)) return activeRemarksTa;
+        return $('eveValidateRemarks') || $('pcwValidateRemarks');
+    }
+
+    function setActiveRemarksTa(ta) {
+        if (ta) activeRemarksTa = ta;
+    }
+
+    function mentionMenuFor(ta) {
+        if (ta && ta.id === 'eveValidateRemarks') return $('eveMentionMenu');
+        return $('pcwMentionMenu');
+    }
+
+    function composeShellFor(ta) {
+        if (ta && ta.id === 'eveValidateRemarks') {
+            return { compose: $('eveActivityCompose'), actions: $('eveActivityComposeActions') };
+        }
+        return { compose: $('pcwActivityCompose'), actions: $('pcwActivityComposeActions') };
+    }
+
+    function openComposeUi(ta) {
+        const shell = composeShellFor(ta);
+        shell.compose?.classList.add('is-open');
+        if (shell.actions) shell.actions.hidden = false;
+    }
+
+    function resetComposeUi(ta) {
+        if (ta) ta.value = '';
+        const shell = composeShellFor(ta);
+        shell.compose?.classList.remove('is-open');
+        if (shell.actions) shell.actions.hidden = true;
+    }
+
+    function hideMentionMenu() {
+        ['pcwMentionMenu', 'eveMentionMenu'].forEach((id) => {
+            const menu = $(id);
+            if (!menu) return;
+            menu.hidden = true;
+            menu.innerHTML = '';
+        });
+        mentionUsers = [];
+        mentionActiveIdx = -1;
+    }
+
+    function renderMentionMenu(users) {
+        const menu = mentionMenuFor(getActiveRemarksTa());
+        if (!menu) return;
+        mentionUsers = users || [];
+        if (!mentionUsers.length) {
+            menu.innerHTML = '<div class="pcw-mention-empty">No portal users found</div>';
+            menu.hidden = false;
+            mentionActiveIdx = -1;
             return;
         }
-        if (countEl) countEl.textContent = 'Loading…';
-        if (body) body.innerHTML = '<div class="pcw-history-empty">Loading activity…</div>';
+        mentionActiveIdx = 0;
+        menu.innerHTML = mentionUsers.map((u, i) => {
+            const initial = avatarLetter(u.username || '?');
+            const meta = [u.email, u.department, u.role].filter(Boolean).join(' · ') || '—';
+            return `<button type="button" class="pcw-mention-option${i === 0 ? ' is-active' : ''}" role="option"
+                data-idx="${i}" data-username="${esc(u.username)}" data-email="${esc(u.email || '')}">
+                <span class="pcw-activity-avatar" aria-hidden="true">${esc(initial)}</span>
+                <span class="pcw-mention-meta">
+                    <strong>@${esc(u.username)}</strong>
+                    <small>${esc(meta)}</small>
+                </span>
+            </button>`;
+        }).join('');
+        menu.hidden = false;
+    }
+
+    async function searchMentionUsers(q) {
+        const params = new URLSearchParams({ q: q || '', limit: '8', _: String(Date.now()) });
+        try {
+            const res = await fetch(`${cfg.usersUrl}?${params}`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => ({}));
+            const users = Array.isArray(json?.data?.users) ? json.data.users : [];
+            if (!getMentionContext(getActiveRemarksTa())) {
+                hideMentionMenu();
+                return;
+            }
+            renderMentionMenu(users.map((u) => ({
+                id: String(u.id ?? u.user_id ?? u.username ?? ''),
+                username: String(u.username || u.name || u.id || ''),
+                email: String(u.email || ''),
+                department: String(u.department || ''),
+                role: String(u.role || u.user_role || ''),
+            })).filter((u) => u.username));
+        } catch (_) {
+            renderMentionMenu([]);
+        }
+    }
+
+    function scheduleMentionLookup() {
+        const ta = getActiveRemarksTa();
+        const ctx = getMentionContext(ta);
+        if (!ctx) {
+            hideMentionMenu();
+            return;
+        }
+        clearTimeout(mentionTimer);
+        mentionTimer = setTimeout(() => { void searchMentionUsers(ctx.query); }, 120);
+    }
+
+    function insertMention(username) {
+        const ta = getActiveRemarksTa();
+        if (!ta || !username) return;
+        const ctx = getMentionContext(ta);
+        const value = String(ta.value || '');
+        const start = ctx ? ctx.start : ta.selectionStart;
+        const end = ctx ? ctx.end : ta.selectionStart;
+        const insert = `@${username} `;
+        ta.value = value.slice(0, start) + insert + value.slice(end);
+        const caret = start + insert.length;
+        ta.focus();
+        ta.setSelectionRange(caret, caret);
+        hideMentionMenu();
+        openComposeUi(ta);
+    }
+
+    function moveMentionActive(delta) {
+        if (!mentionUsers.length) return;
+        const menu = mentionMenuFor(getActiveRemarksTa());
+        if (!menu || menu.hidden) return;
+        mentionActiveIdx = (mentionActiveIdx + delta + mentionUsers.length) % mentionUsers.length;
+        menu.querySelectorAll('.pcw-mention-option').forEach((el, i) => {
+            el.classList.toggle('is-active', i === mentionActiveIdx);
+        });
+        menu.querySelector('.pcw-mention-option.is-active')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function acceptActiveMention() {
+        if (mentionActiveIdx < 0 || !mentionUsers[mentionActiveIdx]) return false;
+        insertMention(mentionUsers[mentionActiveIdx].username);
+        return true;
+    }
+
+    /** Short timeline time label (e.g. 5:09 PM / a day ago). */
+    function formatTimelineWhen(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return '—';
+        const d = new Date(s.includes('T') ? s : s.replace(' ', 'T'));
+        if (Number.isNaN(d.getTime())) return formatWhen(s);
+        const now = Date.now();
+        const diffMs = now - d.getTime();
+        const dayMs = 86400000;
+        if (diffMs >= 0 && diffMs < dayMs) {
+            return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        }
+        const days = Math.floor(diffMs / dayMs);
+        if (days === 1) return 'a day ago';
+        if (days > 1 && days < 7) return `${days} days ago`;
+        return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    }
+
+    function activityTone(status) {
+        const st = String(status || '').toUpperCase();
+        if (st === 'COMMENT') return 'is-comment';
+        if (st.includes('PASS') || st.includes('APPROV')) return 'is-pass';
+        if (st.includes('REVERT') || st.includes('REJECT')) return 'is-warn';
+        if (st.includes('RELEASE') || st.includes('SAP')) return 'is-release';
+        if (st.includes('SEND') || st.includes('SENT')) return 'is-sent';
+        return 'is-update';
+    }
+
+    function formatRemarkDetail(raw) {
+        const text = esc(String(raw || '').trim());
+        if (!text) return '';
+        // Tint @mentions like the Status & Remarks mock
+        return text.replace(/@([A-Za-z0-9._-]+)/g, '<span class="eve-tl-mention">@$1</span>');
+    }
+
+    function activityTargets() {
+        return [
+            { body: $('pcwHistoryBody'), count: $('pcwHistoryCount') },
+            { body: $('eveHistoryBody'), count: $('eveHistoryCount') },
+        ].filter((t) => t.body);
+    }
+
+    function setActivityLoading(msg) {
+        activityTargets().forEach(({ body, count }) => {
+            if (count) count.textContent = msg === '—' ? '—' : (msg || 'Loading…');
+            body.classList.remove('is-timeline', 'is-compact');
+            body.hidden = false;
+            body.innerHTML = `<div class="pcw-history-empty">${esc(msg === '—' ? 'Load a PO to see Status & Remarks.' : (msg || 'Loading activity…'))}</div>`;
+        });
+        const hideBtn = $('eveRemarksHideDetails');
+        if (hideBtn) {
+            hideBtn.textContent = 'Hide';
+            hideBtn.title = 'Hide activity details';
+        }
+        const hideBtn2 = $('pcwActivityHideDetails');
+        if (hideBtn2) {
+            hideBtn2.textContent = 'Hide';
+            hideBtn2.title = 'Hide activity details';
+        }
+    }
+
+    function renderActivityHtml(logs) {
+        return logs.map((log) => {
+            const byUser = String(log.created_by || '').trim() || '—';
+            const remarks = String(log.description || '').trim();
+            const st = String(log.validation_status || '');
+            const action = st === 'COMMENT' ? 'added a comment' : 'updated this PO';
+            const whenRaw = log.when || log.created_at;
+            const tone = activityTone(st);
+            return `<article class="eve-tl-item ${tone}" role="listitem">
+                <time class="eve-tl-when" datetime="${esc(formatWhen(whenRaw))}" title="${esc(formatWhen(whenRaw))}">${esc(formatTimelineWhen(whenRaw))}</time>
+                <span class="eve-tl-rail" aria-hidden="true"><span class="eve-tl-dot"></span></span>
+                <div class="eve-tl-body">
+                    <div class="eve-tl-text"><strong>${esc(byUser)}</strong> ${action}</div>
+                    ${remarks ? `<div class="eve-tl-detail">${formatRemarkDetail(remarks)}</div>` : ''}
+                </div>
+            </article>`;
+        }).join('');
+    }
+
+    async function loadActivityFeed(po) {
+        const targets = activityTargets();
+        if (!targets.length) return;
+        if (!po) {
+            setActivityLoading('—');
+            return;
+        }
+        targets.forEach(({ body, count }) => {
+            if (count) count.textContent = 'Loading…';
+            body.classList.remove('is-timeline');
+            body.hidden = false;
+            body.innerHTML = '<div class="pcw-history-empty">Loading activity…</div>';
+        });
         try {
             const res = await fetch(`${cfg.validationLogUrl}?po=${encodeURIComponent(po)}&_=${Date.now()}`, {
                 headers: { Accept: 'application/json' },
@@ -145,34 +402,31 @@
             });
             const json = await res.json().catch(() => ({}));
             const logs = Array.isArray(json?.data?.logs) ? json.data.logs : [];
-            if (countEl) {
-                countEl.textContent = logs.length
-                    ? `${logs.length} activit${logs.length === 1 ? 'y' : 'ies'}`
-                    : '0 activities';
-            }
+            const countLabel = logs.length
+                ? `${logs.length} activit${logs.length === 1 ? 'y' : 'ies'}`
+                : '0 activities';
             if (!logs.length) {
-                if (body) body.innerHTML = '<div class="pcw-history-empty">No comments or activity yet.</div>';
+                targets.forEach(({ body, count }) => {
+                    if (count) count.textContent = countLabel;
+                    body.classList.remove('is-timeline');
+                    body.innerHTML = '<div class="pcw-history-empty">No comments or activity yet.</div>';
+                });
                 return;
             }
-            if (body) {
-                body.innerHTML = logs.map((log) => {
-                    const byUser = String(log.created_by || '').trim() || '—';
-                    const remarks = String(log.description || '').trim();
-                    const st = String(log.validation_status || '');
-                    const action = st === 'COMMENT' ? 'added a comment' : 'updated this PO';
-                    return `<article class="pcw-activity-item" role="listitem">
-                        <span class="pcw-activity-avatar" aria-hidden="true">${esc(avatarLetter(byUser))}</span>
-                        <div class="pcw-activity-body">
-                            <div class="pcw-activity-line"><strong>${esc(byUser)}</strong> ${action}</div>
-                            ${remarks ? `<div class="pcw-activity-comment">${esc(remarks)}</div>` : ''}
-                            <time class="pcw-activity-when">${esc(formatWhen(log.when || log.created_at))}</time>
-                        </div>
-                    </article>`;
-                }).join('');
-            }
+            const html = renderActivityHtml(logs);
+            targets.forEach(({ body, count }) => {
+                if (count) count.textContent = countLabel;
+                body.classList.add('is-timeline');
+                body.classList.remove('is-compact');
+                body.hidden = false;
+                body.innerHTML = html;
+            });
         } catch (err) {
-            if (countEl) countEl.textContent = 'Error';
-            if (body) body.innerHTML = `<div class="pcw-history-empty">${esc(err.message || 'Failed to load activity')}</div>`;
+            targets.forEach(({ body, count }) => {
+                if (count) count.textContent = 'Error';
+                body.classList.remove('is-timeline');
+                body.innerHTML = `<div class="pcw-history-empty">${esc(err.message || 'Failed to load activity')}</div>`;
+            });
         }
     }
 
@@ -185,19 +439,328 @@
         const actions = $('pcwActivityComposeActions');
         if (actions) actions.hidden = true;
         $('pcwActivityCompose')?.classList.remove('is-open');
+        hideMentionMenu();
+        // Keep under-table panel in view, then open compose drawer
+        $('eveRemarksPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         openOffcanvas('pcwValidateModal');
         void loadActivityFeed(cfg.startPo);
     }
 
-    async function saveRemark() {
-        const description = String($('pcwValidateRemarks')?.value || '').trim();
-        if (!description) {
-            window.alert('Write a comment first.');
-            $('pcwValidateRemarks')?.focus();
+    function parseWhenMs(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return 0;
+        const d = new Date(s.includes('T') ? s : s.replace(' ', 'T'));
+        const ms = d.getTime();
+        return Number.isNaN(ms) ? 0 : ms;
+    }
+
+    function formatAuditWhen(raw) {
+        const ms = parseWhenMs(raw);
+        if (!ms) return '—';
+        const d = new Date(ms);
+        const datePart = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+        const timePart = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return `${datePart} · ${timePart}`;
+    }
+
+    function formatCommentHtml(text) {
+        return esc(text).replace(/@([A-Za-z0-9._-]+)/g, '<span class="eve-tl-mention pcw-mention">@$1</span>');
+    }
+
+    function mapActionLabel(act) {
+        const a = String(act || '').toUpperCase();
+        if (a === 'MAP') return 'Mapped costing';
+        if (a === 'CHANGE') return 'Changed costing map';
+        if (a === 'REMOVE') return 'Removed costing map';
+        if (a === 'CURRENT') return 'Saved costing map';
+        return a || 'Manual costing';
+    }
+
+    async function fetchJsonSafe(url) {
+        try {
+            const res = await fetch(url, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) return null;
+            return json;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function normalizeActivityEvents(remarkLogs, mapLogs, sentRows, passRows, releaseRows) {
+        const events = [];
+
+        (remarkLogs || []).forEach((log) => {
+            const st = String(log.validation_status || '').toUpperCase();
+            let kind = 'remark';
+            let title = 'Status update';
+            if (st === 'COMMENT') {
+                kind = 'remark';
+                title = 'Remark';
+            } else if (st === 'VALIDATE_PO') {
+                kind = 'validate';
+                title = 'Validated PO';
+            } else if (st === 'NOT_VALIDATE') {
+                kind = 'reject';
+                title = 'Not validated';
+            } else if (st === 'DRAFT' || st === 'REVIEW' || st === 'RELEASED') {
+                kind = st.toLowerCase();
+                title = st.charAt(0) + st.slice(1).toLowerCase();
+            } else if (st) {
+                title = st.replace(/_/g, ' ');
+            }
+            const by = String(log.created_by || log.assigned_username || '').trim() || '—';
+            const desc = String(log.description || '').trim();
+            events.push({
+                when: log.when || log.created_at || '',
+                kind,
+                user: by,
+                title,
+                detail: desc,
+                email: String(log.assigned_email || '').trim(),
+            });
+        });
+
+        (mapLogs || []).forEach((row) => {
+            const act = String(row.action || '').toUpperCase();
+            const poItem = String(row.po_item || '').replace(/^0+/, '') || '—';
+            const newLine = [row.new_quotation_no, row.new_zcost_item, row.new_maktx]
+                .map((v) => String(v || '').trim()).filter(Boolean).join(' - ');
+            const oldLine = [row.old_quotation_no, row.old_zcost_item, row.old_maktx]
+                .map((v) => String(v || '').trim()).filter(Boolean).join(' - ');
+            let detail = `PO item ${poItem}`;
+            if (newLine) detail += ` → ${newLine}`;
+            else if (oldLine) detail += ` (was ${oldLine})`;
+            events.push({
+                when: row.acted_at || '',
+                kind: 'map',
+                user: String(row.acted_by || '').trim() || '—',
+                title: mapActionLabel(act),
+                detail,
+                email: '',
+            });
+        });
+
+        (sentRows || []).forEach((row) => {
+            const status = String(row.sent_receive_status || row.status || 'Sent').trim() || 'Sent';
+            const isRecv = status.toLowerCase().includes('receiv');
+            const from = String(row.from_username || '').trim();
+            const to = String(row.to_username || '').trim();
+            const email = String(row.to_email || '').trim();
+            const note = String(row.remarks || '').trim();
+            const parts = [];
+            if (from) parts.push(`from ${from}`);
+            if (to) parts.push(`to ${to}`);
+            if (email) parts.push(email);
+            if (note) parts.push(note);
+            events.push({
+                when: row.created_at || '',
+                kind: isRecv ? 'receive' : 'sent',
+                user: from || to || '—',
+                title: isRecv ? 'Received' : 'Sent',
+                detail: parts.join(' · '),
+                email,
+            });
+        });
+
+        const releaseAt = (whenMs) => {
+            let best = '';
+            let bestMs = -1;
+            (releaseRows || []).forEach((r) => {
+                const ms = parseWhenMs(r.created_on);
+                if (!ms || ms > whenMs) return;
+                if (ms >= bestMs) {
+                    bestMs = ms;
+                    best = String(r.status || '').trim();
+                }
+            });
+            return best;
+        };
+
+        (passRows || []).forEach((row) => {
+            const action = String(row.action || '').toLowerCase();
+            let status = String(row.status || row.remarks || '').trim();
+            if (/^portalreverted$/i.test(status.replace(/\s+/g, ''))) status = 'Portal Reverted';
+            let kind = 'esign';
+            let title = status || 'E-Sign status';
+            if (action === 'approve' || action === 'pass') {
+                kind = 'approve';
+                title = status || (action === 'approve' ? 'Approved' : 'Pass PO');
+            } else if (action === 'portal_revert') {
+                kind = 'revert';
+                title = status || 'Portal Reverted';
+            } else if (action === 'revert' || action === 'unapprove') {
+                kind = 'revert';
+                title = status || 'Reverted';
+            } else if (action === 'esign') {
+                kind = 'esign';
+                title = status || 'E-Sign Completed';
+                const rel = releaseAt(parseWhenMs(row.created_at));
+                if (rel && !/\((draft|review|released)\)/i.test(title)) {
+                    title = `${title} (${rel})`;
+                }
+            }
+            const metaBits = [];
+            if (row.request_id) metaBits.push(`Req ${row.request_id}`);
+            const note = String(row.remarks || '').trim();
+            if (note && note !== status && note !== title && !/^portal\s*reverted$/i.test(note)) {
+                metaBits.push(note);
+            }
+            if (row.success === false) metaBits.push('Failed');
+            events.push({
+                when: row.created_at || '',
+                kind,
+                user: String(row.username || '').trim() || '—',
+                title,
+                detail: metaBits.join(' · '),
+                email: '',
+            });
+        });
+
+        (releaseRows || []).forEach((row) => {
+            const status = String(row.status || '').trim() || 'Status';
+            const key = status.toLowerCase();
+            let kind = 'release';
+            if (key === 'draft') kind = 'draft';
+            else if (key === 'review') kind = 'review';
+            else if (key === 'released') kind = 'released';
+            const note = String(row.remarks || '').trim();
+            if (key === 'draft' && /^portal\s*reverted$/i.test(note)) return;
+            events.push({
+                when: row.created_on || '',
+                kind,
+                user: String(row.created_by || '').trim() || '—',
+                title: status,
+                detail: note,
+                email: '',
+            });
+        });
+
+        events.sort((a, b) => parseWhenMs(b.when) - parseWhenMs(a.when));
+        return events;
+    }
+
+    function renderAuditTimelineHtml(events) {
+        if (!events.length) {
+            return '<div class="pcw-history-empty">No audit activity yet.</div>';
+        }
+        return `<ol class="eve-log-timeline is-vertical">${events.map((ev) => {
+            const user = String(ev.user || '').trim() || '—';
+            const email = String(ev.email || '').trim();
+            const titleText = String(ev.title || '').trim() || 'Log';
+            const detail = String(ev.detail || '').trim();
+            const sub = detail && detail.toLowerCase() !== titleText.toLowerCase()
+                ? `<div class="eve-log-tl-sub">${formatCommentHtml(detail)}</div>`
+                : '';
+            return `<li class="eve-log-tl-item is-${esc(ev.kind)}" role="listitem">
+                <time class="eve-log-tl-when" datetime="${esc(formatWhen(ev.when))}">${esc(formatAuditWhen(ev.when))}</time>
+                <span class="eve-log-tl-rail" aria-hidden="true"><span class="eve-log-tl-dot"></span></span>
+                <div class="eve-log-tl-body">
+                    <div class="eve-log-tl-text">${esc(titleText)}</div>
+                    ${sub}
+                    <div class="eve-log-tl-meta">
+                        <span class="eve-log-tl-user">${esc(user)}${email ? ` · ${esc(email)}` : ''}</span>
+                    </div>
+                </div>
+            </li>`;
+        }).join('')}</ol>`;
+    }
+
+    async function loadAuditFeed(po) {
+        const body = $('eveAuditBody');
+        const countEl = $('eveAuditCount');
+        if (!body) return;
+        if (!po) {
+            if (countEl) countEl.textContent = '—';
+            body.innerHTML = '<div class="pcw-history-empty">Load a PO to see audit activity.</div>';
             return;
         }
-        const btn = $('pcwValidateSave');
-        if (btn) btn.disabled = true;
+        if (countEl) countEl.textContent = 'Loading…';
+        body.innerHTML = '<div class="pcw-history-empty">Loading audit…</div>';
+        body.classList.remove('is-compact');
+        body.hidden = false;
+        try {
+            const bust = String(Date.now());
+            const mapUrl = new URL(cfg.manualMapLogUrl || 'manual-map-log', window.location.href);
+            mapUrl.searchParams.set('po', po);
+            mapUrl.searchParams.set('limit', '300');
+            mapUrl.searchParams.set('_', bust);
+
+            const sentUrl = new URL(cfg.sentLogUrl || 'po-costing/related-po/sent-log', window.location.href);
+            sentUrl.searchParams.set('po', po);
+            sentUrl.searchParams.set('limit', '100');
+            sentUrl.searchParams.set('_', bust);
+
+            const passUrl = new URL(cfg.passLogUrl || 'purchase-order/pass-log', window.location.href);
+            passUrl.searchParams.set('po', po);
+            passUrl.searchParams.set('history', '1');
+            passUrl.searchParams.set('limit', '80');
+            passUrl.searchParams.set('_', bust);
+
+            const releaseUrl = new URL(cfg.releaseStatusUrl || 'po-costing/related-po/status', window.location.href);
+            releaseUrl.searchParams.set('po', po);
+            releaseUrl.searchParams.set('history', '1');
+            releaseUrl.searchParams.set('limit', '80');
+            releaseUrl.searchParams.set('_', bust);
+
+            const [valJson, mapJson, sentJson, passJson, releaseJson] = await Promise.all([
+                fetchJsonSafe(`${cfg.validationLogUrl}?po=${encodeURIComponent(po)}&limit=200&_=${bust}`),
+                fetchJsonSafe(mapUrl.toString()),
+                fetchJsonSafe(sentUrl.toString()),
+                fetchJsonSafe(passUrl.toString()),
+                fetchJsonSafe(releaseUrl.toString()),
+            ]);
+
+            const remarkLogs = Array.isArray(valJson?.data?.logs) ? valJson.data.logs : [];
+            const mapLogs = Array.isArray(mapJson?.data?.log) ? mapJson.data.log : [];
+            const sentRows = Array.isArray(sentJson?.data?.rows) ? sentJson.data.rows : [];
+            const passRows = Array.isArray(passJson?.data?.rows) ? passJson.data.rows : [];
+            const releaseRows = Array.isArray(releaseJson?.data?.rows) ? releaseJson.data.rows : [];
+            const events = normalizeActivityEvents(remarkLogs, mapLogs, sentRows, passRows, releaseRows);
+
+            if (countEl) {
+                countEl.textContent = events.length
+                    ? `${events.length} log${events.length === 1 ? '' : 's'}`
+                    : '0 logs';
+            }
+            body.innerHTML = renderAuditTimelineHtml(events);
+            const hideBtn = $('eveAuditHideDetails');
+            if (hideBtn) {
+                hideBtn.textContent = 'Hide';
+                hideBtn.title = 'Hide audit details';
+            }
+        } catch (err) {
+            if (countEl) countEl.textContent = 'Error';
+            body.innerHTML = `<div class="pcw-history-empty">${esc(err.message || 'Failed to load audit')}</div>`;
+        }
+    }
+
+    function openAuditPanel() {
+        if (!cfg.startPo) return;
+        openOffcanvas('eveAuditModal');
+        void loadAuditFeed(cfg.startPo);
+    }
+
+    function closeAuditPanel() {
+        closeOffcanvas('eveAuditModal');
+    }
+
+    async function saveRemark(fromTa) {
+        const ta = fromTa || getActiveRemarksTa();
+        const description = String(ta?.value || '').trim();
+        if (!description) {
+            window.alert('Write a comment first.');
+            ta?.focus();
+            return;
+        }
+        const saveBtn = ta && ta.id === 'eveValidateRemarks'
+            ? $('eveValidateSave')
+            : $('pcwValidateSave');
+        if (saveBtn) saveBtn.disabled = true;
         try {
             const res = await fetch(cfg.validationLogUrl, {
                 method: 'POST',
@@ -209,22 +772,21 @@
                     assigned_username: cfg.currentUser || 'system',
                     validation_status: 'COMMENT',
                     description,
-                    mentions: [],
+                    mentions: extractMentionsFromText(description),
                 }),
             });
             const json = await res.json().catch(() => ({}));
             if (!res.ok || json.success === false) {
                 throw new Error(json.message || json.error || 'Could not save comment');
             }
-            if ($('pcwValidateRemarks')) $('pcwValidateRemarks').value = '';
-            $('pcwActivityCompose')?.classList.remove('is-open');
-            if ($('pcwActivityComposeActions')) $('pcwActivityComposeActions').hidden = true;
+            hideMentionMenu();
+            resetComposeUi(ta);
             await loadActivityFeed(cfg.startPo);
             toast('Comment saved');
         } catch (err) {
             toast(err.message || 'Could not save comment', false);
         } finally {
-            if (btn) btn.disabled = false;
+            if (saveBtn) saveBtn.disabled = false;
         }
     }
 
@@ -410,10 +972,14 @@
 
     function syncActionButtons() {
         const ready = !!cfg.startPo && records.length > 0;
-        ['eveOpenPdfBtn', 'eveSentBtn', 'eveRemarksBtn'].forEach((id) => {
+        ['eveOpenPdfBtn', 'eveSentBtn', 'eveRemarksBtn', 'eveAuditBtn'].forEach((id) => {
             const btn = $(id);
             if (btn) btn.disabled = !ready;
         });
+        const inlineTa = $('eveValidateRemarks');
+        if (inlineTa) inlineTa.disabled = !ready;
+        const avatar = $('eveActivityAvatar');
+        if (avatar) avatar.textContent = avatarLetter(cfg.currentUser);
         syncHeaderControls();
     }
 
@@ -634,6 +1200,7 @@
         fillMetrics(itemsCache);
         renderTable();
         syncActionButtons();
+        void loadActivityFeed(cfg.startPo);
     }
 
     function renderTable() {
@@ -731,6 +1298,7 @@
             }
             if ($('eveRowCount')) $('eveRowCount').textContent = 'Error';
             syncActionButtons();
+            setActivityLoading('—');
         } finally {
             if (window.evolvLoader?.hide) window.evolvLoader.hide();
             else if (window.hideEvolvLoader) window.hideEvolvLoader();
@@ -1397,7 +1965,39 @@
         });
         $('eveRemarksBtn')?.addEventListener('click', () => {
             if (!cfg.startPo) return;
-            openRemarksPanel();
+            $('eveRemarksPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const ta = $('eveValidateRemarks');
+            if (ta && !ta.disabled) {
+                setActiveRemarksTa(ta);
+                openComposeUi(ta);
+                ta.focus();
+            } else {
+                openRemarksPanel();
+            }
+        });
+        $('eveRemarksHideDetails')?.addEventListener('click', () => {
+            const feed = $('eveHistoryBody');
+            const btn = $('eveRemarksHideDetails');
+            if (!feed || !btn) return;
+            const compact = feed.classList.toggle('is-compact');
+            feed.hidden = compact;
+            btn.textContent = compact ? 'Show' : 'Hide';
+            btn.title = compact ? 'Show activity details' : 'Hide activity details';
+        });
+        $('eveAuditBtn')?.addEventListener('click', () => {
+            if (!cfg.startPo) return;
+            openAuditPanel();
+        });
+        $('eveAuditClose')?.addEventListener('click', () => closeAuditPanel());
+        $('eveAuditBackdrop')?.addEventListener('click', () => closeAuditPanel());
+        $('eveAuditHideDetails')?.addEventListener('click', () => {
+            const feed = $('eveAuditBody');
+            const btn = $('eveAuditHideDetails');
+            if (!feed || !btn) return;
+            const compact = feed.classList.toggle('is-compact');
+            feed.hidden = compact;
+            btn.textContent = compact ? 'Show' : 'Hide';
+            btn.title = compact ? 'Show audit details' : 'Hide audit details';
         });
         $('evePassBtn')?.addEventListener('click', () => {
             if (!cfg.canPass || !cfg.startPo || $('evePassBtn')?.disabled) return;
@@ -1435,23 +2035,83 @@
         } catch (_) { /* ignore */ }
 
         // Remarks drawer (same-page — do not navigate to purchase-order)
-        $('pcwValidateClose')?.addEventListener('click', () => closeOffcanvas('pcwValidateModal'));
-        $('pcwValidateBackdrop')?.addEventListener('click', () => closeOffcanvas('pcwValidateModal'));
-        $('pcwValidateCancel')?.addEventListener('click', () => {
-            if ($('pcwValidateRemarks')) $('pcwValidateRemarks').value = '';
-            $('pcwActivityCompose')?.classList.remove('is-open');
-            if ($('pcwActivityComposeActions')) $('pcwActivityComposeActions').hidden = true;
+        $('pcwValidateClose')?.addEventListener('click', () => {
+            hideMentionMenu();
+            closeOffcanvas('pcwValidateModal');
         });
-        $('pcwValidateSave')?.addEventListener('click', () => void saveRemark());
-        $('pcwValidateRemarks')?.addEventListener('focus', () => {
-            $('pcwActivityCompose')?.classList.add('is-open');
-            if ($('pcwActivityComposeActions')) $('pcwActivityComposeActions').hidden = false;
+        $('pcwValidateBackdrop')?.addEventListener('click', () => {
+            hideMentionMenu();
+            closeOffcanvas('pcwValidateModal');
         });
-        $('pcwValidateRemarks')?.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        const bindRemarksCompose = (ta, opts) => {
+            if (!ta) return;
+            ta.addEventListener('focus', () => {
+                setActiveRemarksTa(ta);
+                openComposeUi(ta);
+            });
+            ta.addEventListener('input', () => {
+                setActiveRemarksTa(ta);
+                scheduleMentionLookup();
+            });
+            ta.addEventListener('keydown', (e) => {
+                setActiveRemarksTa(ta);
+                const menu = mentionMenuFor(ta);
+                const menuOpen = menu && !menu.hidden && mentionUsers.length;
+                if (menuOpen && e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    moveMentionActive(1);
+                    return;
+                }
+                if (menuOpen && e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    moveMentionActive(-1);
+                    return;
+                }
+                if (menuOpen && (e.key === 'Enter' || e.key === 'Tab') && !e.ctrlKey && !e.metaKey) {
+                    e.preventDefault();
+                    acceptActiveMention();
+                    return;
+                }
+                if (menuOpen && e.key === 'Escape') {
+                    e.preventDefault();
+                    hideMentionMenu();
+                    return;
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void saveRemark(ta);
+                }
+            });
+            $(opts.cancelId)?.addEventListener('click', () => {
+                hideMentionMenu();
+                resetComposeUi(ta);
+            });
+            $(opts.saveId)?.addEventListener('click', () => void saveRemark(ta));
+            $(opts.menuId)?.addEventListener('mousedown', (e) => {
+                const opt = e.target.closest('.pcw-mention-option');
+                if (!opt) return;
                 e.preventDefault();
-                void saveRemark();
-            }
+                setActiveRemarksTa(ta);
+                insertMention(opt.getAttribute('data-username'));
+            });
+        };
+
+        bindRemarksCompose($('pcwValidateRemarks'), {
+            cancelId: 'pcwValidateCancel',
+            saveId: 'pcwValidateSave',
+            menuId: 'pcwMentionMenu',
+        });
+        bindRemarksCompose($('eveValidateRemarks'), {
+            cancelId: 'eveValidateCancel',
+            saveId: 'eveValidateSave',
+            menuId: 'eveMentionMenu',
+        });
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('#pcwActivityCompose')
+                || e.target.closest('#pcwMentionMenu')
+                || e.target.closest('#eveActivityCompose')
+                || e.target.closest('#eveMentionMenu')) return;
+            hideMentionMenu();
         });
         $('pcwActivityHideDetails')?.addEventListener('click', () => {
             const feed = $('pcwHistoryBody');
@@ -1459,7 +2119,8 @@
             if (!feed || !btn) return;
             const compact = feed.classList.toggle('is-compact');
             feed.hidden = compact;
-            btn.textContent = compact ? 'Show details' : 'Hide details';
+            btn.textContent = compact ? 'Show' : 'Hide';
+            btn.title = compact ? 'Show activity details' : 'Hide activity details';
         });
 
         // Sent modal (same-page)

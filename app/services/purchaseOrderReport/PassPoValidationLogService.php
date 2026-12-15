@@ -555,6 +555,58 @@ class PassPoValidationLogService
     }
 
     /**
+     * Full pass / e-sign / approve / portal-revert history for one PO (newest first).
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function historyForPurchaseOrder(string $purchaseOrder, int $limit = 50): array
+    {
+        $po = preg_replace('/\D/', '', $purchaseOrder) ?? '';
+        $po = ltrim($po, '0');
+        if ($po === '' || !preg_match('/^\d{1,10}$/', $po)) {
+            return [];
+        }
+        $limit = max(1, min(200, $limit));
+        try {
+            $this->ensureTable();
+            $pdo = Database::connection();
+            if (!$this->tableExists($pdo)) {
+                return [];
+            }
+            $variants = array_values(array_unique(array_filter([
+                $po,
+                str_pad($po, 10, '0', STR_PAD_LEFT),
+            ])));
+            $ph = implode(',', array_fill(0, count($variants), '?'));
+            $sql = "
+                SELECT TOP ({$limit})
+                    id, user_id, username, purchase_order, request_id, action, status,
+                    value_flag, success, http_code, payload, response, created_at
+                FROM [dbo].[" . self::TABLE . "]
+                WHERE (
+                    REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(purchase_order, N''))), N'#', N''), N' ', N'') IN ({$ph})
+                    OR LTRIM(RTRIM(ISNULL(purchase_order, N''))) IN ({$ph})
+                    OR LTRIM(STR(TRY_CONVERT(BIGINT, purchase_order), 20)) IN ({$ph})
+                )
+                  AND LOWER(ISNULL(action, '')) IN (N'esign', N'pass', N'approve', N'revert', N'unapprove', N'portal_revert')
+                  AND LOWER(ISNULL(action, '')) <> N'workflow'
+                ORDER BY id DESC
+            ";
+            $bind = array_merge($variants, $variants, $variants);
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($bind);
+            $rows = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+                $rows[] = $this->mapPassRow($row);
+            }
+            return $rows;
+        } catch (Throwable $e) {
+            error_log('PassPoValidationLogService historyForPurchaseOrder: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Latest successful PASS / e-sign rows (one row per purchase order).
      *
      * @param array{limit?:int,po?:string,username?:string,action?:string,from?:string,to?:string} $filters
