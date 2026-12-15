@@ -40,10 +40,8 @@
         { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true, grp: 'zcost', desc: 'ZCOST (Total in INR)' },
         { id: 'buom', label: 'BUOM', grp: 'zcost', desc: 'Budget UOM' },
         { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
-        { id: 'porate', label: 'PO Rate', numeric: true, grp: 'calc2', desc: 'PO Rate' },
-        { id: 'actual_cost', label: 'Actual cost', numeric: true, grp: 'calc2', desc: 'Actual Cost' },
-        { id: 'porate_inr', label: 'PO Rate (INR)', numeric: true, grp: 'calc2', desc: 'PO Rate in INR' },
-        { id: 'actual_cost_inr', label: 'Actual Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual Cost in INR' },
+        { id: 'porate', label: 'Actual PO Cost', numeric: true, grp: 'calc2', desc: 'Actual PO Cost (PO Rate)' },
+        { id: 'porate_inr', label: 'Actual PO Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual PO Cost × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
         { id: 'status', label: 'Status', grp: 'calc2', desc: 'Validation Status' },
     ];
 
@@ -107,11 +105,11 @@
         return v.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: d });
     };
 
-    /** Fixed 2 decimals, cut (not rounded): 6.3078 → 6.30. Underlying value is unchanged. */
+    /** Fixed 2 decimals, rounded half-up: 5.2565 → 5.26. Underlying value is unchanged. */
     const fix2 = (n) => {
         const x = Number(n);
         if (!Number.isFinite(x)) return '—';
-        const cut = Math.trunc(Math.abs(x) * 100 + 1e-9) / 100 * (x < 0 ? -1 : 1);
+        const cut = Math.round((Math.abs(x) + 1e-9) * 100) / 100 * (x < 0 ? -1 : 1);
         return cut.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
 
@@ -300,11 +298,18 @@
         const eCurr = convrRaw !== null && convrRaw > 0 ? convrRaw : 1;
         const poQtyForRate = Number(r.tot_poqty || r.po_qty || r.order_qty || orderQty || 0) || 0;
         const rateFromValue = poQtyForRate > 0 ? totValue / poQtyForRate : (Number(perRate) || 0);
-        const poRateInr = Number((rateFromValue * eCurr).toFixed(4));
+        // Unit rule: GRO / GRS = 144 per gross, YD = 0.914 m per yard
+        const uomSet = [r.buom, r.ouom, r.unit, r.quoted_uom].map((u) => String(u || '').toUpperCase().trim());
+        const rateDiv = uomSet.some((u) => u === 'GRS' || u === 'GRO' || u === 'GR') ? 144
+            : (uomSet.some((u) => u === 'YD' || u === 'YDS' || u === 'YARD') ? 0.914 : 1);
+        const rateUom = uomSet.find((u) => ['GRS', 'GRO', 'GR', 'YD', 'YDS', 'YARD'].includes(u)) || '';
+        const poRateInr = Number(((rateFromValue / rateDiv) * eCurr).toFixed(4));
         const actualInr = actual != null ? Number((actual * eCurr).toFixed(4)) : null;
         const out = {
             eCurr,
             rateFromValue,
+            rateDiv,
+            rateUom,
             poRateInr,
             actualInr,
             poValue: soWiseVal,
@@ -587,9 +592,9 @@
                 budget_cost_per_gmt: show && totals.budgetTotalInrN ? fix2(totals.budgetTotalInr / totals.budgetTotalInrN) : '',
                 conv: avg(totals.unitConvN, totals.unitConv),
                 porate: avg(totals.poRateN, totals.poRate),
-                actual_cost: avg(totals.actualN, totals.actual),
-                porate_inr: avg(totals.poRateInrN, totals.poRateInr),
-                actual_cost_inr: avg(totals.actualInrN, totals.actualInr),
+                actual_cost: show && totals.actualN ? fix2(totals.actual / totals.actualN) : '',
+                porate_inr: show && totals.poRateInrN ? fix2(totals.poRateInr / totals.poRateInrN) : '',
+                actual_cost_inr: show && totals.actualInrN ? fix2(totals.actualInr / totals.actualInrN) : '',
                 po_value: soWise,
                 budget_total: show && totals.budgetTotalN ? money(totals.budgetTotal) : '',
                 actual_total: show && totals.actualTotalN ? money(totals.actualTotal) : '',
@@ -649,9 +654,9 @@
         conv: { api: 'TEMPFIN.CONV / default 1', source: 'TEMPFIN', desc: 'Unit conversion factor.' },
         buom: { api: 'BUOM / PurchaseOrderQuantityUnit', source: 'TEMPFIN / Z_QuotationZCostCom', desc: 'Base / order unit of measure.' },
         porate: { api: 'NetPriceAmount / OrderQuantity', source: 'Z_QuotationZCostCom', desc: 'PO Rate.' },
-        actual_cost: { api: 'PORATE × CONSUMPTION (unit rules)', source: 'Derived', desc: 'Actual Cost from PO rate × consumption.' },
-        porate_inr: { api: 'NetPriceAmount ÷ OrderQuantity × CONVR', source: 'Derived (Z_QuotationZCostCom + ZCOSTI)', desc: 'PO Rate in INR = Total Value ÷ PO QTY × E.curr (CONVR).' },
-        actual_cost_inr: { api: 'Actual cost × CONVR', source: 'Derived (ZCOSTI CONVR)', desc: 'Actual Cost in INR = PO Rate × CONSUMPTION (CONV applied) × E.curr (CONVR).' },
+        actual_cost: { api: 'PO Rate ÷ PO QTY (unit rules)', source: 'Derived', desc: 'Actual Cost = PO Rate (Total Value) ÷ PO QTY; GRO / GRS also ÷ 144.' },
+        porate_inr: { api: 'NetPriceAmount ÷ OrderQuantity × CONVR', source: 'Derived (Z_QuotationZCostCom + ZCOSTI)', desc: 'Actual PO Cost in INR = Actual PO Cost (Total Value ÷ PO QTY) × E.curr (CONVR). GRO ÷ 144, YD ÷ 0.914.' },
+        actual_cost_inr: { api: 'Actual cost × CONVR', source: 'Derived (ZCOSTI CONVR)', desc: 'Actual Cost in INR = Actual Cost × E.curr (CONVR).' },
         po_value: { api: 'NetPriceAmount × ReqBOMQuantity ÷ Σ ReqBOMQuantity', source: 'Derived from Z_QuotationZCostCom', desc: 'PO Value = SO Wise PO Value (share of PO line Amount for this sale order).' },
         budget_total: { api: 'TOTALINR × Total Req.Qty', source: 'Derived (ZCOSTI + BOM)', desc: 'Budget = Budget Cost Per Garment × Total Req.Qty.' },
         actual_total: { api: 'Actual cost × CONVR × SO Wise QTY', source: 'Derived (PO + ZCOSTI)', desc: 'Actual Total = Actual Cost (INR) × SO Wise QTY.' },
@@ -668,9 +673,9 @@
         per_rate: 'Total Value ÷ PO QTY',
         porate: 'Total Value ÷ PO QTY',
         budget_cost_per_gmt: 'zCOST Total in INR (direct value, no calculation)',
-        actual_cost: 'PO Rate × CONSUMPTION (CONV applied)',
-        porate_inr: 'Total Value ÷ PO QTY × E.curr (CONVR)',
-        actual_cost_inr: 'PO Rate × CONSUMPTION (CONV applied) × E.curr (CONVR)',
+        actual_cost: 'PO Rate ÷ PO QTY  (Total Value ÷ PO QTY; ÷ 144 when UOM is GRO / GRS)',
+        porate_inr: 'Actual PO Cost × E.curr (CONVR)  ·  GRO ÷ 144  ·  YD ÷ 0.914',
+        actual_cost_inr: 'Actual Cost × E.curr (CONVR)',
         po_value: 'Total Value × Component Req. Qty (as per BOM) ÷ Total SO QTY',
         budget_total: 'Budget Cost Per Garment × Total Req.Qty',
         actual_total: 'Actual Cost (INR) × SO Wise QTY',
@@ -813,9 +818,9 @@
             conv: num(m.unitConv, 4),
             buom: m.buom,
             porate: num(m.poRate, 4),
-            actual_cost: m.actual != null ? num(m.actual, 4) : '—',
-            porate_inr: num(m.poRateInr, 4),
-            actual_cost_inr: m.actualInr != null ? num(m.actualInr, 4) : '—',
+            actual_cost: m.actual != null ? fix2(m.actual) : '—',
+            porate_inr: fix2(m.poRateInr),
+            actual_cost_inr: m.actualInr != null ? fix2(m.actualInr) : '—',
             po_value: money(m.poValue),
             budget_total: m.budgetTotal != null ? money(m.budgetTotal) : '—',
             actual_total: m.actualTotal != null ? money(m.actualTotal) : '—',
@@ -915,33 +920,37 @@
                     expr: '',
                 };
             case 'actual_cost': {
+                // Same rule as the server: (Total Value ÷ PO QTY), then ÷ 144 for GRO / GRS
+                const buomU = String(m.buom || m.uom || '').toUpperCase();
+                const isGrs = ['GRS', 'GRO', 'GR'].includes(buomU) || ['GRS', 'GRO', 'GR'].includes(String(m.uom || '').toUpperCase());
+                const unitRate = m.poQty > 0 && m.totValue > 0 ? m.totValue / m.poQty : Number(m.poRate) || 0;
                 const inputs = [
-                    inp('PO Rate', num(m.poRate, 4)),
-                    inp('CONSUMPTION', num(m.cons, 4)),
-                    inp('CONV', num(m.unitConv, 4)),
+                    inp('PO Rate (Total Value)', money(m.totValue)),
+                    inp('PO QTY', qty(m.poQty)),
                 ];
-                if (m.actual == null) return { inputs, expr: '' };
-                const conv = Number(m.unitConv) || 1;
-                const tries = [
-                    { v: m.poRate * m.cons, e: `${num(m.poRate, 4)} × ${num(m.cons, 4)}` },
-                    { v: (m.poRate * m.cons) / conv, e: `${num(m.poRate, 4)} × ${num(m.cons, 4)} ÷ ${num(conv, 4)}` },
-                    { v: m.poRate * m.cons * conv, e: `${num(m.poRate, 4)} × ${num(m.cons, 4)} × ${num(conv, 4)}` },
-                    { v: m.poRate, e: `PO Rate ${num(m.poRate, 4)}` },
-                ];
-                const hit = tries.find((t) => Number.isFinite(t.v) && Math.abs(t.v - m.actual) <= Math.max(0.0001, m.actual * 0.005));
-                return { inputs, expr: hit ? hit.e : '' };
+                if (isGrs) inputs.push(inp('UOM', buomU || 'GRO'));
+                const base = m.poQty > 0 && m.totValue > 0
+                    ? `${money(m.totValue)} ÷ ${qty(m.poQty)}`
+                    : `PO Rate ${num(unitRate, 4)}`;
+                return { inputs, expr: isGrs ? `(${base}) ÷ 144` : base };
             }
-            case 'porate_inr':
+            case 'porate_inr': {
+                const div = Number(m.rateDiv) || 1;
+                const base = m.poQty > 0
+                    ? `${money(m.totValue)} ÷ ${qty(m.poQty)}`
+                    : `${num(m.rateFromValue, 4)}`;
+                const inputs = [
+                    inp('Actual PO Cost (Total Value ÷ PO QTY)', num(m.rateFromValue, 4)),
+                    inp('Total Value', money(m.totValue)),
+                    inp('PO QTY', qty(m.poQty)),
+                ];
+                if (div !== 1) inputs.push(inp(`UOM ${m.rateUom || ''}`.trim(), `÷ ${div}`));
+                inputs.push(inp('E.curr (CONVR)', num(m.eCurr, 4)));
                 return {
-                    inputs: [
-                        inp('Total Value', money(m.totValue)),
-                        inp('PO QTY', qty(m.poQty)),
-                        inp('E.curr (CONVR)', num(m.eCurr, 4)),
-                    ],
-                    expr: m.poQty > 0
-                        ? `${money(m.totValue)} ÷ ${qty(m.poQty)} × ${num(m.eCurr, 4)}`
-                        : `${num(m.rateFromValue, 4)} × ${num(m.eCurr, 4)}`,
+                    inputs,
+                    expr: `${base}${div !== 1 ? ` ÷ ${div}` : ''} × ${num(m.eCurr, 4)}`,
                 };
+            }
             case 'actual_cost_inr':
                 return {
                     inputs: [
@@ -1045,13 +1054,15 @@
             conv: cell('conv', num(m.unitConv, 4), true),
             buom: cell('buom', dash(m.buom)),
             porate: cell('porate', num(m.poRate, 4), true, toneCls),
-            actual_cost: cell('actual_cost', m.actual != null ? num(m.actual, 4) : '—', true, toneCls),
-            porate_inr: cell('porate_inr', num(m.poRateInr, 4), true, toneCls),
-            actual_cost_inr: cell('actual_cost_inr', m.actualInr != null ? num(m.actualInr, 4) : '—', true, toneCls),
+            actual_cost: cell('actual_cost', m.actual != null ? fix2(m.actual) : '—', true, toneCls),
+            porate_inr: cell('porate_inr', fix2(m.poRateInr), true, toneCls),
+            actual_cost_inr: cell('actual_cost_inr', m.actualInr != null ? fix2(m.actualInr) : '—', true, toneCls),
             po_value: cell('po_value', money(m.poValue), true),
             budget_total: cell('budget_total', m.budgetTotal != null ? money(m.budgetTotal) : '—', true),
             actual_total: cell('actual_total', m.actualTotal != null ? money(m.actualTotal) : '—', true, toneCls),
-            status: cell('status', `<span class="eve-badge ${badgeCls}">${esc(st.label)}</span>`),
+            status: cell('status', `<span class="eve-status-wrap"><span class="eve-badge ${badgeCls}">${esc(st.label)}</span>${
+                (st.key === 'ok' && !r.manual_match) ? '' : `<button type="button" class="eve-map-btn${st.key === 'mapping' ? ' is-required' : ''}" data-map-idx="${i}" title="${st.key === 'mapping' ? 'Map this PO item to a zCOST costing line' : 'Change or remove the manual zCOST mapping'}"><span class="material-icons-round" aria-hidden="true">link</span>${st.key === 'mapping' ? 'Map' : 'Re-map'}</button>`
+            }</span>`),
         };
         return `<tr class="eve-data-row ${toneCls}" data-row-idx="${i}" data-status="${esc(st.key)}">${COLS.map((c) => cells[c.id] || '').join('')}</tr>`;
     }

@@ -602,3 +602,47 @@
     cursor: pointer;
 }
 .evl-back-btn .material-icons-round { font-size: 18px; }
+
+/* ===== Classic View list: remove double padding / gaps, table fills the card ===== */
+.rpt-app.is-existing-view-list.is-evl-list .evl-main {
+    padding: 8px 10px 8px;
+    gap: 0;
+}
+.rpt-app.is-existing-view-list.is-evl-list .evl-list-panel {
+    gap: 0;
+}
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-list-panel > .psc-list {
+    padding: 0;
+    gap: 8px;
+    overflow: hidden;
+}
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpis {
+    gap: 8px;
+}
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpi {
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-card > .rpt-table-toolbar {
+    padding: 8px 10px;
+}
+/* table edge-to-edge inside the card (no inner frame gap, no blank band above the pager) */
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-wrap,
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-wrap.is-scroll-body {
+    padding: 0 !important;
+    border-radius: 0;
+}
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table {
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+}
+.rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-pager {
+    padding: 6px 12px;
+}
+@media (max-width: 1024px) and (min-width: 721px) {
+    /* keep the table scrolling inside the card instead of scrolling the whole page */
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-list-panel > .psc-list {
+        overflow: hidden;
+    }
+}

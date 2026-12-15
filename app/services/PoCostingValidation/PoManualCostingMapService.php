@@ -9,9 +9,155 @@ require_once base_path('app/core/Database.php');
 class PoManualCostingMapService
 {
     private const TABLE = 'po_manual_costing_map';
+    private const LOG_TABLE = 'po_manual_costing_map_log';
 
     /** @var bool|null */
     private static ?bool $tableReady = null;
+    /** @var bool|null */
+    private static ?bool $logReady = null;
+
+    /**
+     * Audit trail of every Map / Change / Remove action (who, when, old → new costing line).
+     */
+    private function ensureLogTable(PDO $pdo): bool
+    {
+        if (self::$logReady === true) {
+            return true;
+        }
+        try {
+            $pdo->exec("
+                IF OBJECT_ID(N'[dbo].[" . self::LOG_TABLE . "]', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[" . self::LOG_TABLE . "] (
+                        [id] BIGINT IDENTITY(1,1) NOT NULL,
+                        [purchase_order] NVARCHAR(20) NOT NULL,
+                        [po_item] NVARCHAR(20) NOT NULL,
+                        [material] NVARCHAR(100) NULL,
+                        [po_desc] NVARCHAR(255) NULL,
+                        [action] NVARCHAR(20) NOT NULL,
+                        [old_quotation_no] NVARCHAR(40) NULL,
+                        [old_zcost_item] NVARCHAR(100) NULL,
+                        [old_maktx] NVARCHAR(255) NULL,
+                        [old_zsection] NVARCHAR(80) NULL,
+                        [old_total_inr] DECIMAL(18,6) NULL,
+                        [new_quotation_no] NVARCHAR(40) NULL,
+                        [new_zcost_item] NVARCHAR(100) NULL,
+                        [new_maktx] NVARCHAR(255) NULL,
+                        [new_zsection] NVARCHAR(80) NULL,
+                        [new_total_inr] DECIMAL(18,6) NULL,
+                        [acted_by] NVARCHAR(100) NULL,
+                        [acted_at] DATETIME2 NOT NULL CONSTRAINT [DF_po_manual_costing_map_log_at] DEFAULT SYSDATETIME(),
+                        CONSTRAINT [PK_po_manual_costing_map_log] PRIMARY KEY CLUSTERED ([id])
+                    );
+                    CREATE NONCLUSTERED INDEX [IX_po_manual_costing_map_log_po]
+                        ON [dbo].[" . self::LOG_TABLE . "] ([purchase_order], [acted_at] DESC);
+                END
+            ");
+            self::$logReady = true;
+            return true;
+        } catch (Throwable $e) {
+            error_log('PoManualCostingMapService ensureLogTable: ' . $e->getMessage());
+            self::$logReady = false;
+            return false;
+        }
+    }
+
+    /**
+     * @param array<string,mixed>|null $old
+     * @param array<string,mixed>|null $new
+     */
+    private function writeLog(PDO $pdo, string $action, string $po, string $poItem, string $material, string $poDesc, ?array $old, ?array $new, string $user): void
+    {
+        try {
+            if (!$this->ensureLogTable($pdo)) {
+                return;
+            }
+            $num = function ($v) {
+                return ($v === null || $v === '') ? null : (float) $v;
+            };
+            $stmt = $pdo->prepare("
+                INSERT INTO [dbo].[" . self::LOG_TABLE . "] (
+                    purchase_order, po_item, material, po_desc, action,
+                    old_quotation_no, old_zcost_item, old_maktx, old_zsection, old_total_inr,
+                    new_quotation_no, new_zcost_item, new_maktx, new_zsection, new_total_inr,
+                    acted_by
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $stmt->execute([
+                $po, $poItem, $material, mb_substr($poDesc, 0, 255), $action,
+                $old['quotation_no'] ?? null, $old['zcost_item'] ?? null, $old['maktx'] ?? null, $old['zsection'] ?? null, $num($old['total_inr'] ?? null),
+                $new['quotation_no'] ?? null, $new['zcost_item'] ?? null, $new['maktx'] ?? null, $new['zsection'] ?? null, $num($new['total_inr'] ?? null),
+                $user,
+            ]);
+        } catch (Throwable $e) {
+            error_log('PoManualCostingMapService writeLog: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Remove the saved mapping of one PO item (row goes back to auto-match / Mapping Required).
+     *
+     * @return array{success:bool,removed:int,error:?string}
+     */
+    public function remove(string $purchaseOrder, string $poItem, string $material, string $user = 'system', string $poDesc = ''): array
+    {
+        $this->ensureTable();
+        if (!$this->tableExists()) {
+            return ['success' => false, 'removed' => 0, 'error' => 'Mapping table is missing.'];
+        }
+        $po = $this->displayPo($purchaseOrder);
+        $item = $this->normItem($poItem);
+        if ($po === '' || $item === '') {
+            return ['success' => false, 'removed' => 0, 'error' => 'PO and PO item are required.'];
+        }
+        try {
+            $pdo = Database::connection();
+            $stmt = $pdo->prepare("SELECT * FROM [dbo].[" . self::TABLE . "] WHERE purchase_order = ? AND po_item = ?");
+            $stmt->execute([$po, $item]);
+            $removed = 0;
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                if ($material !== '' && $this->normMaterial((string) ($row['material'] ?? '')) !== $this->normMaterial($material)) {
+                    continue;
+                }
+                $del = $pdo->prepare("DELETE FROM [dbo].[" . self::TABLE . "] WHERE id = ?");
+                $del->execute([(int) $row['id']]);
+                $removed += $del->rowCount();
+                $this->writeLog($pdo, 'REMOVE', $po, $item, (string) ($row['material'] ?? ''), $poDesc, $row, null, $user);
+            }
+            return ['success' => true, 'removed' => $removed, 'error' => null];
+        } catch (Throwable $e) {
+            return ['success' => false, 'removed' => 0, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * @return list<array<string,mixed>>
+     */
+    public function listLog(string $purchaseOrder, int $limit = 300): array
+    {
+        $po = $this->displayPo($purchaseOrder);
+        if ($po === '') {
+            return [];
+        }
+        try {
+            $pdo = Database::connection();
+            if (!$this->ensureLogTable($pdo)) {
+                return [];
+            }
+            $limit = max(1, min(1000, $limit));
+            $stmt = $pdo->prepare("
+                SELECT TOP {$limit} *
+                FROM [dbo].[" . self::LOG_TABLE . "]
+                WHERE purchase_order = ?
+                ORDER BY acted_at DESC, id DESC
+            ");
+            $stmt->execute([$po]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $e) {
+            error_log('PoManualCostingMapService listLog: ' . $e->getMessage());
+            return [];
+        }
+    }
 
     public function tableExists(?PDO $pdo = null): bool
     {
@@ -169,20 +315,23 @@ class PoManualCostingMapService
             $pdo = Database::connection();
             $storeMaterial = $material !== '' ? $material : $materialRaw;
             $existing = $pdo->prepare("
-                SELECT TOP 1 id, material FROM [dbo].[" . self::TABLE . "]
+                SELECT * FROM [dbo].[" . self::TABLE . "]
                 WHERE purchase_order = ?
                   AND po_item = ?
             ");
             $existing->execute([$po, $poItem]);
             $id = 0;
+            $oldRow = null;
             while ($ex = $existing->fetch(PDO::FETCH_ASSOC)) {
                 $exMat = $this->normMaterial((string) ($ex['material'] ?? ''));
                 if ($exMat === $this->normMaterial($storeMaterial)
                     || trim((string) ($ex['material'] ?? '')) === trim($storeMaterial)) {
                     $id = (int) ($ex['id'] ?? 0);
+                    $oldRow = $ex;
                     break;
                 }
             }
+            $poDesc = trim((string) ($payload['po_desc'] ?? ''));
 
             if ($id > 0) {
                 $stmt = $pdo->prepare("
@@ -199,6 +348,7 @@ class PoManualCostingMapService
                     $row['line_no'], $row['matched_line_key'], $row['payload_json'],
                     $row['updated_by'], $id,
                 ]);
+                $this->writeLog($pdo, 'CHANGE', $po, $poItem, $storeMaterial, $poDesc, $oldRow, $row, $row['updated_by']);
                 return ['success' => true, 'id' => $id, 'error' => null];
             }
 
@@ -219,6 +369,7 @@ class PoManualCostingMapService
                 $row['updated_by'], $row['updated_by'],
             ]);
             $newId = (int) ($stmt->fetchColumn() ?: 0);
+            $this->writeLog($pdo, 'MAP', $po, $poItem, $storeMaterial, $poDesc, null, $row, $row['updated_by']);
             return ['success' => true, 'id' => $newId > 0 ? $newId : null, 'error' => null];
         } catch (Throwable $e) {
             return ['success' => false, 'id' => null, 'error' => $e->getMessage()];

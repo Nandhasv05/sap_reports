@@ -789,10 +789,8 @@
         { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true, grp: 'zcost', desc: 'ZCOST (Total in INR)' },
         { id: 'buom', label: 'BUOM', grp: 'zcost', desc: 'Budget UOM' },
         { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
-        { id: 'porate', label: 'PO Rate', numeric: true, grp: 'calc2', desc: 'PO Rate' },
-        { id: 'actual_cost', label: 'Actual cost', numeric: true, grp: 'calc2', desc: 'Actual Cost' },
-        { id: 'porate_inr', label: 'PO Rate (INR)', numeric: true, grp: 'calc2', desc: 'PO Rate in INR' },
-        { id: 'actual_cost_inr', label: 'Actual Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual Cost in INR' },
+        { id: 'porate', label: 'Actual PO Cost', numeric: true, grp: 'calc2', desc: 'Actual PO Cost (PO Rate)' },
+        { id: 'porate_inr', label: 'Actual PO Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual PO Cost × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
         { id: 'status', label: 'Status', grp: 'calc2', desc: 'Validation Status' },
     ];
     const EXITING_GROUP_LABEL = {
@@ -1859,7 +1857,7 @@
                 const data = packed.map((p, i) => buildExitingRowHtml(p.row, i, p.item, allRows)).join('');
                 return summary + data;
             })()
-            : '<tr class="pwv-empty-row"><td colspan="36">No exiting view data for this PO.</td></tr>';
+            : '<tr class="pwv-empty-row"><td colspan="34">No exiting view data for this PO.</td></tr>';
         // Modal footer: totals across every PO item / SO row
         fillExitingFooter($('pscExitingModalFoot'), allRows, null, allRows);
         tagExitingTableColumns($('pscExitingModalTable'));
@@ -5076,7 +5074,20 @@
         return raw === '' || raw == null ? '—' : String(raw);
     }
 
-    /** PO Rate (INR) / Actual Cost (INR) — UI columns × E.curr (CONVR). */
+    /** UOM divisor for Actual PO Cost (INR): GRO / GRS = 144, YD = 0.914, else 1. */
+    function inrRateUom(r) {
+        const set = [r?.buom, r?.ouom, r?.unit, r?.quoted_uom].map((u) => String(u || '').toUpperCase().trim());
+        return set.find((u) => ['GRS', 'GRO', 'GR', 'YD', 'YDS', 'YARD'].includes(u)) || '';
+    }
+
+    function inrRateDivisor(r) {
+        const u = inrRateUom(r);
+        if (u === 'GRS' || u === 'GRO' || u === 'GR') return 144;
+        if (u === 'YD' || u === 'YDS' || u === 'YARD') return 0.914;
+        return 1;
+    }
+
+    /** Actual PO Cost (INR) — Actual PO Cost × E.curr (CONVR); GRO ÷ 144, YD ÷ 0.914. */
     function explainInrFor(key, r) {
         const convrRaw = Number(budgetConvRtDisplay(r));
         const eCurr = convrRaw > 0 ? convrRaw : 1;
@@ -5085,24 +5096,29 @@
             const tot = nVal(r.totvalue) ?? nVal(r.net_value) ?? nVal(r.net_price_amount);
             const q = nVal(r.tot_poqty) ?? nVal(r.po_qty) ?? nVal(r.order_qty);
             const rate = (tot != null && q) ? tot / q : (nVal(r.porate) ?? nVal(r.net_price) ?? 0);
-            const val = fmtStep(Number((rate * eCurr).toFixed(4)), 4);
+            const div = inrRateDivisor(r);
+            const uomTxt = inrRateUom(r);
+            const val = fmtStep(Number(((rate / div) * eCurr).toFixed(4)), 4);
+            const divTxt = div !== 1 ? ` ÷ ${div}` : '';
             const expr = (tot != null && q)
-                ? `${money(tot)} ÷ ${qty(q)} × ${eTxt}`
-                : `${fmtStep(rate, 4)} × ${eTxt}`;
+                ? `${money(tot)} ÷ ${qty(q)}${divTxt} × ${eTxt}`
+                : `${fmtStep(rate, 4)}${divTxt} × ${eTxt}`;
             return {
-                title: 'PO Rate (INR)',
-                desc: 'PO Rate in INR = Total Value ÷ PO QTY × E.curr (CONVR).',
-                formula: 'Total Value ÷ PO QTY × E.curr (CONVR)',
+                title: 'Actual PO Cost (INR)',
+                desc: 'Actual PO Cost in INR = Actual PO Cost × E.curr (CONVR). GRO ÷ 144, YD ÷ 0.914.',
+                formula: 'Actual PO Cost × E.curr (CONVR)  ·  GRO ÷ 144  ·  YD ÷ 0.914',
                 formulaLabel: 'UI COLUMNS',
                 example: 'Source: Z_QuotationZCostCom (NetPriceAmount / OrderQuantity) + ZCOSTI CONVR',
                 steps: [
-                    { label: 'UI columns', value: 'Total Value ÷ PO QTY × E.curr (CONVR)' },
+                    { label: 'UI columns', value: 'Actual PO Cost × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
+                    { label: 'Actual PO Cost (Total Value ÷ PO QTY)', value: fmtStep(rate, 4) },
                     { label: 'Total Value', value: tot != null ? money(tot) : '—' },
                     { label: 'PO QTY', value: q != null ? qty(q) : '—' },
+                    ...(div !== 1 ? [{ label: `UOM ${uomTxt}`, value: `÷ ${div}` }] : []),
                     { label: 'E.curr (CONVR)', value: eTxt },
                     { label: 'Formula with values', value: expr },
                 ],
-                resultLabel: 'PO Rate (INR)',
+                resultLabel: 'Actual PO Cost (INR)',
                 resultExpr: `= ${expr} = ${val}`,
             };
         }
@@ -5839,7 +5855,8 @@
         // E.curr (zCOST CONVR) — missing / 0 means no conversion
         const eCurr = Number(budgetConvRt) > 0 ? Number(budgetConvRt) : 1;
         const rateFromValue = poQty > 0 ? totValue / poQty : (Number(perRate) || 0);
-        const poRateInr = Number((rateFromValue * eCurr).toFixed(4));
+        const rateDiv = inrRateDivisor(r);
+        const poRateInr = Number(((rateFromValue / rateDiv) * eCurr).toFixed(4));
         const actualInr = actual != null ? Number((Number(actual) * eCurr).toFixed(4)) : null;
         const saleOrder = String(
             r.salordno || r.sales_order || (Array.isArray(r.sales_orders) ? r.sales_orders[0] : '') || ''
@@ -5957,11 +5974,11 @@
         return totals;
     }
 
-    /** Fixed 2 decimals, cut (not rounded): 6.3078 → 6.30. Underlying value is unchanged. */
+    /** Fixed 2 decimals, rounded half-up: 5.2565 → 5.26. Underlying value is unchanged. */
     function fix2(n) {
         const x = Number(n);
         if (!Number.isFinite(x)) return '—';
-        const cut = Math.trunc(Math.abs(x) * 100 + 1e-9) / 100 * (x < 0 ? -1 : 1);
+        const cut = Math.round((Math.abs(x) + 1e-9) * 100) / 100 * (x < 0 ? -1 : 1);
         return cut.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
@@ -5989,9 +6006,9 @@
             budget_cost_per_gmt: totals.budgetTotalInrN ? fix2(totals.budgetTotalInr) : '—',
             conv: footNumOrDash(totals.unitConvN, totals.unitConv, 4),
             porate: footNumOrDash(totals.poRateN, totals.poRate, 4),
-            actual_cost: footNumOrDash(totals.actualN, totals.actual, 4),
-            porate_inr: footNumOrDash(totals.poRateInrN, totals.poRateInr, 4),
-            actual_cost_inr: footNumOrDash(totals.actualInrN, totals.actualInr, 4),
+            actual_cost: totals.actualN ? fix2(totals.actual) : '—',
+            porate_inr: totals.poRateInrN ? fix2(totals.poRateInr) : '—',
+            actual_cost_inr: totals.actualInrN ? fix2(totals.actualInr) : '—',
             po_value: money(totals.soWiseVal),
             budget_total: totals.budgetTotalN ? money(totals.budgetTotal) : '—',
             actual_total: totals.actualTotalN ? money(totals.actualTotal) : '—',
@@ -6109,9 +6126,9 @@
                 budget_cost_per_gmt: showNums ? (totals.budgetTotalInrN ? fix2(totals.budgetTotalInr) : '—') : '',
                 conv: g(totals.unitConvN, totals.unitConv),
                 porate: g(totals.poRateN, totals.poRate),
-                actual_cost: g(totals.actualN, totals.actual),
-                porate_inr: g(totals.poRateInrN, totals.poRateInr),
-                actual_cost_inr: g(totals.actualInrN, totals.actualInr),
+                actual_cost: showNums ? (totals.actualN ? fix2(totals.actual) : '—') : '',
+                porate_inr: showNums ? (totals.poRateInrN ? fix2(totals.poRateInr) : '—') : '',
+                actual_cost_inr: showNums ? (totals.actualInrN ? fix2(totals.actualInr) : '—') : '',
                 po_value: soWiseValTxt,
                 budget_total: showNums ? (totals.budgetTotalN ? money(totals.budgetTotal) : '—') : '',
                 actual_total: showNums ? (totals.actualTotalN ? money(totals.actualTotal) : '—') : '',
@@ -6154,7 +6171,7 @@
     function buildExitingBodyHtml(rows, item, list, opts = {}) {
         const listRows = Array.isArray(rows) ? rows : [];
         if (!listRows.length) {
-            return '<tr class="pwv-empty-row"><td colspan="36">No exiting view data for this PO item.</td></tr>';
+            return '<tr class="pwv-empty-row"><td colspan="34">No exiting view data for this PO item.</td></tr>';
         }
         const data = listRows.map((r, i) => buildExitingRowHtml(r, i, item, list)).join('');
         if (!opts.includeSummary) return data;
@@ -6215,9 +6232,9 @@
             conv: `<td class="num" data-col-id="conv">${cellBtn('conv', i, fmtStep(m.unitConv, 4))}</td>`,
             buom: `<td data-col-id="buom">${cellBtn('buom', i, dash(m.buom))}</td>`,
             porate: `<td class="num ${toneCls}" data-col-id="porate">${cellBtn('porate', i, num(m.poRate, 4))}</td>`,
-            actual_cost: `<td class="num ${toneCls}" data-col-id="actual_cost">${cellBtn('actual_cost', i, m.actual != null ? num(m.actual, 4) : '—')}</td>`,
-            porate_inr: `<td class="num ${toneCls}" data-col-id="porate_inr">${cellBtn('porate_inr', i, num(m.poRateInr, 4))}</td>`,
-            actual_cost_inr: `<td class="num ${toneCls}" data-col-id="actual_cost_inr">${cellBtn('actual_cost_inr', i, m.actualInr != null ? num(m.actualInr, 4) : '—')}</td>`,
+            actual_cost: `<td class="num ${toneCls}" data-col-id="actual_cost">${cellBtn('actual_cost', i, m.actual != null ? fix2(m.actual) : '—')}</td>`,
+            porate_inr: `<td class="num ${toneCls}" data-col-id="porate_inr">${cellBtn('porate_inr', i, fix2(m.poRateInr))}</td>`,
+            actual_cost_inr: `<td class="num ${toneCls}" data-col-id="actual_cost_inr">${cellBtn('actual_cost_inr', i, m.actualInr != null ? fix2(m.actualInr) : '—')}</td>`,
             po_value: `<td class="num" data-col-id="po_value">${cellBtn('po_value', i, money(m.poValue))}</td>`,
             budget_total: `<td class="num" data-col-id="budget_total">${cellBtn('budget_total', i, m.budgetTotal != null ? money(m.budgetTotal) : '—')}</td>`,
             actual_total: `<td class="num ${toneCls}" data-col-id="actual_total">${cellBtn('actual_total', i, m.actualTotal != null ? money(m.actualTotal) : '—')}</td>`,

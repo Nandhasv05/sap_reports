@@ -42,6 +42,9 @@ $pvLoginUser = trim((string) (
      data-validation-log-url="<?= e($validationLogUrl) ?>"
      data-users-url="<?= e($usersUrl) ?>"
      data-send-mail-url="<?= e($sendMailUrl) ?>"
+     data-manual-map-url="<?= e((string) ($manualMapUrl ?? url('purchase-order/manual-map'))) ?>"
+    data-manual-map-delete-url="<?= e(url('purchase-order/manual-map-delete')) ?>"
+    data-manual-map-log-url="<?= e(url('purchase-order/manual-map-log')) ?>"
      data-existing-url="<?= e($existingViewListUrl) ?>"
      data-exiting-url="<?= e($exitingBaseUrl) ?>"
      data-can-pass="<?= $canPassPo ? '1' : '0' ?>"
@@ -157,6 +160,10 @@ $pvLoginUser = trim((string) (
                             <span class="material-icons-round" aria-hidden="true">forum</span>
                             <span>Remarks</span>
                         </button>
+                        <button type="button" class="eve-tb-btn is-maplog" id="eveMapLogBtn" title="Mapping log — who mapped / changed / removed a costing line">
+                            <span class="material-icons-round" aria-hidden="true">history</span>
+                            <span>Mapping Log</span>
+                        </button>
                         <button type="button" class="eve-tb-btn is-fullscreen" id="eveFullscreenBtn" title="Full screen" aria-pressed="false">
                             <span class="material-icons-round" aria-hidden="true" id="eveFullscreenIco">fullscreen</span>
                             <span id="eveFullscreenTxt">Full screen</span>
@@ -168,7 +175,7 @@ $pvLoginUser = trim((string) (
                         <table class="eve-table" id="eveTable">
                             <thead id="eveHead"></thead>
                             <tbody id="eveBody">
-                                <tr class="eve-empty"><td colspan="36">Loading Exiting view…</td></tr>
+                                <tr class="eve-empty"><td colspan="34">Loading Exiting view…</td></tr>
                             </tbody>
                             <tfoot id="eveFoot" hidden></tfoot>
                         </table>
@@ -223,6 +230,58 @@ $pvLoginUser = trim((string) (
             <span class="eve-so-summary" id="eveSoSummary"></span>
             <button type="button" class="eve-so-btn" data-so-close>Cancel</button>
             <button type="button" class="eve-so-btn is-primary" id="eveSoProceed" disabled>Proceed to Pass PO</button>
+        </div>
+    </div>
+</div>
+
+<!-- Mapping Required → pick the zCOST costing line for a PO item -->
+<div class="eve-map-modal" id="eveMapModal" hidden role="dialog" aria-modal="true" aria-labelledby="eveMapTitle">
+    <div class="eve-map-backdrop" data-map-close></div>
+    <div class="eve-map-card">
+        <button type="button" class="eve-map-x" data-map-close aria-label="Close">&times;</button>
+        <h3 class="eve-map-title" id="eveMapTitle">Map Costing</h3>
+        <div class="eve-map-ctx" id="eveMapCtx"></div>
+        <div class="eve-map-tools">
+            <div class="eve-map-search">
+                <span class="material-icons-round" aria-hidden="true">search</span>
+                <input type="search" id="eveMapSearch" placeholder="Search in costing description…" autocomplete="off">
+            </div>
+            <label class="eve-map-all"><input type="checkbox" id="eveMapAllQuote"> <span>All quotations</span></label>
+        </div>
+        <div class="eve-map-head" aria-hidden="true">
+            <span></span><span>Quotation</span><span>ZCOST Item</span><span>Section</span>
+            <span>Costing Description</span><span class="num">Total INR</span><span class="num">Gross</span><span>UOM</span><span>Remarks</span>
+        </div>
+        <div class="eve-map-list" id="eveMapList"></div>
+        <div class="eve-map-foot">
+            <span class="eve-map-note" id="eveMapNote"></span>
+            <button type="button" class="eve-so-btn is-danger" id="eveMapRemove" hidden>Remove mapping</button>
+            <button type="button" class="eve-so-btn" data-map-close>Cancel</button>
+            <button type="button" class="eve-so-btn is-primary" id="eveMapApply" disabled>Save mapping</button>
+        </div>
+    </div>
+</div>
+
+<!-- Mapping Log → who mapped / changed / removed which costing line -->
+<div class="eve-map-modal" id="eveLogModal" hidden role="dialog" aria-modal="true" aria-labelledby="eveLogTitle">
+    <div class="eve-map-backdrop" data-log-close></div>
+    <div class="eve-map-card eve-log-card">
+        <button type="button" class="eve-map-x" data-log-close aria-label="Close">&times;</button>
+        <h3 class="eve-map-title" id="eveLogTitle">Mapping Log</h3>
+        <div class="eve-map-tools">
+            <div class="eve-map-search">
+                <span class="material-icons-round" aria-hidden="true">search</span>
+                <input type="search" id="eveLogSearch" placeholder="Search item, material, user, line…" autocomplete="off">
+            </div>
+            <button type="button" class="eve-so-btn" id="eveLogRefresh">Refresh</button>
+        </div>
+        <div class="eve-log-head" aria-hidden="true">
+            <span>When</span><span>User</span><span>Action</span><span>PO Item</span><span>Old costing line</span><span>New costing line</span>
+        </div>
+        <div class="eve-map-list eve-log-list" id="eveLogList"></div>
+        <div class="eve-map-foot">
+            <span class="eve-map-note" id="eveLogNote"></span>
+            <button type="button" class="eve-so-btn" data-log-close>Close</button>
         </div>
     </div>
 </div>

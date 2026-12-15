@@ -21,6 +21,9 @@
         validationLogUrl: page.getAttribute('data-validation-log-url') || 'purchase-order/validation-log',
         usersUrl: page.getAttribute('data-users-url') || 'purchase-order/users',
         sendMailUrl: page.getAttribute('data-send-mail-url') || 'purchase-order/send-mail',
+        manualMapUrl: page.getAttribute('data-manual-map-url') || 'purchase-order/manual-map',
+        manualMapDeleteUrl: page.getAttribute('data-manual-map-delete-url') || 'purchase-order/manual-map-delete',
+        manualMapLogUrl: page.getAttribute('data-manual-map-log-url') || 'purchase-order/manual-map-log',
         existingUrl: page.getAttribute('data-existing-url') || 'existing-view?list=1',
         exitingUrl: page.getAttribute('data-exiting-url') || 'existing-view/exiting',
         canPass: page.getAttribute('data-can-pass') === '1',
@@ -848,7 +851,394 @@
         });
     }
 
+    // ---- Mapping Required → map a PO item to a zCOST costing line -----------------------------
+    // Saves through purchase-order/manual-map (same table as PO Sale Costing "Map Costing"),
+    // then reloads the validate payload so every sale-order row of the item turns Valid / Review.
+    let mapRow = null;       // PO row being mapped
+    let mapLines = null;     // all zCOST lines of this PO (fetched once per page load)
+    let mapCands = [];       // candidate lines currently listed
+    let mapPick = -1;        // selected candidate index
+
+    const mapNum = (v) => {
+        if (v === null || v === undefined || v === '') return null;
+        const n = Number(String(v).replace(/,/g, ''));
+        return Number.isFinite(n) ? n : null;
+    };
+    const mapDigits = (v) => String(v || '').replace(/\D/g, '');
+    const mapQuoteOf = (l) => mapDigits(l.quotation_no || l.costing_quotation_no || l.parent_quotation_no);
+    const mapZsec = (l) => {
+        const z = String(l.zsection || '').trim();
+        if (!z) return String(l.section || '—');
+        const up = z.toUpperCase();
+        if (up === 'LINNING' || up === 'LINING') return 'Lining';
+        return z.charAt(0).toUpperCase() + z.slice(1).toLowerCase();
+    };
+    const mapFmt = (v, d = 4) => {
+        const n = mapNum(v);
+        return n === null ? '—' : n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: d });
+    };
+
+    function mapWantSheet(r) {
+        const g = String(r?.matgroup || r?.material_group || '').toUpperCase();
+        const d = String(r?.mat_desc || r?.material_desc || r?.description || '').toUpperCase();
+        return (/FABRIC|FAB/.test(g) || /\bFABRIC\b/.test(`${g} ${d}`)) ? 'Fabric' : 'Trim';
+    }
+
+    function mapRowQuote(r) {
+        return mapDigits(r?.costing_quotation_no || r?.matched_quotation || r?.customer_quotation || r?.quotation);
+    }
+
+    function mapRemark(r, line) {
+        const mat = String(r.material || '').trim().toUpperCase();
+        const item = String(line.item || line.material || '').trim().toUpperCase();
+        const poDesc = String(r.mat_desc || r.material_desc || '').trim().toUpperCase();
+        const costDesc = String(line.maktx || line.description || '').trim().toUpperCase();
+        if (mat && item && (mat === item || item.includes(mat) || mat.includes(item))) return 'Exact material code match';
+        if (poDesc && costDesc && (poDesc === costDesc || costDesc.includes(poDesc.slice(0, 24)) || poDesc.includes(costDesc.slice(0, 24)))) {
+            return 'Exact description match';
+        }
+        return `Same section (${line.section || mapZsec(line)})`;
+    }
+
+    function mapLineKey(line, i) {
+        return [
+            String(line.quotation_no || ''), String(line.so_item || ''), String(line.line_no || ''),
+            String(line.item || ''), String(line.maktx || line.description || ''), String(i),
+        ].join('|');
+    }
+
+    function mapBudgetPerGmt(line) {
+        const tot = mapNum(line?.total_inr);
+        if (tot !== null && tot > 0) return Math.round(tot * 10000) / 10000;
+        return mapNum(line?.budget_per_gmt) ?? mapNum(line?.rate) ?? null;
+    }
+
+    function mapCandidates() {
+        const r = mapRow;
+        const q = String($('eveMapSearch')?.value || '').trim().toLowerCase();
+        const allQuote = !!$('eveMapAllQuote')?.checked;
+        const wantSheet = mapWantSheet(r).toLowerCase();
+        const wantQuote = mapRowQuote(r);
+        let list = (mapLines || []).filter((line) => {
+            const sheet = String(line.section || '').toLowerCase();
+            if (sheet === 'packing' || sheet === 'special') return false;      // invoice sheets never map
+            if (/^packing$/i.test(String(line.zsection || '').trim())) return false;
+            if (sheet && sheet !== wantSheet) return false;
+            if (!allQuote && wantQuote) {
+                const lq = mapQuoteOf(line);
+                if (lq && lq !== wantQuote) return false;
+            }
+            return true;
+        });
+        if (q) {
+            list = list.filter((line) => [
+                line.item, line.material, line.maktx, line.description, line.quotation_no,
+                line.section, line.zsection, line.total_inr,
+            ].join(' ').toLowerCase().includes(q));
+        }
+        // Exact matches first
+        const rank = (line) => {
+            const t = mapRemark(r, line);
+            return /Exact material/.test(t) ? 0 : (/Exact desc/.test(t) ? 1 : 2);
+        };
+        return list.map((line, i) => ({ line, i, rank: rank(line) }))
+            .sort((a, b) => (a.rank - b.rank) || (a.i - b.i))
+            .map((x) => x.line)
+            .slice(0, 150);
+    }
+
+    function renderMapList() {
+        const box = $('eveMapList');
+        if (!box || !mapRow) return;
+        mapCands = mapCandidates();
+        if (mapPick >= mapCands.length) mapPick = -1;
+        if (!mapCands.length) {
+            box.innerHTML = '<div class="eve-map-empty">No zCOST lines match. Clear the search or tick “All quotations”.</div>';
+        } else {
+            box.innerHTML = mapCands.map((line, i) => {
+                const desc = String(line.maktx || line.description || '').trim() || '—';
+                const item = String(line.item || line.material || '—');
+                const remark = mapRemark(mapRow, line);
+                return `<label class="eve-map-row${i === mapPick ? ' is-active' : ''}${/Exact/.test(remark) ? ' is-exact' : ''}" data-i="${i}">
+                    <span><input type="radio" name="eveMapPick" value="${i}"${i === mapPick ? ' checked' : ''}></span>
+                    <span title="${esc(mapQuoteOf(line))}">${esc(mapQuoteOf(line) || '—')}</span>
+                    <span class="is-item" title="${esc(item)}">${esc(item)}</span>
+                    <span><span class="eve-map-chip">${esc(mapZsec(line))}</span></span>
+                    <span class="is-desc" title="${esc(desc)}">${esc(desc)}</span>
+                    <span class="num">${esc(mapFmt(line.total_inr))}</span>
+                    <span class="num">${esc(mapFmt(line.gross))}</span>
+                    <span>${esc(String(line.unit || line.buom || line.uom || line.wid_siz || '—'))}</span>
+                    <span class="is-remark">${esc(remark)}</span>
+                </label>`;
+            }).join('');
+        }
+        if ($('eveMapApply')) $('eveMapApply').disabled = mapPick < 0;
+    }
+
+    async function ensureMapLines() {
+        if (Array.isArray(mapLines) && mapLines.length) return mapLines;
+        let src = payloadMeta?.all_cost_lines || payloadMeta?.cost_lines;
+        if (!Array.isArray(src) || !src.length) {
+            // Cached payload is slim (no costing lines) → fetch the full validate once
+            const fresh = await fetchValidateApi();
+            src = fresh?.all_cost_lines || fresh?.cost_lines || [];
+        }
+        mapLines = Array.isArray(src) ? src : [];
+        return mapLines;
+    }
+
+    function closeMapModal() {
+        const m = $('eveMapModal');
+        if (m) m.hidden = true;
+        document.body.classList.remove('eve-so-open');
+        mapRow = null;
+        mapPick = -1;
+    }
+
+    async function openMapModal(idx) {
+        const r = records[idx];
+        if (!r) return;
+        if (isApprovedStatus()) {
+            toast('PO is Approved — use PORTAL REVERT before changing the mapping', false);
+            return;
+        }
+        if (window.evolvLoader?.show) window.evolvLoader.show();
+        try {
+            await ensureMapLines();
+        } catch (err) {
+            toast(err.message || 'Could not load zCOST lines', false);
+            return;
+        } finally {
+            if (window.evolvLoader?.hide) window.evolvLoader.hide();
+        }
+        mapRow = r;
+        mapPick = -1;
+        const item = String(r.poitem || r.po_item || r.item || '').replace(/^0+/, '') || '—';
+        const desc = String(r.mat_desc || r.material_desc || r.description || '—');
+        if ($('eveMapCtx')) {
+            $('eveMapCtx').innerHTML = `
+                <span><b>PO</b> ${esc(cfg.startPo)}</span>
+                <span><b>Item</b> ${esc(item)}</span>
+                <span><b>Material</b> ${esc(r.material || '—')}</span>
+                <span class="is-wide"><b>Description</b> ${esc(desc)}</span>
+                <span><b>Group</b> ${esc(r.matgroup || r.material_group || '—')}</span>
+                <span><b>Quotation</b> ${esc(mapRowQuote(r) || '—')}</span>`;
+        }
+        if ($('eveMapSearch')) $('eveMapSearch').value = '';
+        if ($('eveMapAllQuote')) $('eveMapAllQuote').checked = false;
+        if ($('eveMapNote')) {
+            const cur = String(r.matched_cost_item || r.cost_description || r.cost_item || r.zcost_item || r.costing_item_no || '').trim();
+            $('eveMapNote').textContent = r.manual_match
+                ? `Currently mapped manually${cur ? ' to ' + cur : ''} · pick another line to change, or remove the mapping.`
+                : 'Saved for all users · applies to every sale-order row of this PO item.';
+        }
+        if ($('eveMapRemove')) $('eveMapRemove').hidden = !r.manual_match;
+        const m = $('eveMapModal');
+        if (m) m.hidden = false;
+        document.body.classList.add('eve-so-open');
+        renderMapList();
+        $('eveMapSearch')?.focus();
+    }
+
+    async function saveMapping() {
+        if (!mapRow || mapPick < 0 || !mapCands[mapPick]) return;
+        const line = mapCands[mapPick];
+        const r = mapRow;
+        const payload = {
+            purchase_order: cfg.startPo,
+            po_item: String(r.poitem || r.po_item || r.item || ''),
+            material: String(r.material || ''),
+            po_desc: String(r.mat_desc || r.material_desc || r.description || ''),
+            mat_cat: cfg.startMat || 'all',
+            quotation_no: String(line.quotation_no || line.costing_quotation_no || mapRowQuote(r) || ''),
+            zcost_item: String(line.item || ''),
+            maktx: String(line.maktx || line.description || ''),
+            zsection: String(line.zsection || line.section || ''),
+            total_inr: mapNum(line.total_inr),
+            gross: mapNum(line.gross),
+            currency: String(line.currency || 'INR'),
+            convr: mapNum(line.convr),
+            unit: String(line.unit || r.buom || ''),
+            line_no: String(line.line_no || ''),
+            matched_line_key: mapLineKey(line, mapLines.indexOf(line)),
+            budget_cost_per_gmt: mapBudgetPerGmt(line),
+            budget_cost_per_piece: mapNum(line.total_inr),
+            cost_description: String(line.maktx || line.description || ''),
+        };
+        const btn = $('eveMapApply');
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+        try {
+            const res = await fetch(cfg.manualMapUrl, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) {
+                throw new Error(json.message || json.error || `HTTP ${res.status}`);
+            }
+            closeMapModal();
+            toast('Mapping saved');
+            if (Cache && Cache.removeValidate) Cache.removeValidate(cfg.startPo);
+            await loadPo({ force: true });
+        } catch (err) {
+            toast(err.message || 'Could not save mapping', false);
+        } finally {
+            if (btn) { btn.textContent = 'Save mapping'; btn.disabled = mapPick < 0; }
+        }
+    }
+
+    async function removeMapping() {
+        if (!mapRow) return;
+        const r = mapRow;
+        if (!window.confirm('Remove the manual mapping for this PO item?\nThe row will go back to auto-match (or Mapping Required).')) return;
+        const btn = $('eveMapRemove');
+        if (btn) { btn.disabled = true; btn.textContent = 'Removing…'; }
+        try {
+            const res = await fetch(cfg.manualMapDeleteUrl, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    purchase_order: cfg.startPo,
+                    po_item: String(r.poitem || r.po_item || r.item || ''),
+                    material: String(r.material || ''),
+                    po_desc: String(r.mat_desc || r.material_desc || r.description || ''),
+                }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) {
+                throw new Error(json.message || json.error || `HTTP ${res.status}`);
+            }
+            closeMapModal();
+            toast(json.message || 'Mapping removed');
+            if (Cache && Cache.removeValidate) Cache.removeValidate(cfg.startPo);
+            await loadPo({ force: true });
+        } catch (err) {
+            toast(err.message || 'Could not remove mapping', false);
+        } finally {
+            if (btn) { btn.textContent = 'Remove mapping'; btn.disabled = false; }
+        }
+    }
+
+    // ── Mapping Log ──────────────────────────────────────────────
+    let logRows = [];
+
+    function logWhen(v) {
+        const s = String(v || '').replace('T', ' ');
+        return s.length > 19 ? s.slice(0, 19) : s;
+    }
+
+    function logLine(q, item, desc, total) {
+        if (!item && !desc && !q) return '<span class="eve-log-none">—</span>';
+        const t = (total === null || total === undefined || total === '') ? '' : ` · ₹${mapFmt(total)}`;
+        return `<b>${esc(item || '—')}</b>${q ? ` <i>Q${esc(q)}</i>` : ''}<br><span>${esc(desc || '')}${esc(t)}</span>`;
+    }
+
+    function renderLog() {
+        const box = $('eveLogList');
+        if (!box) return;
+        const q = String($('eveLogSearch')?.value || '').trim().toLowerCase();
+        const list = logRows.filter((x) => !q || Object.values(x).join(' ').toLowerCase().includes(q));
+        if (!list.length) {
+            box.innerHTML = `<div class="eve-map-empty">${logRows.length ? 'No log rows match the search.' : 'No mapping changes logged for this PO yet.'}</div>`;
+        } else {
+            box.innerHTML = list.map((x) => {
+                const act = String(x.action || '').toUpperCase();
+                const label = act === 'MAP' ? 'Mapped' : (act === 'CHANGE' ? 'Changed' : (act === 'REMOVE' ? 'Removed' : act));
+                return `<div class="eve-log-row">
+                    <span>${esc(logWhen(x.acted_at))}</span>
+                    <span>${esc(x.acted_by || '—')}</span>
+                    <span><span class="eve-log-act is-${esc(act.toLowerCase())}">${esc(label)}</span></span>
+                    <span title="${esc(x.po_desc || '')}"><b>${esc(String(x.po_item || '').replace(/^0+/, '') || '—')}</b><br><span>${esc(x.po_desc || x.material || '')}</span></span>
+                    <span>${logLine(x.old_quotation_no, x.old_zcost_item, x.old_maktx, x.old_total_inr)}</span>
+                    <span>${logLine(x.new_quotation_no, x.new_zcost_item, x.new_maktx, x.new_total_inr)}</span>
+                </div>`;
+            }).join('');
+        }
+        if ($('eveLogNote')) $('eveLogNote').textContent = `${list.length} of ${logRows.length} log row(s) · PO ${cfg.startPo}`;
+    }
+
+    async function openLogModal() {
+        const m = $('eveLogModal');
+        if (!m) return;
+        m.hidden = false;
+        document.body.classList.add('eve-so-open');
+        if ($('eveLogList')) $('eveLogList').innerHTML = '<div class="eve-map-empty">Loading…</div>';
+        try {
+            const res = await fetch(`${cfg.manualMapLogUrl}?po=${encodeURIComponent(cfg.startPo)}&limit=500`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) throw new Error(json.message || `HTTP ${res.status}`);
+            logRows = Array.isArray(json.data?.log) ? json.data.log : [];
+            renderLog();
+        } catch (err) {
+            if ($('eveLogList')) $('eveLogList').innerHTML = `<div class="eve-map-empty">${esc(err.message || 'Could not load log')}</div>`;
+        }
+    }
+
+    function closeLogModal() {
+        const m = $('eveLogModal');
+        if (m) m.hidden = true;
+        document.body.classList.remove('eve-so-open');
+    }
+
+    function bindLogModal() {
+        const modal = $('eveLogModal');
+        if (!modal) return;
+        $('eveMapLogBtn')?.addEventListener('click', () => void openLogModal());
+        modal.addEventListener('click', (e) => {
+            if (e.target.closest('[data-log-close]')) closeLogModal();
+        });
+        $('eveLogRefresh')?.addEventListener('click', () => void openLogModal());
+        $('eveLogSearch')?.addEventListener('input', renderLog);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.hidden) closeLogModal();
+        });
+    }
+
+    function bindMapModal() {
+        const modal = $('eveMapModal');
+        if (!modal) return;
+        bindLogModal();
+        $('eveMapRemove')?.addEventListener('click', () => void removeMapping());
+        modal.addEventListener('click', (e) => {
+            if (e.target.closest('[data-map-close]')) closeMapModal();
+        });
+        modal.addEventListener('change', (e) => {
+            if (e.target.name !== 'eveMapPick') return;
+            mapPick = Number(e.target.value);
+            modal.querySelectorAll('.eve-map-row').forEach((el) => {
+                el.classList.toggle('is-active', Number(el.getAttribute('data-i')) === mapPick);
+            });
+            if ($('eveMapApply')) $('eveMapApply').disabled = mapPick < 0;
+        });
+        modal.addEventListener('dblclick', (e) => {
+            if (e.target.closest('.eve-map-row')) void saveMapping();
+        });
+        $('eveMapSearch')?.addEventListener('input', () => {
+            clearTimeout($('eveMapSearch')._t);
+            $('eveMapSearch')._t = setTimeout(() => { mapPick = -1; renderMapList(); }, 120);
+        });
+        $('eveMapAllQuote')?.addEventListener('change', () => { mapPick = -1; renderMapList(); });
+        $('eveMapApply')?.addEventListener('click', () => void saveMapping());
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.hidden) closeMapModal();
+        });
+        // Status cell → Map / Re-map button
+        $('eveBody')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button.eve-map-btn[data-map-idx]');
+            if (!btn) return;
+            e.preventDefault();
+            void openMapModal(Number(btn.getAttribute('data-map-idx')));
+        });
+    }
+
     function bind() {
+        bindMapModal();
         $('eveColBtn')?.addEventListener('click', (e) => {
             e.stopPropagation();
             const menu = $('eveColMenu');

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /*
  * AUTHOR : NANDHAKUMAR S V
  * DATE : 04/11/2026 - Updated: 13/11/2026
@@ -186,7 +186,9 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
      data-aside-search="<?= $canAsideSearchPo ? '1' : '0' ?>"
      data-aside-valuation="<?= !empty($canAsideValuation) ? '1' : '0' ?>"
      data-aside-po-sale-costing="<?= $canAsidePoSaleCosting ? '1' : '0' ?>"
-     data-psc-url="<?= e($poSaleCostingUrl) ?>">
+     data-psc-url="<?= e($poSaleCostingUrl) ?>"
+     data-exiting-url="<?= e((string) ($exitingViewUrl ?? url('existing-view/exiting'))) ?>"
+     data-aside-classic="<?= $canAsideClassicView ? '1' : '0' ?>">
 
     <?php
         // Soft panels (Related / Released lookup / Valuation): skip full-page boot spinner
@@ -814,6 +816,8 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
     var poBaseUrl = page.getAttribute('data-po-base') || '';
     var poSaleCostingUrl = page.getAttribute('data-psc-url') || '';
     var canPoSaleCosting = page.getAttribute('data-aside-po-sale-costing') !== '0';
+    var exitingViewUrl = page.getAttribute('data-exiting-url') || '';
+    var canClassicView = page.getAttribute('data-aside-classic') !== '0';
     var passLogUrl = page.getAttribute('data-pass-log') || '';
     var passLogPageUrl = page.getAttribute('data-pass-log-page') || '';
     var sentBoxUrl = page.getAttribute('data-sent-box') || '';
@@ -1281,7 +1285,14 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
     function openPo(po) {
         var digits = String(po || '').replace(/\D/g, '');
         if (!digits) return;
-        // Eye / View → PO Sale Costing detail in a new tab
+        // PO number / Eye → Exiting view (Classic View) for this PO in a new tab
+        if (canClassicView && exitingViewUrl) {
+            var ev = new URL(exitingViewUrl, window.location.origin);
+            ev.searchParams.set('po', digits);
+            window.open(ev.toString(), '_blank', 'noopener');
+            return;
+        }
+        // Fallback: PO Sale Costing detail
         if (canPoSaleCosting && poSaleCostingUrl) {
             var psc = new URL(poSaleCostingUrl, window.location.origin);
             psc.searchParams.set('po', digits);
@@ -1430,7 +1441,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 '<td class="poc-rpt-remarks" data-label="Note" title="' + esc(remarks) + '">' + esc(remarks) + '</td>' +
                 '<td class="poc-rpt-actions" data-label="Actions">' +
                     '<div class="poc-rpt-act-group" role="group" aria-label="Actions">' +
-                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="Open PO Sale Costing in new tab" aria-label="Open PO Sale Costing in new tab">' +
+                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="Open Exiting view in new tab" aria-label="Open Exiting view in new tab">' +
                             '<span class="material-icons-round">visibility</span>' +
                         '</button>' +
                         '<a class="poc-inbox-btn is-icon is-pdf" href="' + pdfHref + '" data-open-pdf="' + esc(po) + '" target="_blank" rel="noopener" title="PDF" aria-label="PDF">' +
@@ -1574,7 +1585,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 '<td class="poc-rpt-remarks" data-label="Note" title="' + esc(remarks) + '">' + esc(remarks) + '</td>' +
                 '<td class="poc-rpt-actions" data-label="Actions">' +
                     '<div class="poc-rpt-act-group" role="group" aria-label="Actions">' +
-                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="Open PO Sale Costing in new tab" aria-label="Open PO Sale Costing in new tab">' +
+                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="Open Exiting view in new tab" aria-label="Open Exiting view in new tab">' +
                             '<span class="material-icons-round">visibility</span>' +
                         '</button>' +
                         '<a class="poc-inbox-btn is-icon is-pdf" href="' + pdfHref + '" data-open-pdf="' + esc(po) + '" target="_blank" rel="noopener" title="PDF" aria-label="PDF">' +

@@ -2253,6 +2253,59 @@ class ReportsController extends Controller
     }
 
     /*
+     * POST purchase-order/manual-map-delete — remove a saved mapping (wrong map → back to auto / Mapping Required)
+     */
+    public function purchaseOrderManualMapDelete(): void
+    {
+        require_once base_path('app/services/PoManualCostingMapService.php');
+        $raw = function_exists('sap_reports_request_raw_body')
+            ? sap_reports_request_raw_body()
+            : ((string) (file_get_contents('php://input') ?: ''));
+        $input = json_decode($raw, true);
+        if (!is_array($input)) {
+            $input = is_array($_POST) ? $_POST : [];
+        }
+        $current = function_exists('portal_user') ? portal_user() : null;
+        $user = (string) ($current['username'] ?? ($_SESSION['username'] ?? 'system'));
+        $res = (new PoManualCostingMapService())->remove(
+            (string) ($input['purchase_order'] ?? $input['po'] ?? ''),
+            (string) ($input['po_item'] ?? $input['poitem'] ?? ''),
+            (string) ($input['material'] ?? ''),
+            $user,
+            (string) ($input['po_desc'] ?? '')
+        );
+        if (empty($res['success'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => (string) ($res['error'] ?? 'Could not remove mapping'),
+                'error'   => (string) ($res['error'] ?? 'Could not remove mapping'),
+                'data'    => $res,
+            ], 422);
+        }
+        $this->jsonResponse([
+            'success' => true,
+            'message' => ((int) $res['removed'] > 0) ? 'Mapping removed' : 'No saved mapping found for this item',
+            'data'    => $res,
+        ]);
+    }
+
+    /*
+     * GET purchase-order/manual-map-log?po= — who mapped / changed / removed which costing line, and when
+     */
+    public function purchaseOrderManualMapLog(): void
+    {
+        require_once base_path('app/services/PoManualCostingMapService.php');
+        $po = (string) ($_GET['po'] ?? $_GET['purchase_order'] ?? '');
+        $limit = (int) ($_GET['limit'] ?? 300);
+        $rows = (new PoManualCostingMapService())->listLog($po, $limit);
+        $this->jsonResponse([
+            'success' => true,
+            'message' => count($rows) . ' log row(s)',
+            'data'    => ['purchase_order' => $po, 'log' => $rows],
+        ]);
+    }
+
+    /*
      * Active portal users for PO costing assign / validate dropdown
      */
     public function purchaseOrderUsers(): void

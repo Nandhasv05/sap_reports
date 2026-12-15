@@ -924,3 +924,139 @@ body.eve-so-open { overflow: hidden; }
     .eve-so-foot .eve-so-summary { flex: none; margin: 0; text-align: center; }
     .eve-so-btn { width: 100%; padding: 10px 14px; }
 }
+
+/* ===== Mapping Required → Map costing modal + status-cell button ===== */
+.eve-status-wrap { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.eve-map-btn { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 3px 7px; border-radius: 999px; border: 1px solid #c4b5fd;
+    background: #f5f3ff; color: #6d28d9; font-size: 0.68rem; font-weight: 700; cursor: pointer; line-height: 1.3; }
+.eve-map-btn .material-icons-round { font-size: 14px; }
+.eve-map-btn:hover { background: #ede9fe; border-color: #8b5cf6; }
+.eve-map-btn.is-required { background: #7c3aed; border-color: #7c3aed; color: #fff; box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3); }
+.eve-map-btn.is-required:hover { background: #6d28d9; }
+
+.eve-map-modal { position: fixed; inset: 0; z-index: 9100; display: flex; align-items: center; justify-content: center; }
+.eve-map-modal[hidden] { display: none; }
+.eve-map-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.55); }
+.eve-map-card { position: relative; box-sizing: border-box; width: min(1180px, 96vw); max-height: 92vh; display: flex; flex-direction: column;
+    background: #fff; border-radius: 10px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); padding: 18px 20px 14px; }
+.eve-map-card *, .eve-map-card *::before, .eve-map-card *::after { box-sizing: border-box; }
+.eve-map-title { margin: 0 0 10px; font-size: 1.05rem; font-weight: 700; color: #0f172a; padding-right: 30px; }
+.eve-map-x { position: absolute; top: 8px; right: 14px; border: 0; background: none; font-size: 1.6rem; line-height: 1; color: #94a3b8; cursor: pointer; }
+.eve-map-x:hover { color: #475569; }
+.eve-map-ctx { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-radius: 8px;
+    background: #f8fafc; font-size: 0.78rem; color: #334155; }
+.eve-map-ctx b { color: #64748b; font-size: 0.66rem; letter-spacing: 0.04em; text-transform: uppercase; margin-right: 4px; }
+.eve-map-ctx .is-wide { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.eve-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 10px; }
+.eve-map-search { position: relative; flex: 1 1 280px; max-width: 420px; }
+.eve-map-search .material-icons-round { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 18px; color: #94a3b8; }
+.eve-map-search input { width: 100%; padding: 8px 12px 8px 34px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.82rem; }
+.eve-map-all { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; font-weight: 600; color: #334155; cursor: pointer; white-space: nowrap; }
+.eve-map-all input, .eve-map-row input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: #7c3aed; cursor: pointer; }
+.eve-map-head, .eve-map-row { display: grid; align-items: center; column-gap: 12px;
+    grid-template-columns: 28px 86px minmax(110px, 1.1fr) 90px minmax(180px, 2fr) 90px 80px 60px minmax(150px, 1.2fr); }
+.eve-map-head { padding: 8px 12px; background: #eef2ff; border: 1px solid #e2e8f0; border-radius: 8px 8px 0 0; font-size: 0.66rem; font-weight: 700;
+    letter-spacing: 0.04em; text-transform: uppercase; color: #475569; }
+.eve-map-list { flex: 1 1 auto; min-height: 120px; overflow: auto; border: 1px solid #e2e8f0; border-top: 0; border-radius: 0 0 8px 8px; }
+.eve-map-row { padding: 9px 12px; border-bottom: 1px solid #eef2f7; font-size: 0.8rem; color: #334155; cursor: pointer; }
+.eve-map-row:hover { background: #f8fafc; }
+.eve-map-row.is-active { background: #ede9fe; box-shadow: inset 3px 0 0 #7c3aed; }
+.eve-map-row.is-exact .is-remark { color: #047857; font-weight: 700; }
+.eve-map-row .is-item, .eve-map-row .is-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eve-map-row .is-remark { font-size: 0.72rem; color: #64748b; }
+.eve-map-head .num, .eve-map-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.eve-map-chip { display: inline-block; padding: 2px 9px; border-radius: 999px; background: #ede9fe; color: #6d28d9; font-size: 0.68rem; font-weight: 700; }
+.eve-map-empty { padding: 28px; text-align: center; color: #64748b; font-size: 0.85rem; }
+.eve-map-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 12px; }
+.eve-map-note { margin-right: auto; font-size: 0.74rem; color: #64748b; }
+
+@media (max-width: 860px) {
+    .eve-map-card { width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; padding: 14px 12px 10px; }
+    .eve-map-head { display: none; }
+    .eve-map-list { border-top: 1px solid #e2e8f0; border-radius: 8px; }
+    .eve-map-row { grid-template-columns: 28px 1fr auto; row-gap: 3px; }
+    .eve-map-row > span:nth-child(2) { grid-column: 2; font-weight: 700; }
+    .eve-map-row > span:nth-child(3) { grid-column: 3; text-align: right; }
+    .eve-map-row > span:nth-child(4), .eve-map-row > span:nth-child(5), .eve-map-row > span:nth-child(6),
+    .eve-map-row > span:nth-child(7), .eve-map-row > span:nth-child(8), .eve-map-row > span:nth-child(9) { grid-column: 2 / 4; text-align: left; }
+    .eve-map-row > span:nth-child(5) { white-space: normal; }
+    .eve-map-foot { flex-direction: column; align-items: stretch; }
+    .eve-map-note { margin: 0; text-align: center; }
+    .eve-map-foot .eve-so-btn { width: 100%; }
+}
+
+/* Mapping Log + Remove mapping */
+.eve-tb-btn.is-maplog { border-color: #cbd5e1; background: #fff; color: #334155; box-shadow: none; }
+.eve-tb-btn.is-maplog:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; color: #0f172a; filter: none; }
+.eve-tb-btn.is-maplog .material-icons-round { color: #7c3aed; }
+.eve-so-btn.is-danger { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.eve-so-btn.is-danger:hover:not(:disabled) { background: #fee2e2; border-color: #ef4444; }
+.eve-so-btn.is-danger[hidden] { display: none; }
+.eve-log-card { width: min(1100px, 96vw); }
+.eve-log-head, .eve-log-row { display: grid; align-items: start; column-gap: 12px;
+    grid-template-columns: 150px 110px 90px minmax(130px, 1fr) minmax(190px, 1.6fr) minmax(190px, 1.6fr); }
+.eve-log-head { padding: 8px 12px; background: #eef2ff; border: 1px solid #e2e8f0; border-radius: 8px 8px 0 0; font-size: 0.66rem; font-weight: 700;
+    letter-spacing: 0.04em; text-transform: uppercase; color: #475569; }
+.eve-log-row { padding: 9px 12px; border-bottom: 1px solid #eef2f7; font-size: 0.78rem; color: #334155; }
+.eve-log-row:hover { background: #f8fafc; }
+.eve-log-row > span { min-width: 0; overflow-wrap: anywhere; }
+.eve-log-row span span { color: #64748b; font-size: 0.72rem; }
+.eve-log-row i { color: #7c3aed; font-style: normal; font-size: 0.68rem; font-weight: 700; }
+.eve-log-none { color: #94a3b8; }
+.eve-log-act { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.68rem !important; font-weight: 700; }
+.eve-log-act.is-map { background: #d1fae5; color: #047857 !important; }
+.eve-log-act.is-change { background: #fef3c7; color: #b45309 !important; }
+.eve-log-act.is-remove { background: #fee2e2; color: #b91c1c !important; }
+@media (max-width: 860px) {
+    .eve-log-head { display: none; }
+    .eve-log-row { grid-template-columns: 1fr 1fr; row-gap: 4px; }
+    .eve-log-row > span:nth-child(n+5) { grid-column: 1 / 3; }
+}
+
+/* ===== Header: keep logo + search/actions + user on ONE row (override tablet wrap from po-sale-costing.css) ===== */
+@media (min-width: 721px) {
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .rpt-bar.is-pcw-top.eve-bar {
+        flex-wrap: nowrap;
+        gap: 8px;
+        padding: 8px 12px;
+    }
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .rpt-bar.is-pcw-top.eve-bar .rpt-bar-left {
+        flex: 1 1 auto;
+        flex-wrap: nowrap;
+        width: auto;
+        min-width: 0;
+    }
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .rpt-bar.is-pcw-top.eve-bar .rpt-bar-right {
+        flex: 0 0 auto;
+    }
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar {
+        width: auto;
+        order: 0;
+        flex: 1 1 auto;
+        flex-wrap: nowrap;
+        margin-left: 4px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar::-webkit-scrollbar { display: none; }
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar > * { flex-shrink: 0; white-space: nowrap; }
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar .pcw-cb-po {
+        flex: 0 0 auto;
+        min-width: 150px;
+        max-width: 230px;
+    }
+    .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar .pcw-cb-status {
+        flex: 0 1 auto;
+        width: auto;
+        min-width: 0;
+        max-width: 230px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+@media (min-width: 721px) and (max-width: 1200px) {
+    /* icon-only Back button so everything fits on one line */
+    .rpt-app.is-existing-view-exiting .eve-control-bar .eve-back-btn > span:last-child { display: none; }
+    .rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn { padding-left: 10px; padding-right: 10px; }
+}
