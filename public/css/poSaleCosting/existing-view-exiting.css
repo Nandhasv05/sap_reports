@@ -53,36 +53,113 @@
     color: var(--eve-ink);
     font-family: Outfit, Inter, system-ui, sans-serif;
 }
+/* Compact header: short bar, tight gaps */
+.rpt-app.is-existing-view-exiting.is-po-sale-costing .rpt-bar.is-pcw-top.eve-bar,
 .rpt-app.is-existing-view-exiting .eve-bar {
     flex-shrink: 0;
     background: #fff !important;
     border-bottom: 1px solid #e2e8f0;
-    padding: 8px 14px;
+    padding: 2px 10px !important;
+    gap: 4px !important;
     box-shadow: none;
+    min-height: 0 !important;
+    height: auto !important;
+    align-items: center;
 }
 .rpt-app.is-existing-view-exiting .rpt-bar-left {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px !important;
     flex-wrap: nowrap;
     min-width: 0;
     flex: 1 1 auto;
 }
+.rpt-app.is-existing-view-exiting .eve-bar .rpt-brand img {
+    height: 20px !important;
+    max-height: 20px !important;
+}
+.rpt-app.is-existing-view-exiting .eve-bar .rpt-home {
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px !important;
+    border-radius: 6px;
+    padding: 0;
+}
+.rpt-app.is-existing-view-exiting .eve-bar .rpt-home .material-icons-round {
+    font-size: 16px;
+}
+.rpt-app.is-existing-view-exiting .eve-bar .rpt-bar-right {
+    gap: 6px;
+    min-height: 0;
+}
+.rpt-app.is-existing-view-exiting .eve-bar .rpt-user img,
+.rpt-app.is-existing-view-exiting .eve-bar .rpt-avatar,
+.rpt-app.is-existing-view-exiting .eve-bar .hub-user-avatar {
+    width: 24px !important;
+    height: 24px !important;
+}
 .rpt-app.is-existing-view-exiting .eve-control-bar {
     display: inline-flex !important;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-left: 6px;
-    padding: 4px;
+    flex-wrap: nowrap;
+    gap: 4px !important;
+    margin-left: 2px !important;
+    padding: 2px !important;
     min-width: 0;
     flex: 1 1 auto;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
-    border-radius: 12px;
+    border-radius: 8px;
 }
 .rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn[hidden] {
     display: none !important;
+}
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-po > span,
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-po input,
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn,
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-status,
+.rpt-app.is-existing-view-exiting .eve-control-bar .eve-back-btn {
+    height: 26px !important;
+    min-height: 26px !important;
+    box-sizing: border-box;
+}
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-po > span {
+    padding: 0 6px !important;
+    font-size: 9px !important;
+    border-radius: 5px 0 0 5px;
+}
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-po input {
+    padding: 0 6px !important;
+    font-size: 11px !important;
+    border-radius: 0 5px 5px 0;
+    min-width: 0;
+}
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn {
+    padding: 0 8px !important;
+    font-size: 10px !important;
+    border-radius: 6px;
+    gap: 3px;
+}
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn .material-icons-round,
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn i {
+    font-size: 12px !important;
+}
+.rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-status {
+    padding: 0 6px !important;
+    font-size: 10px !important;
+    border-radius: 6px;
+    line-height: 26px !important;
+    white-space: nowrap;
+}
+.rpt-app.is-existing-view-exiting .eve-back-btn {
+    height: 26px !important;
+    padding: 0 8px !important;
+    border-radius: 6px;
+    font-size: 11px;
+    gap: 2px;
+}
+.rpt-app.is-existing-view-exiting .eve-back-btn .material-icons-round {
+    font-size: 15px;
 }
 
 .eve-body {
@@ -1013,16 +1090,17 @@ body.eve-so-open { overflow: hidden; }
     .eve-log-row > span:nth-child(n+5) { grid-column: 1 / 3; }
 }
 
-/* ===== Header: keep logo + search/actions + user on ONE row (override tablet wrap from po-sale-costing.css) ===== */
+/* ===== Header: one compact row (override tablet wrap from po-sale-costing.css) ===== */
 @media (min-width: 721px) {
     .rpt-app.is-existing-view-exiting.is-po-sale-costing .rpt-bar.is-pcw-top.eve-bar {
         flex-wrap: nowrap;
-        gap: 8px;
-        padding: 8px 12px;
+        gap: 4px !important;
+        padding: 2px 10px !important;
     }
     .rpt-app.is-existing-view-exiting.is-po-sale-costing .rpt-bar.is-pcw-top.eve-bar .rpt-bar-left {
         flex: 1 1 auto;
         flex-wrap: nowrap;
+        gap: 4px !important;
         width: auto;
         min-width: 0;
     }
@@ -1034,7 +1112,9 @@ body.eve-so-open { overflow: hidden; }
         order: 0;
         flex: 1 1 auto;
         flex-wrap: nowrap;
-        margin-left: 4px;
+        gap: 4px !important;
+        margin-left: 2px !important;
+        padding: 2px !important;
         overflow-x: auto;
         overflow-y: hidden;
         scrollbar-width: none;
@@ -1043,22 +1123,24 @@ body.eve-so-open { overflow: hidden; }
     .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar > * { flex-shrink: 0; white-space: nowrap; }
     .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar .pcw-cb-po {
         flex: 0 0 auto;
-        min-width: 150px;
-        max-width: 230px;
+        min-width: 140px;
+        max-width: 200px;
     }
     .rpt-app.is-existing-view-exiting.is-po-sale-costing .eve-control-bar .pcw-cb-status {
         flex: 0 1 auto;
         width: auto;
         min-width: 0;
-        max-width: 230px;
+        max-width: 200px;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 }
 @media (min-width: 721px) and (max-width: 1200px) {
-    /* icon-only Back button so everything fits on one line */
     .rpt-app.is-existing-view-exiting .eve-control-bar .eve-back-btn > span:last-child { display: none; }
-    .rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn { padding-left: 10px; padding-right: 10px; }
+    .rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
 }
 
 /* ===== Exiting view loading state (orbit spinner) ===== */
