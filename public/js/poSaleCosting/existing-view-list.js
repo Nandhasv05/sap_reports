@@ -82,20 +82,68 @@
         return el ? String(el.value || 'all') : 'all';
     }
 
+    function parseBrandCodes(raw) {
+        return String(raw || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+    }
+
+    function hdrBrandCheckboxes() {
+        return Array.from(document.querySelectorAll('#evlHdrBrandDropdown .po-multi-checkbox'));
+    }
+
     function currentBrand() {
         return String($('evlHdrBrand')?.value || $('evlLkBrand')?.value || page.getAttribute('data-brand') || '').trim();
     }
 
-    function setBrand(code, label) {
-        const val = String(code || '').trim();
-        const name = String(label || (val ? val : 'All Brands')).trim() || 'All Brands';
+    function updateHdrBrandTriggerUI(codes) {
+        const labelEl = $('evlHdrBrandLabel');
+        const badgeEl = $('evlHdrBrandBadge');
+        const list = Array.isArray(codes) ? codes : parseBrandCodes(codes);
+        if (!list.length) {
+            if (labelEl) labelEl.textContent = 'All Brands';
+            if (badgeEl) { badgeEl.style.display = 'none'; badgeEl.textContent = '0'; }
+            return;
+        }
+        if (list.length === 1) {
+            const cb = hdrBrandCheckboxes().find((c) => c.value === list[0]);
+            const name = cb?.closest('.po-multi-item')?.querySelector('.po-multi-item-name')?.textContent || list[0];
+            if (labelEl) labelEl.textContent = name;
+            if (badgeEl) { badgeEl.style.display = 'inline-flex'; badgeEl.textContent = '1'; }
+            return;
+        }
+        if (labelEl) labelEl.textContent = `${list.length} Brands Selected`;
+        if (badgeEl) { badgeEl.style.display = 'inline-flex'; badgeEl.textContent = String(list.length); }
+    }
+
+    /** @param {string|string[]} codesOrCsv comma CSV or array of brand codes; empty = All Brands */
+    function setBrand(codesOrCsv, _label) {
+        const codes = Array.isArray(codesOrCsv) ? codesOrCsv.map(String).map((s) => s.trim()).filter(Boolean) : parseBrandCodes(codesOrCsv);
+        const val = codes.join(',');
         if ($('evlHdrBrand')) $('evlHdrBrand').value = val;
-        if ($('evlHdrBrandLabel')) $('evlHdrBrandLabel').textContent = name;
         if ($('evlLkBrand')) $('evlLkBrand').value = val;
-        if ($('evlLkBrandLabel')) $('evlLkBrandLabel').textContent = name;
         page.setAttribute('data-brand', val);
-        page.querySelectorAll('#evlHdrBrandList .po-multi-item, #evlLkBrandMenu .evl-lk-dd-opt').forEach((opt) => {
-            const on = (opt.getAttribute('data-code') || '') === val;
+        hdrBrandCheckboxes().forEach((cb) => {
+            cb.checked = codes.includes(cb.value);
+            cb.closest('.po-multi-item')?.classList.toggle('is-checked', cb.checked);
+        });
+        const info = $('evlHdrBrandCountInfo');
+        const all = hdrBrandCheckboxes();
+        if (info) info.textContent = `${codes.length} of ${all.length} selected`;
+        updateHdrBrandTriggerUI(codes);
+        if ($('evlLkBrandLabel')) {
+            if (!codes.length) $('evlLkBrandLabel').textContent = 'All Brands';
+            else if (codes.length === 1) {
+                const opt = document.querySelector(`#evlLkBrandMenu .evl-lk-dd-opt[data-code="${CSS.escape(codes[0])}"]`);
+                $('evlLkBrandLabel').textContent = opt?.textContent?.trim() || codes[0];
+            } else {
+                $('evlLkBrandLabel').textContent = `${codes.length} Brands Selected`;
+            }
+        }
+        page.querySelectorAll('#evlLkBrandMenu .evl-lk-dd-opt').forEach((opt) => {
+            const code = String(opt.getAttribute('data-code') || '');
+            const on = codes.length === 0 ? code === '' : codes.includes(code);
             opt.classList.toggle('is-on', on);
             opt.classList.toggle('is-checked', on);
         });
@@ -125,12 +173,8 @@
         page.querySelectorAll('input[name="evl_mat"]').forEach((el) => {
             el.checked = el.value === mat;
         });
-        // Keep brand in sync between lookup + header
-        const brand = currentBrand();
-        const brandLabel = $('evlLkBrandLabel')?.textContent
-            || $('evlHdrBrandLabel')?.textContent
-            || (brand || 'All Brands');
-        setBrand(brand, brandLabel);
+        // Keep brand in sync between lookup + header (CSV multi-select)
+        setBrand(currentBrand());
         try {
             const u = new URL(window.location.href);
             u.searchParams.set('list', '1');
@@ -301,12 +345,30 @@
         if ($('evlKpiMapPct')) $('evlKpiMapPct').textContent = `Mapping Required (${pctLabel(map, total)})`;
     }
 
-    function setRuntime(text) {
+    /** Full-page loading overlay (shown while the list loads / POs validate). */
+    function setBusy(on, title, sub, pct) {
+        const ov = $('evlBusy');
+        if (!ov) return;
+        ov.hidden = !on;
+        document.body.classList.toggle('evl-is-busy', !!on);
+        if (!on) return;
+        if ($('evlBusyTitle') && title) $('evlBusyTitle').textContent = title;
+        if ($('evlBusySub')) $('evlBusySub').textContent = sub || '';
+        const bar = $('evlBusyBar');
+        if (bar) {
+            bar.parentElement.hidden = pct == null;
+            if (pct != null) bar.style.width = Math.max(4, Math.min(100, pct)) + '%';
+        }
+    }
+
+    function setRuntime(text, pct) {
         page.setAttribute('data-runtime', text || '');
         const wrap = $('evlRuntime');
         const label = $('evlRuntimeText');
         if (wrap) wrap.hidden = !text;
         if (label) label.textContent = text || 'Validating…';
+        if (text) setBusy(true, 'Validating purchase orders', text, pct == null ? 0 : pct);
+        else if (!fetching) setBusy(false);
     }
 
     function render() {
@@ -448,7 +510,7 @@
             return;
         }
         validating = true;
-        setRuntime(`Validating ${need.length} PO(s)…`);
+        setRuntime(`Validating ${need.length} PO(s)…`, 0);
         render();
         const mat = selectedMat();
         const batches = Cache.chunk(need, 20);
@@ -460,7 +522,8 @@
                 await Promise.all(wave.map((batch) => validateChunk(batch, mat).catch(() => ({}))));
                 syncStatusesFromCache();
                 applyFilter();
-                setRuntime(`Validated ${Math.min(need.length, (i + concurrency) * 20)} / ${need.length}…`);
+                const doneN = Math.min(need.length, (i + concurrency) * 20);
+                setRuntime(`Validated ${doneN} / ${need.length}…`, (doneN / need.length) * 100);
             }
         } catch (err) {
             console.warn(err);
@@ -493,6 +556,7 @@
         }
 
         fetching = true;
+        setBusy(true, 'Loading purchase orders', 'Fetching the PO list…', null);
         pageNo = 1;
         showList();
         if ($('evlBody')) {
@@ -560,6 +624,7 @@
             }
         } finally {
             fetching = false;
+            if (!validating) setBusy(false);
             try {
                 if (window.evolvLoader?.hide) window.evolvLoader.hide();
             } catch (_) { /* ignore */ }
@@ -629,55 +694,104 @@
         const list = $('evlHdrBrandList');
         const search = $('evlHdrBrandSearch');
         const clear = $('evlHdrBrandSearchClear');
+        const selectAllBtn = $('evlHdrBrandSelectAll');
+        const clearAllBtn = $('evlHdrBrandClearAll');
+        const applyBtn = $('evlHdrBrandApply');
+        const cancelBtn = $('evlHdrBrandCancel');
+        const countInfo = $('evlHdrBrandCountInfo');
         if (!wrap || !trigger || !menu || !list) return;
 
-        const isOpen = () => wrap.classList.contains('is-open');
-        const closeMenu = () => {
-            wrap.classList.remove('is-open');
-            trigger.setAttribute('aria-expanded', 'false');
+        const items = () => Array.from(list.querySelectorAll('.po-multi-item'));
+        const checkboxes = () => hdrBrandCheckboxes();
+        let initialChecked = [];
+
+        const updateCountInfo = () => {
+            const cbs = checkboxes();
+            const n = cbs.filter((c) => c.checked).length;
+            if (countInfo) countInfo.textContent = `${n} of ${cbs.length} selected`;
+            items().forEach((item) => {
+                const cb = item.querySelector('.po-multi-checkbox');
+                item.classList.toggle('is-checked', !!cb?.checked);
+            });
         };
-        const openMenu = () => {
-            wrap.classList.add('is-open');
-            trigger.setAttribute('aria-expanded', 'true');
-            if (search) {
-                search.value = '';
-                list.querySelectorAll('.po-multi-item').forEach((el) => { el.hidden = false; });
-                if (clear) clear.hidden = true;
-                search.focus();
+
+        const filterList = (q) => {
+            const query = String(q || '').trim().toLowerCase();
+            if (clear) clear.style.display = query ? 'flex' : 'none';
+            items().forEach((item) => {
+                const code = (item.getAttribute('data-code') || '').toLowerCase();
+                const name = (item.getAttribute('data-name') || '').toLowerCase();
+                item.style.display = (!query || code.includes(query) || name.includes(query)) ? 'flex' : 'none';
+            });
+        };
+
+        const openDropdown = (open) => {
+            wrap.classList.toggle('is-open', open);
+            trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) {
+                initialChecked = checkboxes().filter((c) => c.checked).map((c) => c.value);
+                if (search) {
+                    search.value = '';
+                    filterList('');
+                    setTimeout(() => search.focus(), 60);
+                }
+                updateCountInfo();
             }
+        };
+
+        const restoreInitial = () => {
+            checkboxes().forEach((c) => { c.checked = initialChecked.includes(c.value); });
+            updateCountInfo();
         };
 
         trigger.addEventListener('click', (e) => {
             e.preventDefault();
-            if (isOpen()) closeMenu();
-            else openMenu();
+            e.stopPropagation();
+            openDropdown(!wrap.classList.contains('is-open'));
         });
-        list.addEventListener('click', (e) => {
-            const opt = e.target.closest('.po-multi-item');
-            if (!opt) return;
-            const code = opt.getAttribute('data-code') || '';
-            const name = opt.querySelector('.po-multi-item-name')?.textContent?.trim() || 'All Brands';
-            setBrand(code, name);
-            closeMenu();
-        });
-        search?.addEventListener('input', () => {
-            const q = String(search.value || '').trim().toLowerCase();
-            if (clear) clear.hidden = !q;
-            list.querySelectorAll('.po-multi-item').forEach((el) => {
-                const name = el.getAttribute('data-name') || '';
-                const code = String(el.getAttribute('data-code') || '').toLowerCase();
-                el.hidden = !!(q && !name.includes(q) && !code.includes(q));
-            });
-        });
+        menu.addEventListener('click', (e) => e.stopPropagation());
+        checkboxes().forEach((cb) => cb.addEventListener('change', updateCountInfo));
+        search?.addEventListener('input', () => filterList(search.value));
         clear?.addEventListener('click', () => {
             if (search) search.value = '';
-            clear.hidden = true;
-            list.querySelectorAll('.po-multi-item').forEach((el) => { el.hidden = false; });
+            filterList('');
             search?.focus();
         });
+        selectAllBtn?.addEventListener('click', () => {
+            items().forEach((item) => {
+                if (item.style.display === 'none') return;
+                const cb = item.querySelector('.po-multi-checkbox');
+                if (cb) cb.checked = true;
+            });
+            updateCountInfo();
+        });
+        clearAllBtn?.addEventListener('click', () => {
+            items().forEach((item) => {
+                if (item.style.display === 'none') return;
+                const cb = item.querySelector('.po-multi-checkbox');
+                if (cb) cb.checked = false;
+            });
+            updateCountInfo();
+        });
+        cancelBtn?.addEventListener('click', () => {
+            restoreInitial();
+            openDropdown(false);
+        });
+        applyBtn?.addEventListener('click', () => {
+            const selected = checkboxes().filter((c) => c.checked).map((c) => c.value);
+            const val = selected.join(',');
+            const oldVal = String($('evlHdrBrand')?.value || '');
+            setBrand(selected);
+            openDropdown(false);
+            if (val !== oldVal && page.classList.contains('is-evl-list')) {
+                void fetchList({ force: true, page: 1, brand: val, po: Cache.digits($('evlPoSearch')?.value || '') });
+            }
+        });
         document.addEventListener('click', (e) => {
-            if (!isOpen()) return;
-            if (!wrap.contains(e.target)) closeMenu();
+            if (wrap.classList.contains('is-open') && !wrap.contains(e.target)) {
+                restoreInitial();
+                openDropdown(false);
+            }
         });
     }
 

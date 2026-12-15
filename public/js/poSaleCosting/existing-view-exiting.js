@@ -21,9 +21,10 @@
         validationLogUrl: page.getAttribute('data-validation-log-url') || 'purchase-order/validation-log',
         usersUrl: page.getAttribute('data-users-url') || 'purchase-order/users',
         sendMailUrl: page.getAttribute('data-send-mail-url') || 'purchase-order/send-mail',
-        manualMapUrl: page.getAttribute('data-manual-map-url') || 'purchase-order/manual-map',
-        manualMapDeleteUrl: page.getAttribute('data-manual-map-delete-url') || 'purchase-order/manual-map-delete',
-        manualMapLogUrl: page.getAttribute('data-manual-map-log-url') || 'purchase-order/manual-map-log',
+        // Fallbacks are sibling paths of /existing-view/exiting (last URL segment is replaced)
+        manualMapUrl: page.getAttribute('data-manual-map-url') || 'manual-map',
+        manualMapDeleteUrl: page.getAttribute('data-manual-map-delete-url') || 'manual-map-delete',
+        manualMapLogUrl: page.getAttribute('data-manual-map-log-url') || 'manual-map-log',
         existingUrl: page.getAttribute('data-existing-url') || 'existing-view?list=1',
         exitingUrl: page.getAttribute('data-exiting-url') || 'existing-view/exiting',
         canPass: page.getAttribute('data-can-pass') === '1',
@@ -659,7 +660,7 @@
             return;
         }
         if ($('eveBody')) {
-            $('eveBody').innerHTML = `<tr class="eve-empty"><td colspan="${T.COLS.length}">Loading Exiting view…</td></tr>`;
+            $('eveBody').innerHTML = `<tr class="eve-empty is-loading"><td colspan="${T.COLS.length}"><div class="eve-loading-cell" role="status" aria-live="polite"><span class="eve-orbit" aria-hidden="true"><i></i><i></i><i></i></span><strong>Loading Exiting view</strong><span class="eve-loading-dots" aria-hidden="true"><b></b><b></b><b></b></span><small>Validating PO costing…</small></div></td></tr>`;
         }
         if (force && window.evolvLoader?.show) window.evolvLoader.show();
         else if (force && window.showEvolvLoader) window.showEvolvLoader();
@@ -1056,6 +1057,8 @@
             zsection: String(line.zsection || line.section || ''),
             total_inr: mapNum(line.total_inr),
             gross: mapNum(line.gross),
+            purp: mapNum(line.purp),
+            budget_per_price: mapNum(line.purp ?? line.budget_per_price),
             currency: String(line.currency || 'INR'),
             convr: mapNum(line.convr),
             unit: String(line.unit || r.buom || ''),
@@ -1146,7 +1149,10 @@
         } else {
             box.innerHTML = list.map((x) => {
                 const act = String(x.action || '').toUpperCase();
-                const label = act === 'MAP' ? 'Mapped' : (act === 'CHANGE' ? 'Changed' : (act === 'REMOVE' ? 'Removed' : act));
+                const label = act === 'MAP' ? 'Mapped'
+                    : (act === 'CHANGE' ? 'Changed'
+                        : (act === 'REMOVE' ? 'Removed'
+                            : (act === 'CURRENT' ? 'Saved' : act)));
                 return `<div class="eve-log-row">
                     <span>${esc(logWhen(x.acted_at))}</span>
                     <span>${esc(x.acted_by || '—')}</span>
@@ -1167,12 +1173,21 @@
         document.body.classList.add('eve-so-open');
         if ($('eveLogList')) $('eveLogList').innerHTML = '<div class="eve-map-empty">Loading…</div>';
         try {
-            const res = await fetch(`${cfg.manualMapLogUrl}?po=${encodeURIComponent(cfg.startPo)}&limit=500`, {
+            // data-* is absolute (/sap_reports/existing-view/manual-map-log); relative fallback → sibling of exiting
+            const logUrl = new URL(cfg.manualMapLogUrl || 'manual-map-log', window.location.href);
+            logUrl.searchParams.set('po', cfg.startPo);
+            logUrl.searchParams.set('limit', '500');
+            const res = await fetch(logUrl.toString(), {
                 headers: { Accept: 'application/json' },
                 credentials: 'same-origin',
             });
             const json = await res.json().catch(() => ({}));
-            if (!res.ok || json.success === false) throw new Error(json.message || `HTTP ${res.status}`);
+            if (!res.ok || json.success === false) {
+                const msg = json.message || json.error || `HTTP ${res.status}`;
+                throw new Error(res.status === 404
+                    ? 'Mapping Log API not found — restart Apache / hard-refresh (Ctrl+F5).'
+                    : msg);
+            }
             logRows = Array.isArray(json.data?.log) ? json.data.log : [];
             renderLog();
         } catch (err) {

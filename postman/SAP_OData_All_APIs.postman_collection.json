@@ -13,12 +13,12 @@
     ]
   },
   "variable": [
-    { "key": "sapBase", "value": "http://app-prod.evolvclothing.com:8000" },
-    { "key": "sapDevBase", "value": "http://app-dev.evolvclothing.com:8000" },
+    { "key": "sapBase", "value": "http://APP-PROD.evolvclothing.com:8000" },
+    { "key": "sapDevBase", "value": "http://APP-DEV.evolvclothing.com:8000" },
     { "key": "sapUser", "value": "APIUSER" },
-    { "key": "sapPassword", "value": "", "description": "Set the SAP API password here (same as config/sap.php)." },
-    { "key": "po", "value": "4000008721" },
-    { "key": "poPadded", "value": "4000008721", "description": "10-digit PO (left-pad with zeros if shorter)." },
+    { "key": "sapPassword", "value": "Api@321", "description": "MUST match config/sap.php password (not Api@123)." },
+    { "key": "po", "value": "4000008723" },
+    { "key": "poPadded", "value": "4000008723", "description": "10-digit PO (left-pad with zeros if shorter). Keep in sync with po." },
     { "key": "so", "value": "4678" },
     { "key": "soPadded", "value": "0000004678" },
     { "key": "quotation", "value": "22006937" },

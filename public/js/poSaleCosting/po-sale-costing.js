@@ -784,8 +784,8 @@
         { id: 'cost_description', label: 'Material Description', grp: 'zcost', desc: 'Budget Material Description' },
         { id: 'budgeted_cons', label: 'Budget Consumption', numeric: true, grp: 'zcost', desc: 'ZCOST (Gross)' },
         { id: 'budget_conv_rt', label: 'Budget Conv RT', numeric: true, grp: 'zcost', desc: 'ZCOST (E.Curr)' },
-        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true, grp: 'zcost', desc: 'ZCOST (P.Price)' },
         { id: 'budget_currency', label: 'Budget Currency', grp: 'zcost', desc: 'ZCOST (Curr)' },
+        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true, grp: 'zcost', desc: 'ZCOST (P.Price)' },
         { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true, grp: 'zcost', desc: 'ZCOST (Total in INR)' },
         { id: 'buom', label: 'BUOM', grp: 'zcost', desc: 'Budget UOM' },
         { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
@@ -3704,8 +3704,10 @@
         URL.revokeObjectURL(a.href);
     }
 
+    // null/'' must stay null — Number(null)===0 would wipe PURP / blank fields
     function nVal(v) {
-        const n = Number(v);
+        if (v === null || v === undefined || v === '') return null;
+        const n = Number(String(v).replace(/,/g, ''));
         return Number.isFinite(n) ? n : null;
     }
 

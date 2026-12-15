@@ -131,6 +131,8 @@ class PoManualCostingMapService
     }
 
     /**
+     * Audit log + current saved maps (so Mapping Log shows existing rows even before MAP/CHANGE/REMOVE events).
+     *
      * @return list<array<string,mixed>>
      */
     public function listLog(string $purchaseOrder, int $limit = 300): array
@@ -139,22 +141,94 @@ class PoManualCostingMapService
         if ($po === '') {
             return [];
         }
+        $limit = max(1, min(1000, $limit));
+        $rows = [];
         try {
             $pdo = Database::connection();
-            if (!$this->ensureLogTable($pdo)) {
-                return [];
+            if ($this->ensureLogTable($pdo)) {
+                $stmt = $pdo->prepare("
+                    SELECT TOP {$limit} *
+                    FROM [dbo].[" . self::LOG_TABLE . "]
+                    WHERE purchase_order = ?
+                    ORDER BY acted_at DESC, id DESC
+                ");
+                $stmt->execute([$po]);
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
             }
-            $limit = max(1, min(1000, $limit));
+        } catch (Throwable $e) {
+            error_log('PoManualCostingMapService listLog: ' . $e->getMessage());
+            $rows = [];
+        }
+
+        // Always include current saved maps (including Packing) so the modal is not empty for older data
+        $current = $this->listCurrentMapsRaw($po);
+        foreach ($current as $m) {
+            // Skip if a MAP/CHANGE already covers this exact current line
+            $already = false;
+            foreach ($rows as $r) {
+                $act = strtoupper((string) ($r['action'] ?? ''));
+                if (($act === 'MAP' || $act === 'CHANGE' || $act === 'CURRENT')
+                    && $this->normItem((string) ($r['po_item'] ?? '')) === $this->normItem((string) ($m['po_item'] ?? ''))
+                    && $this->normMaterial((string) ($r['material'] ?? '')) === $this->normMaterial((string) ($m['material'] ?? ''))
+                    && trim((string) ($r['new_zcost_item'] ?? '')) === trim((string) ($m['zcost_item'] ?? ''))
+                ) {
+                    $already = true;
+                    break;
+                }
+            }
+            if ($already) {
+                continue;
+            }
+            $rows[] = [
+                'id' => 0,
+                'purchase_order' => $po,
+                'po_item' => (string) ($m['po_item'] ?? ''),
+                'material' => (string) ($m['material'] ?? ''),
+                'po_desc' => (string) ($m['maktx'] ?? ''),
+                'action' => 'CURRENT',
+                'old_quotation_no' => null,
+                'old_zcost_item' => null,
+                'old_maktx' => null,
+                'old_zsection' => null,
+                'old_total_inr' => null,
+                'new_quotation_no' => $m['quotation_no'] ?? null,
+                'new_zcost_item' => $m['zcost_item'] ?? null,
+                'new_maktx' => $m['maktx'] ?? null,
+                'new_zsection' => $m['zsection'] ?? null,
+                'new_total_inr' => $m['total_inr'] ?? null,
+                'acted_by' => (string) ($m['updated_by'] ?? $m['created_by'] ?? 'saved'),
+                'acted_at' => (string) ($m['updated_at'] ?? $m['created_at'] ?? ''),
+            ];
+        }
+
+        usort($rows, static function ($a, $b) {
+            return strcmp((string) ($b['acted_at'] ?? ''), (string) ($a['acted_at'] ?? ''));
+        });
+        return array_slice($rows, 0, $limit);
+    }
+
+    /**
+     * All saved maps for a PO (includes Packing) — for Mapping Log display.
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function listCurrentMapsRaw(string $po): array
+    {
+        $this->ensureTable();
+        if (!$this->tableExists() || $po === '') {
+            return [];
+        }
+        try {
+            $pdo = Database::connection();
             $stmt = $pdo->prepare("
-                SELECT TOP {$limit} *
-                FROM [dbo].[" . self::LOG_TABLE . "]
+                SELECT *
+                FROM [dbo].[" . self::TABLE . "]
                 WHERE purchase_order = ?
-                ORDER BY acted_at DESC, id DESC
+                ORDER BY updated_at DESC, id DESC
             ");
             $stmt->execute([$po]);
             return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
         } catch (Throwable $e) {
-            error_log('PoManualCostingMapService listLog: ' . $e->getMessage());
             return [];
         }
     }
@@ -521,6 +595,12 @@ class PoManualCostingMapService
         if ($gross !== null) {
             $rec['gross'] = $gross;
             $rec['budgeted_cons'] = $gross;
+        }
+        // Budget Per.Price = zCOST PURP (keep from payload when re-mapping)
+        $purp = $this->numOrNull($extra['purp'] ?? $extra['budget_per_price'] ?? $m['purp'] ?? null);
+        if ($purp !== null && $purp > 0) {
+            $rec['purp'] = $purp;
+            $rec['budget_per_price'] = $purp;
         }
         $rec['budget_currency'] = $curr !== '' ? $curr : 'INR';
         if ($convr !== null && $convr > 0) {

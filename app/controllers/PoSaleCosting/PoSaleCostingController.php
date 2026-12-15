@@ -411,5 +411,23 @@ class PoSaleCostingController extends ReportsController
             ],
         ]);
     }
+
+    /*
+     * Classic View mapping APIs (aliases — same handlers as purchase-order/manual-map*)
+     */
+    public function existingViewManualMapSave(): void
+    {
+        $this->purchaseOrderManualMapSave();
+    }
+
+    public function existingViewManualMapDelete(): void
+    {
+        $this->purchaseOrderManualMapDelete();
+    }
+
+    public function existingViewManualMapLog(): void
+    {
+        $this->purchaseOrderManualMapLog();
+    }
 }
 ?>

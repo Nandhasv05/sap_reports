@@ -646,3 +646,183 @@
         overflow: hidden;
     }
 }
+
+/* ===== Full-page loading overlay ===== */
+.evl-busy { position: fixed; inset: 0; z-index: 9500; display: flex; align-items: center; justify-content: center;
+    background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.evl-busy[hidden] { display: none; }
+body.evl-is-busy { overflow: hidden; }
+.evl-busy-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 260px; max-width: 90vw;
+    padding: 26px 34px 22px; border-radius: 18px; background: #fff; border: 1px solid #e9d5ff;
+    box-shadow: 0 18px 50px rgba(91, 33, 182, 0.18); text-align: center; }
+.evl-busy-card strong { font-size: 1rem; font-weight: 800; color: #1e293b; }
+.evl-busy-card small { font-size: 0.8rem; color: #64748b; min-height: 1em; }
+.evl-busy-track { width: 100%; height: 6px; border-radius: 999px; background: #ede9fe; overflow: hidden; }
+.evl-busy-track[hidden] { display: none; }
+.evl-busy-track span { display: block; height: 100%; width: 4%; border-radius: inherit;
+    background: linear-gradient(90deg, #7c3aed, #0ea5e9); transition: width .35s ease; }
+/* orbit spinner (same as Exiting view) */
+.eve-orbit { position: relative; width: 64px; height: 64px; display: inline-block; }
+.eve-orbit i { position: absolute; inset: 0; border-radius: 50%; border: 3px solid transparent;
+    animation: eveOrbit 1.2s cubic-bezier(.5, .1, .5, .9) infinite; }
+.eve-orbit i:nth-child(1) { border-top-color: #7c3aed; }
+.eve-orbit i:nth-child(2) { inset: 10px; border-right-color: #0ea5e9; animation-duration: 0.95s; animation-direction: reverse; }
+.eve-orbit i:nth-child(3) { inset: 20px; border-bottom-color: #10b981; animation-duration: 0.7s; }
+.eve-loading-dots { display: inline-flex; gap: 5px; }
+.eve-loading-dots b { width: 6px; height: 6px; border-radius: 50%; background: #7c3aed; animation: eveDots 1s ease-in-out infinite; }
+.eve-loading-dots b:nth-child(2) { animation-delay: 0.15s; background: #0ea5e9; }
+.eve-loading-dots b:nth-child(3) { animation-delay: 0.3s; background: #10b981; }
+@keyframes eveOrbit { to { transform: rotate(360deg); } }
+@keyframes eveDots { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.45; } 40% { transform: scale(1.15); opacity: 1; } }
+
+/* ===== Classic View list: fill 100% viewport on every screen size ===== */
+html:has(.rpt-app.is-existing-view-list),
+body:has(.rpt-app.is-existing-view-list) {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+}
+.rpt-app.is-existing-view-list {
+    width: 100%;
+    max-width: 100vw;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+}
+.rpt-app.is-existing-view-list .evl-body,
+.rpt-app.is-existing-view-list .evl-main,
+.rpt-app.is-existing-view-list.is-evl-list .evl-list-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+/* Keep the same 5-card + table layout on all desktop / laptop sizes */
+@media (min-width: 901px) {
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpis {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpi.is-value {
+        grid-column: auto !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-list-panel > .psc-list {
+        padding: 0 !important;
+        gap: 8px !important;
+        overflow: hidden !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-card {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+        width: 100%;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-wrap,
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-wrap.is-scroll-body {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 0 !important;
+        max-height: none !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-scrollx {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        overflow: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-pager {
+        flex-shrink: 0 !important;
+    }
+    /* denser cells so all columns fit at 100% zoom on typical laptops */
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table {
+        width: 100%;
+        min-width: 1100px;
+        table-layout: auto;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table th,
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table td {
+        padding: 8px 10px !important;
+        font-size: 0.8rem;
+        white-space: nowrap;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table td.psc-vendor-name {
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+/* Tablet: same UI, slightly tighter — do NOT break into page-scroll layout */
+@media (max-width: 1024px) and (min-width: 721px) {
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-main {
+        padding: 6px 8px !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-list-panel > .psc-list {
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpis {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpi {
+        padding: 6px 8px !important;
+        min-height: 48px !important;
+        gap: 8px !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpi b {
+        font-size: 1.05rem;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpi small {
+        font-size: 0.65rem;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-wrap {
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-scrollx {
+        overflow: auto !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-card > .rpt-table-toolbar {
+        flex-wrap: nowrap;
+        gap: 6px;
+        padding: 6px 8px !important;
+    }
+}
+
+/* Phone: keep structure, stack KPIs 2-col, table scrolls inside card */
+@media (max-width: 720px) {
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-main {
+        padding: 6px !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-list-panel > .psc-list {
+        padding: 0 0 8px !important;
+        gap: 8px !important;
+        overflow: hidden !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-kpi.is-value {
+        grid-column: 1 / -1 !important;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-wrap,
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table-scrollx {
+        overflow: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+    .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .psc-list .pcb-table {
+        min-width: 980px;
+    }
+}

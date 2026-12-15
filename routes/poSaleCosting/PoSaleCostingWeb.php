@@ -43,4 +43,14 @@ $router->get('po-sale-costing/validate-bulk', [PoSaleCostingController::class, '
  */
 $router->get('existing-view', [PoSaleCostingController::class, 'existingViewList']);
 $router->get('existing-view/exiting', [PoSaleCostingController::class, 'existingViewExiting']);
+
+/*
+ * Mapping Required — save / remove / log (Classic View Exiting page)
+ * Example : GET  /existing-view/manual-map-log?po=4000008361
+ * Example : POST /existing-view/manual-map
+ * Example : POST /existing-view/manual-map-delete
+ */
+$router->post('existing-view/manual-map', [PoSaleCostingController::class, 'existingViewManualMapSave']);
+$router->post('existing-view/manual-map-delete', [PoSaleCostingController::class, 'existingViewManualMapDelete']);
+$router->get('existing-view/manual-map-log', [PoSaleCostingController::class, 'existingViewManualMapLog']);
 ?>

@@ -42,9 +42,9 @@ $pvLoginUser = trim((string) (
      data-validation-log-url="<?= e($validationLogUrl) ?>"
      data-users-url="<?= e($usersUrl) ?>"
      data-send-mail-url="<?= e($sendMailUrl) ?>"
-     data-manual-map-url="<?= e((string) ($manualMapUrl ?? url('purchase-order/manual-map'))) ?>"
-    data-manual-map-delete-url="<?= e(url('purchase-order/manual-map-delete')) ?>"
-    data-manual-map-log-url="<?= e(url('purchase-order/manual-map-log')) ?>"
+     data-manual-map-url="<?= e((string) ($manualMapUrl ?? url('existing-view/manual-map'))) ?>"
+    data-manual-map-delete-url="<?= e((string) ($manualMapDeleteUrl ?? url('existing-view/manual-map-delete'))) ?>"
+    data-manual-map-log-url="<?= e((string) ($manualMapLogUrl ?? url('existing-view/manual-map-log'))) ?>"
      data-existing-url="<?= e($existingViewListUrl) ?>"
      data-exiting-url="<?= e($exitingBaseUrl) ?>"
      data-can-pass="<?= $canPassPo ? '1' : '0' ?>"
@@ -175,7 +175,7 @@ $pvLoginUser = trim((string) (
                         <table class="eve-table" id="eveTable">
                             <thead id="eveHead"></thead>
                             <tbody id="eveBody">
-                                <tr class="eve-empty"><td colspan="34">Loading Exiting view…</td></tr>
+                                <tr class="eve-empty is-loading"><td colspan="34"><div class="eve-loading-cell" role="status" aria-live="polite"><span class="eve-orbit" aria-hidden="true"><i></i><i></i><i></i></span><strong>Loading Exiting view</strong><span class="eve-loading-dots" aria-hidden="true"><b></b><b></b><b></b></span><small>Validating PO costing…</small></div></td></tr>
                             </tbody>
                             <tfoot id="eveFoot" hidden></tfoot>
                         </table>

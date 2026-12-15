@@ -35,8 +35,8 @@
         { id: 'cost_description', label: 'Material Description', grp: 'zcost', desc: 'Budget Material Description' },
         { id: 'budgeted_cons', label: 'Budget Consumption', numeric: true, grp: 'zcost', desc: 'ZCOST (Gross)' },
         { id: 'budget_conv_rt', label: 'Budget Conv RT', numeric: true, grp: 'zcost', desc: 'ZCOST (E.Curr)' },
-        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true, grp: 'zcost', desc: 'ZCOST (P.Price)' },
         { id: 'budget_currency', label: 'Budget Currency', grp: 'zcost', desc: 'ZCOST (Curr)' },
+        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true, grp: 'zcost', desc: 'ZCOST (P.Price)' },
         { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true, grp: 'zcost', desc: 'ZCOST (Total in INR)' },
         { id: 'buom', label: 'BUOM', grp: 'zcost', desc: 'Budget UOM' },
         { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
@@ -64,8 +64,10 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
+    // null/'' must stay null — Number(null)===0 would wipe PURP / blank fields
     const nVal = (v) => {
-        const n = Number(v);
+        if (v === null || v === undefined || v === '') return null;
+        const n = Number(String(v).replace(/,/g, ''));
         return Number.isFinite(n) ? n : null;
     };
 
@@ -337,7 +339,8 @@
             poCurr: String(r.po_currency || r.currency || 'INR').trim() || 'INR',
             costDesc: String(r.cost_description || r.maktx || r.budget_material_description || '').trim(),
             budgetCons: nVal(r.gross) ?? nVal(r.budgeted_cons),
-            budgetPerPrice: nVal(r.budget_per_price) ?? nVal(r.net),
+            // Budget Per.Price = zCOST PURP (never invent 0 from Number(null))
+            budgetPerPrice: nVal(r.budget_per_price) ?? nVal(r.purp) ?? nVal(r.PURP),
             budgetCurr: String(r.budget_currency || r.cost_currency || 'INR').trim() || 'INR',
             budgetConvRt: nVal(r.budget_conv_rt) ?? nVal(r.convr),
             budgetTotalInr: budgetGmt,

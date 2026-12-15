@@ -78,15 +78,9 @@ if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderValidate')
      */
     $router->get('purchase-order/charges', [PurchaseOrderReportController::class, 'purchaseOrderCharges']);
 }
-if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderManualMapSave')) {
-    $router->post('purchase-order/manual-map', [PurchaseOrderReportController::class, 'purchaseOrderManualMapSave']);
-}
-if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderManualMapDelete')) {
-    $router->post('purchase-order/manual-map-delete', [PurchaseOrderReportController::class, 'purchaseOrderManualMapDelete']);
-}
-if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderManualMapLog')) {
-    $router->get('purchase-order/manual-map-log', [PurchaseOrderReportController::class, 'purchaseOrderManualMapLog']);
-}
+$router->post('purchase-order/manual-map', [PurchaseOrderReportController::class, 'purchaseOrderManualMapSave']);
+$router->post('purchase-order/manual-map-delete', [PurchaseOrderReportController::class, 'purchaseOrderManualMapDelete']);
+$router->get('purchase-order/manual-map-log', [PurchaseOrderReportController::class, 'purchaseOrderManualMapLog']);
 if (method_exists(PurchaseOrderReportController::class, 'purchaseOrderUsers')) {
     $router->get('purchase-order/users', [PurchaseOrderReportController::class, 'purchaseOrderUsers']);
 }

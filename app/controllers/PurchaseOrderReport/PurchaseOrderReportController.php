@@ -20,5 +20,21 @@ class PurchaseOrderReportController extends ReportsController
     {
         $this->purchaseOrderData();
     }
+
+    /** Explicit so route method_exists() always sees these on production. */
+    public function purchaseOrderManualMapSave(): void
+    {
+        parent::purchaseOrderManualMapSave();
+    }
+
+    public function purchaseOrderManualMapDelete(): void
+    {
+        parent::purchaseOrderManualMapDelete();
+    }
+
+    public function purchaseOrderManualMapLog(): void
+    {
+        parent::purchaseOrderManualMapLog();
+    }
 }
 ?>

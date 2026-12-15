@@ -57,26 +57,32 @@ $startList = isset($_GET['list']) && (string) $_GET['list'] === '1';
                         <span>Trims</span>
                     </label>
                 </div>
-                <div class="po-multi-dropdown pcb-header-brand psc-hdr-brand evl-hdr-brand" id="evlHdrBrandDropdown" title="Filter by brand name">
+                <div class="po-multi-dropdown pcb-header-brand psc-hdr-brand evl-hdr-brand" id="evlHdrBrandDropdown" title="Filter by brand name (multi-select)">
                     <input type="hidden" name="brand" id="evlHdrBrand" value="">
                     <button type="button" class="po-multi-trigger" id="evlHdrBrandTrigger"
                             aria-haspopup="true" aria-expanded="false" aria-label="Brand name">
                         <span class="material-icons-round po-multi-icon">sell</span>
                         <span class="po-multi-label" id="evlHdrBrandLabel">All Brands</span>
+                        <span class="po-multi-badge" id="evlHdrBrandBadge" style="display:none;">0</span>
                         <span class="material-icons-round po-multi-arrow">expand_more</span>
                     </button>
                     <div class="po-multi-menu" id="evlHdrBrandMenu" role="menu">
                         <div class="po-multi-search-wrap">
                             <span class="material-icons-round">search</span>
                             <input type="text" id="evlHdrBrandSearch" class="po-multi-search" placeholder="Search brands…" autocomplete="off">
-                            <button type="button" id="evlHdrBrandSearchClear" class="po-multi-search-clear" hidden title="Clear search">
+                            <button type="button" id="evlHdrBrandSearchClear" class="po-multi-search-clear" style="display:none;" title="Clear search">
                                 <span class="material-icons-round">close</span>
                             </button>
                         </div>
+                        <div class="po-multi-actions">
+                            <button type="button" class="po-multi-action-btn" id="evlHdrBrandSelectAll">Select All</button>
+                            <span class="po-multi-action-dot">|</span>
+                            <button type="button" class="po-multi-action-btn" id="evlHdrBrandClearAll">Clear All</button>
+                            <span class="po-multi-selected-info" id="evlHdrBrandCountInfo">
+                                0 of <?= count($hdrBrands) ?> selected
+                            </span>
+                        </div>
                         <div class="po-multi-list" id="evlHdrBrandList">
-                            <button type="button" class="po-multi-item is-on" data-code="" data-name="all brands" role="menuitem">
-                                <span class="po-multi-item-name">All Brands</span>
-                            </button>
                             <?php foreach ($hdrBrands as $b): ?>
                                 <?php
                                 $bCode = (string) ($b['code'] ?? '');
@@ -85,11 +91,19 @@ $startList = isset($_GET['list']) && (string) $_GET['list'] === '1';
                                     continue;
                                 }
                                 ?>
-                                <button type="button" class="po-multi-item" data-code="<?= e($bCode) ?>" data-name="<?= e(strtolower($bName)) ?>" role="menuitem">
+                                <label class="po-multi-item" data-code="<?= e($bCode) ?>" data-name="<?= e(strtolower($bName)) ?>">
+                                    <input type="checkbox" class="po-multi-checkbox" value="<?= e($bCode) ?>">
                                     <span class="po-multi-item-name"><?= e($bName) ?></span>
                                     <span class="po-multi-item-code"><?= e($bCode) ?></span>
-                                </button>
+                                </label>
                             <?php endforeach; ?>
+                        </div>
+                        <div class="po-multi-footer">
+                            <button type="button" class="po-multi-btn-cancel" id="evlHdrBrandCancel">Cancel</button>
+                            <button type="button" class="po-multi-btn-apply" id="evlHdrBrandApply">
+                                <span class="material-icons-round">check</span>
+                                <span>Apply</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -310,5 +324,16 @@ $startList = isset($_GET['list']) && (string) $_GET['list'] === '1';
         </main>
     </div>
 </div>
+<!-- Full-page loading overlay (list load + PO validation) -->
+<div class="evl-busy" id="evlBusy" hidden role="status" aria-live="polite">
+    <div class="evl-busy-card">
+        <span class="eve-orbit evl-orbit" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong id="evlBusyTitle">Loading purchase orders</strong>
+        <span class="eve-loading-dots" aria-hidden="true"><b></b><b></b><b></b></span>
+        <small id="evlBusySub"></small>
+        <div class="evl-busy-track" hidden><span id="evlBusyBar"></span></div>
+    </div>
+</div>
+
 <script src="<?= e(asset('js/existing-view-cache.js')) ?>"></script>
 <script src="<?= e(asset('js/existing-view-list.js')) ?>"></script>
