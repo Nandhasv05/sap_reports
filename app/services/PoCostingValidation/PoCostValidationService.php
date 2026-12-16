@@ -1385,19 +1385,16 @@ class PoCostValidationService
                 $fgHeadQty = $this->sapNumber(
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
+                $cumPoQty = $this->sapNumber(
+                    $row['CumulativePO_QTY'] ?? $row['CUMULATIVEPO_QTY'] ?? $row['cumulative_po_qty'] ?? 0
+                );
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
                 $fgMaterialDesc = trim((string) (
-                    $row['OrderHeaderMaterial']
-                    ?? $row['ORDERHEADERMATERIAL']
-                    ?? $row['FgMaterialDesc']
-                    ?? $row['FGMaterialDescription']
-                    ?? $row['StyleDescription']
-                    ?? $row['style_description']
+                    $row['styleDec']
+                    ?? $row['StyleDec']
+                    ?? $row['STYLEDEC']
                     ?? ''
                 ));
-                if ($fgMaterialDesc === '' && $style !== '') {
-                    $fgMaterialDesc = $style;
-                }
 
                 $itemsMap[$rowKey] = [
                     'item'               => $itemNo,
@@ -1418,6 +1415,7 @@ class PoCostValidationService
                     'unit'               => trim((string) ($row['PurchaseOrderQuantityUnit'] ?? '')),
                     'net_price'          => $unitPrice,
                     'net_value'          => $netAmt,
+                    'CumulativePO_QTY'   => $cumPoQty,
                     'currency'           => trim((string) ($row['DocumentCurrency'] ?? 'INR')),
                     'po_type'            => trim((string) ($row['PurchaseOrderType'] ?? '')),
                     'po_type_name'       => trim((string) ($row['PurchasingDocumentTypeName'] ?? '')),
@@ -1437,6 +1435,7 @@ class PoCostValidationService
                     'fg_head_qty'        => $fgHeadQty,
                     'reqqty'             => $reqQty,
                     'style'              => $style,
+                    'styleDec'           => $fgMaterialDesc,
                     'fg_material_desc'   => $fgMaterialDesc,
                     'style_description'  => $fgMaterialDesc,
                 ];
@@ -1449,14 +1448,14 @@ class PoCostValidationService
                 $fgHeadQty = $this->sapNumber(
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
+                $cumPoQty = $this->sapNumber(
+                    $row['CumulativePO_QTY'] ?? $row['CUMULATIVEPO_QTY'] ?? $row['cumulative_po_qty'] ?? 0
+                );
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
                 $fgMaterialDesc = trim((string) (
-                    $row['OrderHeaderMaterial']
-                    ?? $row['ORDERHEADERMATERIAL']
-                    ?? $row['FgMaterialDesc']
-                    ?? $row['FGMaterialDescription']
-                    ?? $row['StyleDescription']
-                    ?? $row['style_description']
+                    $row['styleDec']
+                    ?? $row['StyleDec']
+                    ?? $row['STYLEDEC']
                     ?? ''
                 ));
                 if (($itemsMap[$rowKey]['so_qty'] ?? 0) <= 0 && $soQty > 0) {
@@ -1469,10 +1468,14 @@ class PoCostValidationService
                 if (($itemsMap[$rowKey]['fg_head_qty'] ?? 0) <= 0 && $fgHeadQty > 0) {
                     $itemsMap[$rowKey]['fg_head_qty'] = $fgHeadQty;
                 }
+                if (!array_key_exists('CumulativePO_QTY', $itemsMap[$rowKey])) {
+                    $itemsMap[$rowKey]['CumulativePO_QTY'] = $cumPoQty;
+                }
                 if (($itemsMap[$rowKey]['style'] ?? '') === '' && $style !== '') {
                     $itemsMap[$rowKey]['style'] = $style;
                 }
-                if (($itemsMap[$rowKey]['fg_material_desc'] ?? '') === '' && $fgMaterialDesc !== '') {
+                if (($itemsMap[$rowKey]['styleDec'] ?? '') === '' && $fgMaterialDesc !== '') {
+                    $itemsMap[$rowKey]['styleDec'] = $fgMaterialDesc;
                     $itemsMap[$rowKey]['fg_material_desc'] = $fgMaterialDesc;
                     $itemsMap[$rowKey]['style_description'] = $fgMaterialDesc;
                 }
@@ -2074,14 +2077,11 @@ class PoCostValidationService
         $fgHeadQty = (float) ($item['fg_head_qty'] ?? $item['FG_HEAD_QTY'] ?? $item['FgHeadQty'] ?? 0);
         $style = (string) ($item['style'] ?? '');
         $fgMaterialDesc = trim((string) (
-            $item['fg_material_desc']
+            $item['styleDec']
+            ?? $item['fg_material_desc']
             ?? $item['style_description']
-            ?? $item['OrderHeaderMaterial']
             ?? ''
         ));
-        if ($fgMaterialDesc === '' && $style !== '') {
-            $fgMaterialDesc = $style;
-        }
 
         $gross = isset($match['gross']) && $match['gross'] !== null ? (float) $match['gross'] : null;
         $net = isset($match['net']) && $match['net'] !== null ? (float) $match['net'] : null;
@@ -2211,6 +2211,7 @@ class PoCostValidationService
             'sales_order'         => $sos[0] ?? '',
             'sales_orders'        => $sos,
             'style'               => $style,
+            'styleDec'            => $fgMaterialDesc,
             'fg_material_desc'    => $fgMaterialDesc,
             'style_description'   => $fgMaterialDesc,
             'material'            => $material,
@@ -2236,6 +2237,7 @@ class PoCostValidationService
             'order_qty'           => $totPoQty,
             'so_wise_poqty'       => $soWisePoQty,
             'so_wise_po_val'      => $soWisePoVal,
+            'CumulativePO_QTY'    => $this->sapNumber($item['CumulativePO_QTY'] ?? $item['cumulative_po_qty'] ?? 0),
             'ouom'                => $ouom,
             'buom'                => $buom,
             'unit'                => $ouom,
