@@ -190,7 +190,7 @@
         return u.pathname + u.search;
     }
 
-    function statusBadge(st) {
+    function statusBadge(st, po) {
         const key = statusKey(st);
         let cls = 'is-pending';
         let icon = 'schedule';
@@ -208,10 +208,10 @@
             icon = 'error';
             label = 'Mapping Required';
         }
-        return `<span class="psc-status-badge ${cls}">
+        return `<button type="button" class="psc-status-badge ${cls}" data-status-po="${esc(Cache.digits(po))}" title="Show status reason" aria-label="${esc(label)}. Show status reason">
             <span class="material-icons-round" aria-hidden="true">${icon}</span>
             <em>${esc(label)}</em>
-        </span>`;
+        </button>`;
     }
 
     function matBadge(label) {
@@ -372,6 +372,7 @@
     }
 
     function render() {
+        hideStatusTip();
         const tbody = $('evlBody');
         if (!tbody) return;
         const list = pageSlice();
@@ -399,7 +400,7 @@
                 const amt = Number(r.totvalue) || 0;
                 return `<tr class="pcb-row" data-po="${esc(r.purchase_order)}">
                     <td class="num">${start + i + 1}</td>
-                    <td>${statusBadge(r._validation_status)}</td>
+                    <td>${statusBadge(r._validation_status, r.purchase_order)}</td>
                     <td><a class="pcb-po-link" href="${esc(exitingHref(r.purchase_order))}"
                            data-po="${esc(r.purchase_order)}" title="Open Exiting view (cached)">${esc(r.purchase_order)}</a></td>
                     <td>${esc(fmtDate(r.po_date))}</td>
@@ -844,11 +845,157 @@
         $('evlBody')?.addEventListener('click', (e) => {
             const pdf = e.target.closest('a.pcb-pdf-btn');
             if (pdf) return;
+            const statusBtn = e.target.closest('button.psc-status-badge[data-status-po]');
+            if (statusBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                hideStatusTip();
+                openStatusReason(statusBtn.getAttribute('data-status-po'));
+                return;
+            }
             const a = e.target.closest('a.pcb-po-link');
             if (a) {
                 e.preventDefault();
                 openExiting(a.getAttribute('data-po'));
             }
+        });
+        bindStatusReason();
+    }
+
+    function statusInfo(po) {
+        if (typeof Cache.poStatusReason === 'function') return Cache.poStatusReason(po);
+        return {
+            title: 'Status',
+            key: 'pending',
+            reason: 'Status reason is not available yet.',
+            hover: 'Status reason is not available yet.',
+            checks: [],
+            rows: [],
+        };
+    }
+
+    function hideStatusTip() {
+        const tip = $('evlStatusTip');
+        if (tip) tip.hidden = true;
+    }
+
+    function showStatusTip(btn) {
+        const tip = $('evlStatusTip');
+        if (!tip || !btn) return;
+        const info = statusInfo(btn.getAttribute('data-status-po'));
+        const lines = [info.hover || info.reason || info.title];
+        (info.rows || []).slice(0, 4).forEach((row) => {
+            const short = String(row.reason || '')
+                .replace(/^Need to Review because /i, '')
+                .replace(/^Mapping Required because /i, '')
+                .replace(/^Valid because /i, '');
+            const label = String(row.label || '').split(' · ').slice(0, 2).join(' · ');
+            lines.push(`${label}: ${short.split('. ')[0].replace(/\.$/, '')}.`);
+        });
+        if ((info.rows || []).length > 4) {
+            lines.push(`And ${qty((info.rows || []).length - 4)} more.`);
+        }
+        lines.push('Click the status for the full reason.');
+        tip.textContent = '';
+        const strong = document.createElement('strong');
+        strong.textContent = info.title || 'Status reason';
+        tip.appendChild(strong);
+        lines.forEach((line) => {
+            const p = document.createElement('span');
+            p.textContent = line;
+            tip.appendChild(p);
+        });
+        tip.hidden = false;
+        const rect = btn.getBoundingClientRect();
+        const tipRect = tip.getBoundingClientRect();
+        let left = rect.left;
+        let top = rect.bottom + 8;
+        if (left + tipRect.width > window.innerWidth - 8) left = window.innerWidth - tipRect.width - 8;
+        if (left < 8) left = 8;
+        if (top + tipRect.height > window.innerHeight - 8) top = rect.top - tipRect.height - 8;
+        if (top < 8) top = 8;
+        tip.style.left = `${Math.round(left)}px`;
+        tip.style.top = `${Math.round(top)}px`;
+    }
+
+    function closeStatusReason() {
+        const modal = $('evlStatusModal');
+        if (modal) modal.hidden = true;
+    }
+
+    function openStatusReason(po) {
+        const modal = $('evlStatusModal');
+        if (!modal) return;
+        const info = statusInfo(po);
+        const badge = $('evlStatusBadge');
+        if (badge) {
+            badge.textContent = info.title || 'Status';
+            badge.className = `psc-status-badge ${info.key === 'ok' ? 'is-pass' : (info.key === 'mapping' ? 'is-mapping' : (info.key === 'review' ? 'is-review' : 'is-pending'))}`;
+        }
+        if ($('evlStatusPo')) $('evlStatusPo').textContent = po ? `PO ${Cache.digits(po)}` : '';
+        if ($('evlStatusReason')) $('evlStatusReason').textContent = info.reason || '';
+        modal.classList.toggle('is-valid', info.key === 'ok');
+        modal.classList.toggle('is-review', info.key === 'review');
+        modal.classList.toggle('is-mapping', info.key === 'mapping');
+        const checks = $('evlStatusChecks');
+        if (checks) {
+            checks.innerHTML = (info.checks || []).map((item) => (
+                `<div class="evl-status-check ${item.pass ? 'is-pass' : 'is-fail'}">
+                    <span class="evl-status-mark" aria-hidden="true">${item.pass ? '✓' : '!'}</span>
+                    <span class="evl-status-copy">
+                        <strong>${esc(item.label)}</strong>
+                        <span>${esc(item.detail)}</span>
+                    </span>
+                    <span class="evl-status-result">${item.pass ? 'Pass' : 'Fail'}</span>
+                </div>`
+            )).join('');
+        }
+        const rows = $('evlStatusRows');
+        if (rows) {
+            const list = info.rows || [];
+            rows.hidden = !list.length;
+            rows.innerHTML = list.map((row) => (
+                `<article class="evl-status-row">
+                    <strong>${esc(row.label)}</strong>
+                    <em>${esc(row.status)}</em>
+                    <p>${esc(row.reason)}</p>
+                </article>`
+            )).join('');
+        }
+        modal.hidden = false;
+    }
+
+    function bindStatusReason() {
+        const body = $('evlBody');
+        const modal = $('evlStatusModal');
+        if (body && !body._statusTipBound) {
+            body._statusTipBound = true;
+            body.addEventListener('mouseover', (e) => {
+                const btn = e.target.closest('button.psc-status-badge[data-status-po]');
+                if (!btn || !body.contains(btn)) return;
+                showStatusTip(btn);
+            });
+            body.addEventListener('mouseout', (e) => {
+                const btn = e.target.closest('button.psc-status-badge[data-status-po]');
+                if (!btn) return;
+                if (e.relatedTarget && btn.contains(e.relatedTarget)) return;
+                hideStatusTip();
+            });
+            body.addEventListener('focusin', (e) => {
+                const btn = e.target.closest('button.psc-status-badge[data-status-po]');
+                if (btn) showStatusTip(btn);
+            });
+            body.addEventListener('focusout', () => hideStatusTip());
+        }
+        document.querySelector('.pcb-table-scrollx')?.addEventListener('scroll', hideStatusTip, { passive: true });
+        window.addEventListener('scroll', hideStatusTip, { passive: true });
+        if (!modal || modal._bound) return;
+        modal._bound = true;
+        modal.addEventListener('click', (e) => {
+            if (e.target.closest('[data-status-close]')) closeStatusReason();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal && !modal.hidden) closeStatusReason();
         });
     }
 

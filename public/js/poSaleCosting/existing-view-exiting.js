@@ -972,7 +972,7 @@
 
     function syncActionButtons() {
         const ready = !!cfg.startPo && records.length > 0;
-        ['eveOpenPdfBtn', 'eveSentBtn', 'eveRemarksBtn', 'eveAuditBtn'].forEach((id) => {
+        ['eveSalesBtn', 'eveOpenPdfBtn', 'eveSentBtn', 'eveRemarksBtn', 'eveAuditBtn'].forEach((id) => {
             const btn = $(id);
             if (btn) btn.disabled = !ready;
         });
@@ -984,11 +984,11 @@
     }
 
     function rowStatusKey(r) {
+        if (T && typeof T.statusOf === 'function') {
+            return T.statusOf(r, records, cfg.startPo).key;
+        }
         if (Cache && typeof Cache.rowStatusOf === 'function') {
             return Cache.rowStatusOf(r).key;
-        }
-        if (T && typeof T.statusOf === 'function') {
-            return T.statusOf(r).key;
         }
         return 'mapping';
     }
@@ -1391,10 +1391,13 @@
         if ($('eveSoProceed')) $('eveSoProceed').disabled = !(all.length > 0 && accepted === all.length);
     }
 
-    function openSoModal() {
+    function openSoModal(expandAll) {
         const modal = $('eveSoModal');
         if (!modal) { window.open(workbenchUrl('pass'), 'evePassEsign'); return; }
         soState.clear(); soOpen.clear(); soPicked.clear();
+        if (expandAll) {
+            soGroups().forEach((_groups, so) => soOpen.add(so));
+        }
         if ($('eveSoPo')) $('eveSoPo').textContent = cfg.startPo || '—';
         renderSoModal();
         modal.hidden = false;
@@ -1868,8 +1871,62 @@
         });
     }
 
+    function closeStatusModal() {
+        const modal = $('eveStatusModal');
+        if (modal) modal.hidden = true;
+    }
+
+    function openStatusModal(idx) {
+        const modal = $('eveStatusModal');
+        const row = records[idx];
+        if (!modal || !row || typeof T.statusReason !== 'function') return;
+        const info = T.statusReason(row, records, cfg.startPo);
+        const badge = $('eveStatusBadge');
+        if (badge) {
+            badge.textContent = info.title || 'Status';
+            badge.className = `eve-badge ${info.key === 'ok' ? 'is-valid' : (info.key === 'mapping' ? 'is-mapping' : 'is-review')}`;
+        }
+        if ($('eveStatusTitle')) $('eveStatusTitle').textContent = 'Status reason';
+        if ($('eveStatusReason')) $('eveStatusReason').textContent = info.reason || '';
+        modal.classList.toggle('is-valid', info.key === 'ok');
+        modal.classList.toggle('is-review', info.key === 'review');
+        const checks = $('eveStatusChecks');
+        if (checks) {
+            checks.innerHTML = (info.checks || []).map((item) => (
+                `<div class="eve-status-check ${item.pass ? 'is-pass' : 'is-fail'}">
+                    <span class="eve-status-mark" aria-hidden="true">${item.pass ? '✓' : '!'}</span>
+                    <span class="eve-status-copy">
+                        <strong>${esc(item.label)}</strong>
+                        <span>${esc(item.detail)}</span>
+                    </span>
+                    <span class="eve-status-result">${item.pass ? 'Pass' : 'Fail'}</span>
+                </div>`
+            )).join('');
+        }
+        modal.hidden = false;
+    }
+
+    function bindStatusModal() {
+        const modal = $('eveStatusModal');
+        if (!modal || modal._bound) return;
+        modal._bound = true;
+        modal.addEventListener('click', (e) => {
+            if (e.target.closest('[data-status-close]')) closeStatusModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.hidden) closeStatusModal();
+        });
+        $('eveBody')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button.eve-badge[data-status-idx]');
+            if (!btn) return;
+            e.preventDefault();
+            openStatusModal(Number(btn.getAttribute('data-status-idx')));
+        });
+    }
+
     function bind() {
         bindMapModal();
+        bindStatusModal();
         $('eveColBtn')?.addEventListener('click', (e) => {
             e.stopPropagation();
             const menu = $('eveColMenu');
@@ -1955,6 +2012,10 @@
             }
         });
 
+        $('eveSalesBtn')?.addEventListener('click', () => {
+            if (!cfg.startPo || $('eveSalesBtn')?.disabled) return;
+            openSoModal(true);
+        });
         $('eveOpenPdfBtn')?.addEventListener('click', () => {
             if (!cfg.startPo) return;
             window.open(pdfHref(), '_blank', 'noopener');

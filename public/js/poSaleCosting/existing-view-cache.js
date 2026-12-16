@@ -10,7 +10,7 @@
     'use strict';
 
     // v3: list cache must follow Released-only API (po_release_log); bump invalidates stale 60+ caches
-    const STORE_KEY = 'eve_validate_cache_v9';
+    const STORE_KEY = 'eve_validate_cache_v11';
     const LIST_KEY = 'eve_list_cache_v3';
     const memValidate = Object.create(null); // Map: poDigits → payload
     let memList = null; // { rows, matCat, fetchedAt, allPos }
@@ -126,7 +126,42 @@
         return nVal(r.actual_cost) ?? nVal(r.po_unit_cost) ?? nVal(r.porate) ?? nVal(r.net_price);
     }
 
-    /** Per-row status — same buckets as Released PO list / workbench. */
+    /** Same 2-decimal amounts the Exiting columns show. */
+    function shown2(n) {
+        const x = Number(n);
+        if (!Number.isFinite(x)) return null;
+        return Math.round((Math.abs(x) + 1e-9) * 100) / 100 * (x < 0 ? -1 : 1);
+    }
+
+    /** Same Budget Cost Per Garment as the Exiting table: zCOST TOTALINR as-is. */
+    function budgetCostPerGarment(r) {
+        const direct = [r.budget_inr, r.total_inr, r.cost_total_inr, r.budget_cost_per_piece]
+            .map(nVal).find((v) => v !== null && v > 0);
+        return direct ?? nVal(r.budget_cost_per_gmt) ?? nVal(r.budget_cost_per_garment)
+            ?? nVal(r.expected_unit_cost);
+    }
+
+    /** Same Actual PO Rate with Budget Consumption as the Exiting table. */
+    function actualRateWithBudgetCons(r) {
+        const orderQty = Number(r.tot_poqty || r.order_qty || r.po_qty || 0) || 0;
+        const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? 0;
+        const lineNet = nVal(r.totvalue) ?? nVal(r.net_value) ?? nVal(r.net_price_amount) ?? nVal(r.so_wise_po_val);
+        const totValue = (lineNet !== null && lineNet > 0)
+            ? Number(lineNet.toFixed(2))
+            : Number((Number(perRate || 0) * Number(orderQty || 0)).toFixed(2));
+        const convrRaw = nVal(r.budget_conv_rt) ?? nVal(r.convr);
+        const eCurr = convrRaw !== null && convrRaw > 0 ? convrRaw : 1;
+        const poQtyForRate = Number(r.tot_poqty || r.po_qty || r.order_qty || orderQty || 0) || 0;
+        const rateFromValue = poQtyForRate > 0 ? totValue / poQtyForRate : (Number(perRate) || 0);
+        const uomSet = [r.buom, r.ouom, r.unit, r.quoted_uom].map((u) => String(u || '').toUpperCase().trim());
+        const rateDiv = uomSet.some((u) => u === 'GRS' || u === 'GRO' || u === 'GR') ? 144
+            : (uomSet.some((u) => u === 'YD' || u === 'YDS' || u === 'YARD') ? 0.914 : 1);
+        const poRateInr = Number(((rateFromValue / rateDiv) * eCurr).toFixed(4));
+        const budgetCons = nVal(r.gross) ?? nVal(r.budgeted_cons);
+        return Number((poRateInr * (budgetCons != null ? budgetCons : 0)).toFixed(4));
+    }
+
+    /** Per-row status — same rule as the Exiting View badge. */
     function rowStatusOf(r) {
         if (isFooterLine(r)) {
             return { key: 'ok', label: 'Valid', cls: 'is-valid' };
@@ -134,8 +169,17 @@
         if (needsMapping(r) || !hasCostingLink(r)) {
             return { key: 'mapping', label: 'Mapping Required', cls: 'is-mapping' };
         }
-        // Server cost-variance verdict wins: PO rate is in PO currency (USD…) while budget is INR,
-        // so the raw actual-vs-budget check below can call an over-limit row "Valid".
+        const reqBom = nVal(r.ReqBOMQuantity) ?? 0;
+        if (!(Number(reqBom) > 0)) {
+            return { key: 'review', label: 'Need to Review', cls: 'is-review' };
+        }
+        const shownActual = shown2(actualRateWithBudgetCons(r));
+        const shownBudget = shown2(budgetCostPerGarment(r));
+        if (shownBudget != null && shownBudget > 0 && shownActual != null) {
+            return shownActual > shownBudget
+                ? { key: 'review', label: 'Need to Review', cls: 'is-review' }
+                : { key: 'ok', label: 'Valid', cls: 'is-valid' };
+        }
         if (String(r.status || '').toUpperCase().replace(/\s+/g, '_') === 'EXCEPTION') {
             return { key: 'review', label: 'Need to Review', cls: 'is-review' };
         }
@@ -203,6 +247,157 @@
 
     function statusFromPayload(payload) {
         return countsFromPayload(payload).status;
+    }
+
+    function fix2(n) {
+        const x = shown2(n);
+        if (x == null) return '—';
+        return x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function qtyText(n) {
+        const x = Number(n);
+        if (!Number.isFinite(x)) return '0';
+        return x.toLocaleString('en-IN');
+    }
+
+    function rowLabel(r) {
+        const itemRaw = String(r.poitem || r.po_item || r.item || '').trim();
+        const item = itemRaw.replace(/\D/g, '').replace(/^0+/, '') || itemRaw || '—';
+        const so = String(r.salordno || r.sales_order || '').trim();
+        const mat = String(r.material || '').trim();
+        return `Item ${item}${so ? ` · SO ${so}` : ''}${mat ? ` · ${mat}` : ''}`;
+    }
+
+    /** Same sentences as the Exiting status reason, for one cached row. */
+    function rowReason(r) {
+        const status = rowStatusOf(r);
+        const reqBom = nVal(r.ReqBOMQuantity) ?? 0;
+        const qtyOk = Number(reqBom) > 0;
+        const actual = shown2(actualRateWithBudgetCons(r));
+        const budget = shown2(budgetCostPerGarment(r));
+        const costKnown = actual != null && budget != null && budget > 0;
+        const costOk = costKnown && actual <= budget;
+        const actualText = actual != null ? fix2(actual) : '—';
+        const budgetText = budget != null ? fix2(budget) : '—';
+        let reason = status.label;
+        if (status.key === 'mapping') {
+            reason = 'Mapping Required because no zCOST costing line is linked.';
+        } else if (!qtyOk && costKnown && !costOk) {
+            reason = `Need to Review because ReqBOMQuantity is 0, and Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}.`;
+        } else if (!qtyOk) {
+            reason = costKnown
+                ? `Need to Review because ReqBOMQuantity is 0. Actual PO Rate with Budget Consumption ${actualText} is not higher than Budget Cost Per Garment ${budgetText}, and ReqBOMQuantity 0 still makes this row Need to Review.`
+                : 'Need to Review because ReqBOMQuantity is 0.';
+        } else if (costKnown && !costOk) {
+            reason = `Need to Review because Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}. ReqBOMQuantity ${qtyText(reqBom)} is above 0.`;
+        } else if (costKnown) {
+            reason = `Valid because ReqBOMQuantity ${qtyText(reqBom)} is above 0, and Actual PO Rate with Budget Consumption ${actualText} is not higher than Budget Cost Per Garment ${budgetText}.`;
+        }
+        return {
+            label: rowLabel(r),
+            status,
+            reason,
+            qtyOk,
+            costKnown,
+            costOk,
+        };
+    }
+
+    function plural(n, one, many) {
+        return `${qtyText(n)} ${n === 1 ? one : many}`;
+    }
+
+    /** Classic list status reason — PO rollup of the same Exiting row checks. */
+    function poStatusReason(po) {
+        const hit = getValidate(po);
+        if (!hit) {
+            return {
+                title: 'Pending',
+                key: 'pending',
+                reason: 'This PO is still Pending because validation has not finished.',
+                hover: 'Pending because validation has not finished.',
+                checks: [],
+                rows: [],
+            };
+        }
+        const counts = countsFromPayload(hit);
+        const rows = (Array.isArray(hit.records) ? hit.records : [])
+            .filter((r) => !isFooterLine(r))
+            .map(rowReason);
+        const mappingRows = rows.filter((row) => row.status.key === 'mapping');
+        const reviewRows = rows.filter((row) => row.status.key === 'review');
+        const qtyZeroRows = reviewRows.filter((row) => !row.qtyOk);
+        const costHighRows = reviewRows.filter((row) => row.qtyOk && row.costKnown && !row.costOk);
+        const validRows = rows.filter((row) => row.status.key === 'ok');
+        const key = counts.status === 'Valid' ? 'ok'
+            : (counts.status === 'Mapping Required' ? 'mapping'
+                : (counts.status === 'Need to Review' ? 'review' : 'pending'));
+        let reason = counts.status;
+        let hover = counts.status;
+        if (key === 'mapping') {
+            reason = `Mapping Required because ${plural(mappingRows.length, 'row has', 'rows have')} no zCOST costing line linked. A PO stays Mapping Required while any row is unmapped.`;
+            if (reviewRows.length) {
+                reason += ` ${plural(reviewRows.length, 'other row is', 'other rows are')} also Need to Review.`;
+            }
+            hover = reason;
+        } else if (key === 'review') {
+            const parts = [];
+            if (qtyZeroRows.length) parts.push(`${plural(qtyZeroRows.length, 'row has', 'rows have')} ReqBOMQuantity 0`);
+            if (costHighRows.length) {
+                parts.push(`${plural(costHighRows.length, 'row has', 'rows have')} Actual PO Rate with Budget Consumption higher than Budget Cost Per Garment`);
+            }
+            const otherReview = reviewRows.length - qtyZeroRows.length - costHighRows.length;
+            if (otherReview > 0) parts.push(`${plural(otherReview, 'row needs', 'rows need')} review`);
+            const validText = validRows.length
+                ? `${plural(validRows.length, 'row is', 'rows are')} Valid.`
+                : 'No row is Valid.';
+            reason = `Need to Review because ${parts.join(', and ')}. ${validText} A PO stays Need to Review when any row fails.`;
+            hover = `Need to Review because ${parts.join(', and ')}.`;
+        } else if (key === 'ok') {
+            reason = `Valid because all ${plural(rows.length, 'row has', 'rows have')} ReqBOMQuantity above 0, and Actual PO Rate with Budget Consumption is not higher than Budget Cost Per Garment.`;
+            hover = reason;
+        } else {
+            reason = `This PO is ${counts.status}.`;
+            hover = reason;
+        }
+        const focusRows = key === 'mapping' ? mappingRows.concat(reviewRows)
+            : (key === 'review' ? reviewRows : rows);
+        const checks = [
+            {
+                label: 'Every row must have a zCOST costing line',
+                detail: mappingRows.length
+                    ? `${plural(mappingRows.length, 'row is', 'rows are')} Mapping Required`
+                    : `All ${plural(rows.length, 'row is', 'rows are')} linked`,
+                pass: mappingRows.length === 0,
+            },
+            {
+                label: 'ReqBOMQuantity must be above 0',
+                detail: qtyZeroRows.length
+                    ? `${plural(qtyZeroRows.length, 'row has', 'rows have')} ReqBOMQuantity 0`
+                    : `All ${plural(rows.length - mappingRows.length, 'linked row is', 'linked rows are')} above 0`,
+                pass: qtyZeroRows.length === 0,
+            },
+            {
+                label: 'Actual PO Rate with Budget Consumption must not be higher than Budget Cost Per Garment',
+                detail: costHighRows.length
+                    ? `${plural(costHighRows.length, 'row is', 'rows are')} above Budget Cost Per Garment`
+                    : 'No row is above Budget Cost Per Garment',
+                pass: costHighRows.length === 0,
+            },
+        ];
+        return {
+            title: counts.status,
+            key,
+            reason,
+            hover,
+            checks,
+            rows: focusRows.map((row) => ({
+                label: row.label,
+                status: row.status.label,
+                reason: row.reason,
+            })),
+        };
     }
 
     function readStore() {
@@ -289,21 +484,14 @@
     }
 
     function getStatus(po) {
-        const hit = getValidate(po);
-        return hit?._status || 'Pending';
+        const counts = getCounts(po);
+        return counts ? counts.status : 'Pending';
     }
 
     function getCounts(po) {
         const hit = getValidate(po);
         if (!hit) return null;
-        if (hit._passed != null || hit._exceptions != null || hit._pending != null) {
-            return {
-                status: hit._status || 'Pending',
-                passed: Number(hit._passed) || 0,
-                unmatched: Number(hit._exceptions) || 0,
-                pending: Number(hit._pending) || 0,
-            };
-        }
+        // Recompute from the cached rows so the list follows the current status rule.
         return countsFromPayload(hit);
     }
 
@@ -366,6 +554,7 @@
         poKey,
         statusFromPayload,
         countsFromPayload,
+        poStatusReason,
         rowStatusOf,
         hasCostingLink,
         needsMapping,
@@ -373,3 +562,4 @@
         nVal,
     };
 })(window);
+    

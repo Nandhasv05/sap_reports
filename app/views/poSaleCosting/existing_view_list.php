@@ -324,6 +324,27 @@ $startList = isset($_GET['list']) && (string) $_GET['list'] === '1';
         </main>
     </div>
 </div>
+<div class="evl-status-tip" id="evlStatusTip" hidden role="tooltip"></div>
+<div class="evl-status-modal" id="evlStatusModal" hidden role="dialog" aria-modal="true" aria-labelledby="evlStatusTitle">
+    <div class="evl-status-backdrop" data-status-close></div>
+    <div class="evl-status-card">
+        <button type="button" class="evl-status-x" data-status-close aria-label="Close">&times;</button>
+        <div class="evl-status-head">
+            <span class="psc-status-badge" id="evlStatusBadge">Status</span>
+            <div>
+                <h3 id="evlStatusTitle">Status reason</h3>
+                <p id="evlStatusPo"></p>
+            </div>
+        </div>
+        <p class="evl-status-reason" id="evlStatusReason"></p>
+        <div class="evl-status-checks" id="evlStatusChecks"></div>
+        <div class="evl-status-rows" id="evlStatusRows"></div>
+        <div class="evl-status-foot">
+            <button type="button" class="evl-status-close" data-status-close>Close</button>
+        </div>
+    </div>
+</div>
+
 <!-- Full-page loading overlay (list load + PO validation) -->
 <div class="evl-busy" id="evlBusy" hidden role="status" aria-live="polite">
     <div class="evl-busy-card">

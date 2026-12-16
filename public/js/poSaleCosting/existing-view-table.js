@@ -26,7 +26,7 @@
         { id: 'per_rate', label: 'Per Rate', numeric: true, grp: 'po', desc: 'Per Rate' },
         { id: 'totvalue', label: 'Total Value', numeric: true, grp: 'po', desc: 'Total Amount' },
         { id: 'po_currency', label: 'PO Currency', grp: 'po', desc: 'Currency (PO)' },
-        { id: 'required_qty_bom', label: 'Component Req. Qty (as per BOM)', numeric: true, grp: 'bom', desc: 'Component Req. Qty' },
+        { id: 'required_qty_bom', label: 'Component Req. Qty (as per BOM)', numeric: true, grp: 'bom', desc: 'ReqBOMQuantity ÷ 144 (GRO) · ÷ 0.914 (YD)' },
         { id: 'consumption', label: 'CONSUMPTION', numeric: true, grp: 'calc', desc: 'Consumption' },
         { id: 'total_req_with_cons', label: 'Total Req.Qty', numeric: true, grp: 'calc', desc: 'Total Req. Qty with Cons' },
         { id: 'total_so_qty', label: 'Total SO QTY', numeric: true, grp: 'calc', desc: 'Total SO Req. Qty' },
@@ -38,10 +38,9 @@
         { id: 'budget_currency', label: 'Budget Currency', grp: 'zcost', desc: 'ZCOST (Curr)' },
         { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true, grp: 'zcost', desc: 'ZCOST (P.Price)' },
         { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true, grp: 'zcost', desc: 'ZCOST (Total in INR)' },
-        { id: 'buom', label: 'BUOM', grp: 'zcost', desc: 'Budget UOM' },
         { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
-        { id: 'porate', label: 'Actual PO Cost', numeric: true, grp: 'calc2', desc: 'Actual PO Cost (PO Rate)' },
-        { id: 'porate_inr', label: 'Actual PO Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual PO Cost × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
+        { id: 'porate', label: 'Actual PO Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual PO Cost (INR)' },
+        { id: 'porate_budget_conv', label: 'Actual PO Rate with Budget Consumption', numeric: true, grp: 'calc2', desc: 'Actual PO Rate × Budget Consumption' },
         { id: 'status', label: 'Status', grp: 'calc2', desc: 'Validation Status' },
     ];
 
@@ -199,6 +198,19 @@
         return reqBom / peerSoQty;
     }
 
+    /** GRO / GRS = 144 pieces per gross, YD = 0.914 m per yard. Other UOMs keep ReqBOMQuantity. */
+    function bomUomFactor(uom) {
+        const u = String(uom || '').toUpperCase().trim();
+        if (u === 'GRO' || u === 'GRS' || u === 'GR' || u === 'GROSS') return 144;
+        if (u === 'YD' || u === 'YDS' || u === 'YARD') return 0.914;
+        return 1;
+    }
+
+    function componentReqShown(reqBom, uom) {
+        const factor = bomUomFactor(uom);
+        return snapQty((Number(reqBom) || 0) / (factor || 1), 4);
+    }
+
     /** SO Wise QTY = PO QTY × Component Req. Qty ÷ Total SO QTY (not capped — splits the full PO qty). */
     function resolveSoWiseQty(orderQty, reqBom, peerSoQty) {
         return snapQty((Number(orderQty) || 0) * soShare(reqBom, peerSoQty), 4);
@@ -237,7 +249,7 @@
         } catch (_) { /* ignore */ }
     }
 
-    function statusOf(r) {
+    function baseStatusOf(r) {
         const Cache = window.ExistingViewCache;
         if (Cache && typeof Cache.rowStatusOf === 'function') {
             return Cache.rowStatusOf(r);
@@ -258,6 +270,60 @@
         return { key: 'ok', label: 'Valid', cls: 'is-valid' };
     }
 
+    /** Same 2-decimal amounts the two columns show. */
+    const shown2 = (n) => {
+        const x = Number(n);
+        if (!Number.isFinite(x)) return null;
+        return Math.round((Math.abs(x) + 1e-9) * 100) / 100 * (x < 0 ? -1 : 1);
+    };
+
+    /** Need to Review when ReqBOMQuantity is 0, or Actual PO Rate with Budget Consumption is above Budget Cost Per Garment. */
+    function statusOf(r, all, poFallback) {
+        return metrics(r, all || [r], poFallback).status;
+    }
+
+    function statusReason(r, all, poFallback) {
+        const m = metrics(r, all, poFallback);
+        const st = m.status || { key: 'review', label: 'Need to Review' };
+        const reqBom = qty(m.reqBom);
+        const actual = shown2(m.poRateBudgetConv);
+        const budget = shown2(m.budgetTotalInr);
+        const actualText = actual != null ? fix2(actual) : '—';
+        const budgetText = budget != null ? fix2(budget) : '—';
+        const qtyOk = Number(m.reqBom) > 0;
+        const costKnown = actual != null && budget != null && budget > 0;
+        const costOk = costKnown && actual <= budget;
+        const checks = [
+            {
+                label: 'ReqBOMQuantity must be above 0',
+                detail: qtyOk ? `ReqBOMQuantity is ${reqBom}` : 'ReqBOMQuantity is 0',
+                pass: qtyOk,
+            },
+            {
+                label: 'Actual PO Rate with Budget Consumption must not be higher than Budget Cost Per Garment',
+                detail: costKnown
+                    ? `${actualText} ${costOk ? '≤' : '>'} ${budgetText}`
+                    : `Actual ${actualText} · Budget ${budgetText}`,
+                pass: costOk,
+            },
+        ];
+        let reason = st.label;
+        if (st.key === 'mapping') {
+            reason = 'This row is Mapping Required because no zCOST costing line is linked.';
+        } else if (!qtyOk && costKnown && !costOk) {
+            reason = `Need to Review because ReqBOMQuantity is 0, and Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}.`;
+        } else if (!qtyOk) {
+            reason = costKnown
+                ? `Need to Review because ReqBOMQuantity is 0. Actual PO Rate with Budget Consumption ${actualText} is not higher than Budget Cost Per Garment ${budgetText}, and ReqBOMQuantity 0 still makes this row Need to Review.`
+                : `Need to Review because ReqBOMQuantity is 0.`;
+        } else if (costKnown && !costOk) {
+            reason = `Need to Review because Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}. ReqBOMQuantity ${reqBom} is above 0.`;
+        } else if (costKnown) {
+            reason = `Valid because ReqBOMQuantity ${reqBom} is above 0, and Actual PO Rate with Budget Consumption ${actualText} is not higher than Budget Cost Per Garment ${budgetText}.`;
+        }
+        return { title: st.label, key: st.key, reason, checks };
+    }
+
     function metrics(r, all, poFallback) {
         const peers = Array.isArray(all) ? all : [r];
         const orderQty = Number(r.tot_poqty || r.order_qty || r.po_qty || peers[0]?.tot_poqty || 0) || 0;
@@ -267,17 +333,20 @@
         if (fgBom === null || fgBom <= 0) {
             fgBom = isPieceTrim(r) ? 0 : fgQty;
         }
-        const reqBom = Number(r.reqqty || r.req_bom_quantity || 0) || 0;
+        // Component Req. Qty column = ReqBOMQuantity ÷ UOM factor (GRO 144, YD 0.914). Calculations keep the API qty.
+        const reqBom = nVal(r.ReqBOMQuantity) ?? 0;
+        const uom = String(r.ouom || r.unit || r.buom || '').trim();
+        const reqFactor = bomUomFactor(uom);
+        const reqBomShown = componentReqShown(reqBom, uom);
         const cons = resolveConsumption(r, reqBom, fgBom || 0);
         const totalReq = resolveTotalReq(reqBom, fgBom || 0, cons);
         const poMat = String(r.material || '').trim();
         const itemPeers = peers.filter((row) => String(row.material || '') === poMat
             || String(row.poitem || row.po_item || '') === String(r.poitem || r.po_item || ''));
         const peerList = itemPeers.length ? itemPeers : peers;
-        const peerSoQty = snapQty(peerList.reduce((sum, row) => sum + (Number(row.reqqty || row.req_bom_quantity || 0) || 0), 0), 4);
+        const peerSoQty = snapQty(peerList.reduce((sum, row) => sum + (nVal(row.ReqBOMQuantity) ?? nVal(row.reqqty) ?? nVal(row.req_bom_quantity) ?? 0), 0), 4);
         const soWiseQty = resolveSoWiseQty(orderQty, reqBom, peerSoQty);
         const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? 0;
-        const unitConv = nVal(r.conv) ?? nVal(r.unit_conv) ?? nVal(r.convr) ?? 1;
         // Total Value = SAP NetPriceAmount (same as PO PDF Amount) — never SO-wise × rate
         const lineNet = nVal(r.totvalue) ?? nVal(r.net_value) ?? nVal(r.net_price_amount)
             ?? nVal(r.so_wise_po_val);
@@ -306,6 +375,8 @@
             : (uomSet.some((u) => u === 'YD' || u === 'YDS' || u === 'YARD') ? 0.914 : 1);
         const rateUom = uomSet.find((u) => ['GRS', 'GRO', 'GR', 'YD', 'YDS', 'YARD'].includes(u)) || '';
         const poRateInr = Number(((rateFromValue / rateDiv) * eCurr).toFixed(4));
+        const budgetConsForMul = nVal(r.gross) ?? nVal(r.budgeted_cons);
+        const poRateBudgetConv = Number((poRateInr * (budgetConsForMul != null ? budgetConsForMul : 0)).toFixed(4));
         const actualInr = actual != null ? Number((actual * eCurr).toFixed(4)) : null;
         const out = {
             eCurr,
@@ -313,6 +384,7 @@
             rateDiv,
             rateUom,
             poRateInr,
+            poRateBudgetConv,
             actualInr,
             poValue: soWiseVal,
             budgetTotal: budgetGmt != null ? Number((budgetGmt * totalReq).toFixed(2)) : null,
@@ -324,7 +396,7 @@
             quotation: String(r.quotation || r.quotation_no || '').trim(),
             fgMat: String(r.style || r.fg_material || '').trim(),
             fgMatDesc: String(r.fg_material_desc || r.style_description || r.style || '').trim(),
-            fgQty, fgBom, reqBom, cons, totalReq,
+            fgQty, fgBom, reqBom, reqFactor, reqBomShown, cons, totalReq,
             poMat,
             poDesc: String(r.mat_desc || r.material_desc || r.description || r.maktx || '').trim(),
             poGroup: String(r.matgroup || r.material_group || '').trim(),
@@ -332,9 +404,9 @@
             peerSoQty, soWiseQty, soWiseVal, totValue,
             orderQty,
             lineNet,
-            peerReqs: peerList.map((row) => Number(row.reqqty || row.req_bom_quantity || 0) || 0),
+            peerReqs: peerList.map((row) => nVal(row.ReqBOMQuantity) ?? nVal(row.reqqty) ?? nVal(row.req_bom_quantity) ?? 0),
             sapCons: nVal(r.consumption),
-            uom: String(r.ouom || r.unit || r.buom || '').trim(),
+            uom,
             perRate,
             poCurr: String(r.po_currency || r.currency || 'INR').trim() || 'INR',
             costDesc: String(r.cost_description || r.maktx || r.budget_material_description || '').trim(),
@@ -344,11 +416,10 @@
             budgetCurr: String(r.budget_currency || r.cost_currency || 'INR').trim() || 'INR',
             budgetConvRt: nVal(r.budget_conv_rt) ?? nVal(r.convr),
             budgetTotalInr: budgetGmt,
-            unitConv: unitConv || 1,
             buom: String(r.buom || r.quoted_uom || r.ouom || '').trim(),
             poRate: perRate,
             actual,
-            status: statusOf(r),
+            status: baseStatusOf(r),
         };
         out.isMapping = out.status && out.status.key === 'mapping';
         // Mapping Required: no zCOST line is linked, so every costing-derived value is 0
@@ -358,9 +429,20 @@
             out.budgetConvRt = 0;
             out.budgetTotalInr = 0;
             out.poRateInr = 0;
+            out.poRateBudgetConv = 0;
             out.actualInr = 0;
             out.budgetTotal = 0;
             out.actualTotal = 0;
+        } else if (!(Number(out.reqBom) > 0)) {
+            out.status = { key: 'review', label: 'Need to Review', cls: 'is-review' };
+        } else {
+            const shownActual = shown2(out.poRateBudgetConv);
+            const shownBudget = shown2(out.budgetTotalInr);
+            if (shownBudget != null && shownBudget > 0 && shownActual != null) {
+                out.status = shownActual > shownBudget
+                    ? { key: 'review', label: 'Need to Review', cls: 'is-review' }
+                    : { key: 'ok', label: 'Valid', cls: 'is-valid' };
+            }
         }
         return out;
     }
@@ -433,8 +515,8 @@
             perRate: 0, perRateN: 0, totValue: 0,
             budgetCons: 0, budgetConsN: 0, budgetPerPrice: 0, budgetPerPriceN: 0,
             budgetConvRt: 0, budgetConvRtN: 0, budgetTotalInr: 0, budgetTotalInrN: 0,
-            unitConv: 0, unitConvN: 0, poRate: 0, poRateN: 0, actual: 0, actualN: 0,
-            poRateInr: 0, poRateInrN: 0, actualInr: 0, actualInrN: 0,
+            poRate: 0, poRateN: 0, actual: 0, actualN: 0,
+            poRateInr: 0, poRateInrN: 0, poRateBudgetConv: 0, poRateBudgetConvN: 0, actualInr: 0, actualInrN: 0,
             budgetTotal: 0, budgetTotalN: 0, actualTotal: 0, actualTotalN: 0,
             rowCount: 0,
         };
@@ -444,7 +526,7 @@
             totals.rowCount += 1;
             totals.fgQty += Number(m.fgQty) || 0;
             totals.fgBom += Number(m.fgBom) || 0;
-            totals.compReq += Number(m.reqBom) || 0;
+            totals.compReq += Number(m.reqBomShown) || 0;
             if (m.cons != null) { totals.cons += Number(m.cons) || 0; totals.consN += 1; }
             totals.totalReq += Number(m.totalReq) || 0;
             totals.soWiseQty += Number(m.soWiseQty) || 0;
@@ -468,9 +550,9 @@
             if (!m.isMapping && m.budgetPerPrice != null) { totals.budgetPerPrice += Number(m.budgetPerPrice) || 0; totals.budgetPerPriceN += 1; }
             if (!m.isMapping && m.budgetConvRt != null) { totals.budgetConvRt += Number(m.budgetConvRt) || 0; totals.budgetConvRtN += 1; }
             if (!m.isMapping && m.budgetTotalInr != null) { totals.budgetTotalInr += Number(m.budgetTotalInr) || 0; totals.budgetTotalInrN += 1; }
-            if (m.unitConv != null) { totals.unitConv += Number(m.unitConv) || 0; totals.unitConvN += 1; }
             if (m.actual != null) { totals.actual += Number(m.actual) || 0; totals.actualN += 1; }
             if (!m.isMapping && m.poRateInr != null) { totals.poRateInr += Number(m.poRateInr) || 0; totals.poRateInrN += 1; }
+            if (!m.isMapping && m.poRateBudgetConv != null) { totals.poRateBudgetConv += Number(m.poRateBudgetConv) || 0; totals.poRateBudgetConvN += 1; }
             if (!m.isMapping && m.actualInr != null) { totals.actualInr += Number(m.actualInr) || 0; totals.actualInrN += 1; }
             if (!m.isMapping && m.budgetTotal != null) { totals.budgetTotal += Number(m.budgetTotal) || 0; totals.budgetTotalN += 1; }
             if (!m.isMapping && m.actualTotal != null) { totals.actualTotal += Number(m.actualTotal) || 0; totals.actualTotalN += 1; }
@@ -590,13 +672,13 @@
                 per_rate: avg(totals.perRateN, totals.perRate),
                 totvalue: totVal,
                 budgeted_cons: avg(totals.budgetConsN, totals.budgetCons),
-                budget_per_price: avg(totals.budgetPerPriceN, totals.budgetPerPrice),
+                budget_per_price: show && totals.budgetPerPriceN ? fix2(totals.budgetPerPrice / totals.budgetPerPriceN) : '',
                 budget_conv_rt: avg(totals.budgetConvRtN, totals.budgetConvRt),
                 budget_cost_per_gmt: show && totals.budgetTotalInrN ? fix2(totals.budgetTotalInr / totals.budgetTotalInrN) : '',
-                conv: avg(totals.unitConvN, totals.unitConv),
+                conv: show ? '1' : '',
                 porate: avg(totals.poRateN, totals.poRate),
                 actual_cost: show && totals.actualN ? fix2(totals.actual / totals.actualN) : '',
-                porate_inr: show && totals.poRateInrN ? fix2(totals.poRateInr / totals.poRateInrN) : '',
+                porate_budget_conv: show && totals.poRateBudgetConvN ? fix2(totals.poRateBudgetConv / totals.poRateBudgetConvN) : '',
                 actual_cost_inr: show && totals.actualInrN ? fix2(totals.actualInr / totals.actualInrN) : '',
                 po_value: soWise,
                 budget_total: show && totals.budgetTotalN ? money(totals.budgetTotal) : '',
@@ -637,7 +719,7 @@
         material: { api: 'Material', source: 'Z_QuotationZCostCom', desc: 'Material number.' },
         mat_desc: { api: 'MaterialDesc', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO material description.' },
         matgroup: { api: 'MaterialGroup', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'PO material group.' },
-        required_qty_bom: { api: 'ReqBOMQuantity', source: 'Z_QuotationZCostCom', desc: 'Required QTY (BOM).' },
+        required_qty_bom: { api: 'ReqBOMQuantity', source: 'Z_QuotationZCostCom', desc: 'Component Req. Qty = ReqBOMQuantity ÷ 144 when UOM is GRO, ÷ 0.914 when UOM is YD.' },
         consumption: { api: 'ReqBOMQuantity / FG_HEAD_QTY', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'CONSUMPTION = Required QTY ÷ FG QTY (BOM).' },
         total_req_with_cons: { api: 'FG_HEAD_QTY × CONSUMPTION', source: 'Derived', desc: 'Total Req.Qty with Consumption.' },
         tot_poqty: { api: 'OrderQuantity', source: 'Z_QuotationZCostCom', desc: 'PO order quantity.' },
@@ -654,20 +736,20 @@
         budget_currency: { api: 'CURUNIT', source: 'ZCOSTI', desc: 'Budget Currency.' },
         budget_conv_rt: { api: 'CONVR', source: 'ZCOSTI', desc: 'Budget Conv RT = zCOST CONVR.' },
         budget_cost_per_gmt: { api: 'TOTALINR', source: 'ZCOSTI', desc: 'Budget Cost Per Garment = zCOST TOTALINR.' },
-        conv: { api: 'TEMPFIN.CONV / default 1', source: 'TEMPFIN', desc: 'Unit conversion factor.' },
-        buom: { api: 'BUOM / PurchaseOrderQuantityUnit', source: 'TEMPFIN / Z_QuotationZCostCom', desc: 'Base / order unit of measure.' },
+        conv: { api: '1', source: 'Fixed', desc: 'CONV is always 1.' },
         porate: { api: 'NetPriceAmount / OrderQuantity', source: 'Z_QuotationZCostCom', desc: 'PO Rate.' },
         actual_cost: { api: 'PO Rate ÷ PO QTY (unit rules)', source: 'Derived', desc: 'Actual Cost = PO Rate (Total Value) ÷ PO QTY; GRO / GRS also ÷ 144.' },
-        porate_inr: { api: 'NetPriceAmount ÷ OrderQuantity × CONVR', source: 'Derived (Z_QuotationZCostCom + ZCOSTI)', desc: 'Actual PO Cost in INR = Actual PO Cost (Total Value ÷ PO QTY) × E.curr (CONVR). GRO ÷ 144, YD ÷ 0.914.' },
+        porate_budget_conv: { api: 'Actual PO Rate × Budget Consumption', source: 'Derived', desc: 'Actual PO Rate with Budget Consumption = Actual PO Rate × Budget Consumption.' },
         actual_cost_inr: { api: 'Actual cost × CONVR', source: 'Derived (ZCOSTI CONVR)', desc: 'Actual Cost in INR = Actual Cost × E.curr (CONVR).' },
         po_value: { api: 'NetPriceAmount × ReqBOMQuantity ÷ Σ ReqBOMQuantity', source: 'Derived from Z_QuotationZCostCom', desc: 'PO Value = SO Wise PO Value (share of PO line Amount for this sale order).' },
         budget_total: { api: 'TOTALINR × Total Req.Qty', source: 'Derived (ZCOSTI + BOM)', desc: 'Budget = Budget Cost Per Garment × Total Req.Qty.' },
         actual_total: { api: 'Actual cost × CONVR × SO Wise QTY', source: 'Derived (PO + ZCOSTI)', desc: 'Actual Total = Actual Cost (INR) × SO Wise QTY.' },
-        status: { api: 'Actual ≤ Budget → Valid', source: 'Derived', desc: 'Valid / Need to Review / Mapping Required.' },
+        status: { api: 'ReqBOMQuantity > 0 and Actual PO Rate with Budget Consumption ≤ Budget Cost Per Garment → Valid', source: 'Derived', desc: 'Need to Review when ReqBOMQuantity is 0, or when Actual PO Rate with Budget Consumption is above Budget Cost Per Garment.' },
     };
 
     /** Derived cells: formula written with the table's own column headers. */
     const UI_COL_REF = {
+        required_qty_bom: 'ReqBOMQuantity ÷ 144 (GRO) · ÷ 0.914 (YD)',
         consumption: 'Component Req. Qty (as per BOM) ÷ FG QTY (as per BOM)',
         total_req_with_cons: 'FG QTY (as per BOM) × CONSUMPTION',
         total_so_qty: 'Σ Component Req. Qty (as per BOM) for this PO Item',
@@ -677,12 +759,12 @@
         porate: 'Total Value ÷ PO QTY',
         budget_cost_per_gmt: 'zCOST Total in INR (direct value, no calculation)',
         actual_cost: 'PO Rate ÷ PO QTY  (Total Value ÷ PO QTY; ÷ 144 when UOM is GRO / GRS)',
-        porate_inr: 'Actual PO Cost × E.curr (CONVR)  ·  GRO ÷ 144  ·  YD ÷ 0.914',
+        porate_budget_conv: 'Actual PO Rate × Budget Consumption',
         actual_cost_inr: 'Actual Cost × E.curr (CONVR)',
         po_value: 'Total Value × Component Req. Qty (as per BOM) ÷ Total SO QTY',
         budget_total: 'Budget Cost Per Garment × Total Req.Qty',
         actual_total: 'Actual Cost (INR) × SO Wise QTY',
-        status: 'Actual cost ≤ Budget Cost Per Garment → Valid',
+        status: 'ReqBOMQuantity 0 → Need to Review. Actual PO Rate with Budget Consumption ≤ Budget Cost Per Garment → Valid',
     };
 
     const CHARGE_UI_REF = {
@@ -801,7 +883,7 @@
             material: m.poMat,
             mat_desc: m.poDesc,
             matgroup: m.poGroup,
-            required_qty_bom: qty(m.reqBom),
+            required_qty_bom: qty(m.reqBomShown),
             consumption: num(m.cons, 4),
             total_req_with_cons: qty(m.totalReq),
             tot_poqty: qty(m.poQty),
@@ -814,15 +896,14 @@
             po_currency: m.poCurr,
             cost_description: m.costDesc || '—',
             budgeted_cons: m.budgetCons != null ? num(m.budgetCons, 4) : '—',
-            budget_per_price: m.budgetPerPrice != null ? num(m.budgetPerPrice, 4) : '—',
+            budget_per_price: m.budgetPerPrice != null ? fix2(m.budgetPerPrice) : '—',
             budget_currency: m.budgetCurr,
             budget_conv_rt: m.budgetConvRt != null ? num(m.budgetConvRt, 4) : '—',
             budget_cost_per_gmt: m.budgetTotalInr != null ? fix2(m.budgetTotalInr) : '—',
-            conv: num(m.unitConv, 4),
-            buom: m.buom,
+            conv: '1',
             porate: num(m.poRate, 4),
             actual_cost: m.actual != null ? fix2(m.actual) : '—',
-            porate_inr: fix2(m.poRateInr),
+            porate_budget_conv: fix2(m.poRateBudgetConv),
             actual_cost_inr: m.actualInr != null ? fix2(m.actualInr) : '—',
             po_value: money(m.poValue),
             budget_total: m.budgetTotal != null ? money(m.budgetTotal) : '—',
@@ -858,6 +939,18 @@
     function calcFor(key, m, original) {
         const inp = (label, value) => ({ label, value: String(value) });
         switch (key) {
+            case 'required_qty_bom': {
+                const factor = Number(m.reqFactor) || 1;
+                const inputs = [
+                    inp('ReqBOMQuantity', qty(m.reqBom)),
+                    inp('UOM', m.uom || '—'),
+                ];
+                if (factor !== 1) inputs.push(inp(factor === 144 ? 'GRO factor' : 'YD factor', String(factor)));
+                return {
+                    inputs,
+                    expr: factor !== 1 ? `${qty(m.reqBom)} ÷ ${factor}` : '',
+                };
+            }
             case 'consumption': {
                 const ratio = m.fgBom > 0 && m.reqBom > 0 ? m.reqBom / m.fgBom : null;
                 if (ratio !== null && Math.abs(ratio - m.cons) < 0.0005) {
@@ -937,21 +1030,14 @@
                     : `PO Rate ${num(unitRate, 4)}`;
                 return { inputs, expr: isGrs ? `(${base}) ÷ 144` : base };
             }
-            case 'porate_inr': {
-                const div = Number(m.rateDiv) || 1;
-                const base = m.poQty > 0
-                    ? `${money(m.totValue)} ÷ ${qty(m.poQty)}`
-                    : `${num(m.rateFromValue, 4)}`;
-                const inputs = [
-                    inp('Actual PO Cost (Total Value ÷ PO QTY)', num(m.rateFromValue, 4)),
-                    inp('Total Value', money(m.totValue)),
-                    inp('PO QTY', qty(m.poQty)),
-                ];
-                if (div !== 1) inputs.push(inp(`UOM ${m.rateUom || ''}`.trim(), `÷ ${div}`));
-                inputs.push(inp('E.curr (CONVR)', num(m.eCurr, 4)));
+            case 'porate_budget_conv': {
+                const cons = m.budgetCons != null ? Number(m.budgetCons) : 0;
                 return {
-                    inputs,
-                    expr: `${base}${div !== 1 ? ` ÷ ${div}` : ''} × ${num(m.eCurr, 4)}`,
+                    inputs: [
+                        inp('Actual PO Rate', fix2(m.poRateInr)),
+                        inp('Budget Consumption', num(cons, 4)),
+                    ],
+                    expr: `${fix2(m.poRateInr)} × ${num(cons, 4)}`,
                 };
             }
             case 'actual_cost_inr':
@@ -988,14 +1074,21 @@
                     expr: m.actualInr != null ? `${num(m.actualInr, 4)} × ${qty(m.soWiseQty)}` : '',
                 };
             case 'status': {
-                const b = m.budgetTotalInr;
-                const a = m.actual;
-                const inputs = [inp('Actual cost', a != null ? num(a, 4) : '—'), inp('Budget Cost Per Garment', b != null ? num(b, 4) : '—')];
+                const b = shown2(m.budgetTotalInr);
+                const a = shown2(m.poRateBudgetConv);
+                const inputs = [
+                    inp('Actual PO Rate with Budget Consumption', a != null ? fix2(a) : '—'),
+                    inp('Budget Cost Per Garment', b != null ? fix2(b) : '—'),
+                ];
                 if (m.status.key === 'mapping') {
                     return { inputs, expr: 'No zCOST costing line linked → Mapping Required' };
                 }
+                inputs.unshift(inp('ReqBOMQuantity', qty(m.reqBom)));
+                if (!(Number(m.reqBom) > 0)) {
+                    return { inputs, expr: 'ReqBOMQuantity 0 → Need to Review' };
+                }
                 if (a != null && b != null && b > 0) {
-                    return { inputs, expr: a > b + 0.005 ? `${num(a, 4)} > ${num(b, 4)} → Need to Review` : `${num(a, 4)} ≤ ${num(b, 4)} → Valid` };
+                    return { inputs, expr: a > b ? `${fix2(a)} > ${fix2(b)} → Need to Review` : `${fix2(a)} ≤ ${fix2(b)} → Valid` };
                 }
                 return { inputs, expr: '' };
             }
@@ -1027,7 +1120,8 @@
             salordno: cell('salordno', dash(m.saleOrder)),
             quotation: (() => {
                 const hid = hide.has('quotation') ? '1' : '0';
-                const item = r.costing_item_no || r.quotation_item || r.posnr || r.QuotationItem || '';
+                // zCOST sheet key is quotation item (POSNR), not zCOST line ITEM (costing_item_no)
+                const item = r.quotation_item || r.QuotationItem || r.quote_item || '000010';
                 return `<td data-col-id="quotation" data-hidden="${hid}">${quotationLinkHtml(m.quotation, item)}</td>`;
             })(),
             style: cell('style', dash(m.fgMat)),
@@ -1037,7 +1131,7 @@
             material: cell('material', dash(m.poMat)),
             mat_desc: cell('mat_desc', dash(m.poDesc)),
             matgroup: cell('matgroup', dash(m.poGroup)),
-            required_qty_bom: cell('required_qty_bom', qty(m.reqBom), true),
+            required_qty_bom: cell('required_qty_bom', qty(m.reqBomShown), true),
             consumption: cell('consumption', num(m.cons, 4), true),
             total_req_with_cons: cell('total_req_with_cons', qty(m.totalReq), true),
             tot_poqty: cell('tot_poqty', qty(m.poQty), true),
@@ -1050,20 +1144,23 @@
             po_currency: cell('po_currency', dash(m.poCurr)),
             cost_description: cell('cost_description', dash(m.costDesc)),
             budgeted_cons: cell('budgeted_cons', m.budgetCons != null ? num(m.budgetCons, 4) : '—', true),
-            budget_per_price: cell('budget_per_price', m.budgetPerPrice != null ? num(m.budgetPerPrice, 4) : '—', true),
+            budget_per_price: cell('budget_per_price', m.budgetPerPrice != null ? fix2(m.budgetPerPrice) : '—', true),
             budget_currency: cell('budget_currency', dash(m.budgetCurr)),
             budget_conv_rt: cell('budget_conv_rt', m.budgetConvRt != null ? num(m.budgetConvRt, 4) : '—', true),
             budget_cost_per_gmt: cell('budget_cost_per_gmt', m.budgetTotalInr != null ? fix2(m.budgetTotalInr) : '—', true, toneCls),
-            conv: cell('conv', num(m.unitConv, 4), true),
-            buom: cell('buom', dash(m.buom)),
+            conv: cell('conv', '1', true),
             porate: cell('porate', num(m.poRate, 4), true, toneCls),
             actual_cost: cell('actual_cost', m.actual != null ? fix2(m.actual) : '—', true, toneCls),
-            porate_inr: cell('porate_inr', fix2(m.poRateInr), true, toneCls),
+            porate_budget_conv: cell('porate_budget_conv', fix2(m.poRateBudgetConv), true, toneCls),
             actual_cost_inr: cell('actual_cost_inr', m.actualInr != null ? fix2(m.actualInr) : '—', true, toneCls),
             po_value: cell('po_value', money(m.poValue), true),
             budget_total: cell('budget_total', m.budgetTotal != null ? money(m.budgetTotal) : '—', true),
             actual_total: cell('actual_total', m.actualTotal != null ? money(m.actualTotal) : '—', true, toneCls),
-            status: cell('status', `<span class="eve-status-wrap"><span class="eve-badge ${badgeCls}">${esc(st.label)}</span>${
+            status: cell('status', `<span class="eve-status-wrap">${
+                (st.key === 'ok' || st.key === 'review')
+                    ? `<button type="button" class="eve-badge ${badgeCls}" data-status-idx="${i}" title="Show status reason">${esc(st.label)}</button>`
+                    : `<span class="eve-badge ${badgeCls}">${esc(st.label)}</span>`
+            }${
                 (st.key === 'ok' && !r.manual_match) ? '' : `<button type="button" class="eve-map-btn${st.key === 'mapping' ? ' is-required' : ''}" data-map-idx="${i}" title="${st.key === 'mapping' ? 'Map this PO item to a zCOST costing line' : 'Change or remove the manual zCOST mapping'}"><span class="material-icons-round" aria-hidden="true">link</span>${st.key === 'mapping' ? 'Map' : 'Re-map'}</button>`
             }</span>`),
         };
@@ -1113,6 +1210,7 @@
         applyHiddenToTable,
         setZcostUrl,
         statusOf,
+        statusReason,
         explainFor,
         explainCharge,
         API_COL_REF,

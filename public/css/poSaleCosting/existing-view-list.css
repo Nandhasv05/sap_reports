@@ -800,6 +800,260 @@ body:has(.rpt-app.is-existing-view-list) {
     }
 }
 
+button.psc-status-badge {
+    font: inherit;
+    cursor: pointer;
+    appearance: none;
+}
+.evl-status-tip {
+    position: fixed;
+    z-index: 80;
+    max-width: min(420px, calc(100vw - 16px));
+    display: grid;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #0f172a;
+    color: #f8fafc;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
+    pointer-events: none;
+}
+.evl-status-tip[hidden] { display: none; }
+.evl-status-tip strong {
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #fde68a;
+}
+.evl-status-tip span {
+    font-size: 0.8rem;
+    line-height: 1.4;
+    font-weight: 600;
+}
+.evl-status-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.evl-status-modal[hidden] { display: none; }
+.evl-status-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.46);
+}
+.evl-status-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(560px, 94vw);
+    max-height: min(86vh, 720px);
+    overflow: auto;
+    padding: 20px 22px 0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+.evl-status-modal.is-review .evl-status-card {
+    box-shadow: 0 24px 60px rgba(194, 65, 12, 0.18), 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+.evl-status-modal.is-valid .evl-status-card {
+    box-shadow: 0 24px 60px rgba(22, 101, 52, 0.16), 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+.evl-status-x {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    border: 0;
+    background: transparent;
+    font-size: 1.4rem;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+}
+.evl-status-modal .psc-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #c4b5fd;
+    background: #f5f3ff;
+    color: #5b21b6;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.evl-status-modal .psc-status-badge.is-pass {
+    border-color: #86efac;
+    background: #ecfdf5;
+    color: #047857;
+}
+.evl-status-modal .psc-status-badge.is-review {
+    border-color: #fcd34d;
+    background: #fffbeb;
+    color: #b45309;
+}
+.evl-status-modal .psc-status-badge.is-mapping,
+.evl-status-modal .psc-status-badge.is-pending {
+    border-color: #fdba74;
+    background: #fff7ed;
+    color: #c2410c;
+}
+.evl-status-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 28px 14px 0;
+}
+.evl-status-head h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: #0f172a;
+}
+.evl-status-head p {
+    margin: 2px 0 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #64748b;
+}
+.evl-status-reason {
+    margin: 0 0 14px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+.evl-status-modal.is-valid .evl-status-reason {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+.evl-status-modal.is-mapping .evl-status-reason {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+.evl-status-checks {
+    display: grid;
+    gap: 8px;
+}
+.evl-status-check {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+}
+.evl-status-check.is-fail {
+    background: #fff7ed;
+    border-color: #fdba74;
+}
+.evl-status-check.is-pass {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+.evl-status-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-weight: 800;
+}
+.evl-status-check.is-fail .evl-status-mark {
+    background: #ffedd5;
+    color: #c2410c;
+}
+.evl-status-check.is-pass .evl-status-mark {
+    background: #dcfce7;
+    color: #166534;
+}
+.evl-status-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.evl-status-copy strong {
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: #334155;
+}
+.evl-status-copy span {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+.evl-status-result {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.evl-status-check.is-fail .evl-status-result { color: #c2410c; }
+.evl-status-check.is-pass .evl-status-result { color: #166534; }
+.evl-status-rows {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+    padding-bottom: 8px;
+}
+.evl-status-row {
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+.evl-status-row strong {
+    display: block;
+    font-size: 0.8rem;
+    color: #0f172a;
+}
+.evl-status-row em {
+    display: block;
+    margin-top: 2px;
+    font-style: normal;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #c2410c;
+}
+.evl-status-row p {
+    margin: 6px 0 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: #334155;
+}
+.evl-status-foot {
+    display: flex;
+    justify-content: flex-end;
+    position: sticky;
+    bottom: 0;
+    margin: 0 -22px;
+    padding: 14px 22px 16px;
+    background: #fff;
+}
+.evl-status-close {
+    min-width: 96px;
+    min-height: 36px;
+    border: 0;
+    border-radius: 8px;
+    background: #6d28d9;
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 /* Phone: keep structure, stack KPIs 2-col, table scrolls inside card */
 @media (max-width: 720px) {
     .rpt-app.is-existing-view-list.is-po-sale-costing.is-evl-list .evl-main {

@@ -100,7 +100,7 @@ $pvLoginInitial = strtoupper(substr($pvLoginUser !== '' ? $pvLoginUser : 'U', 0,
         <?php require base_path('app/views/partials/header_nav_right.php'); ?>
     </header>
 
-    <div class="eve-body poc-body is-full-width">
+    <div class="eve-body psc-body poc-body is-full-width">
         <?php require base_path('app/views/PoCostingValidation/partials/poc_sidenav.php'); ?>
 
         <main class="eve-main" id="eveMain">
@@ -152,6 +152,10 @@ $pvLoginInitial = strtoupper(substr($pvLoginUser !== '' ? $pvLoginUser : 'U', 0,
                             </button>
                             <div class="eve-col-menu" id="eveColMenu" role="menu" hidden></div>
                         </div>
+                        <button type="button" class="eve-tb-btn is-sales" id="eveSalesBtn" title="Sales Orders List" disabled>
+                            <span class="material-icons-round" aria-hidden="true">receipt_long</span>
+                            <span>Sales Orders</span>
+                        </button>
                         <button type="button" class="eve-tb-btn is-pdf" id="eveOpenPdfBtn" title="Open PO PDF" disabled>
                             <span class="material-icons-round" aria-hidden="true">open_in_new</span>
                             <span>Open PDF</span>
@@ -290,6 +294,23 @@ $pvLoginInitial = strtoupper(substr($pvLoginUser !== '' ? $pvLoginUser : 'U', 0,
             <span class="eve-so-summary" id="eveSoSummary"></span>
             <button type="button" class="eve-so-btn" data-so-close>Cancel</button>
             <button type="button" class="eve-so-btn is-primary" id="eveSoProceed" disabled>Proceed to Pass PO</button>
+        </div>
+    </div>
+</div>
+
+<!-- Status badge → why this row is Valid or Need to Review -->
+<div class="eve-map-modal" id="eveStatusModal" hidden role="dialog" aria-modal="true" aria-labelledby="eveStatusTitle">
+    <div class="eve-map-backdrop" data-status-close></div>
+    <div class="eve-map-card eve-status-card">
+        <button type="button" class="eve-map-x" data-status-close aria-label="Close">&times;</button>
+        <div class="eve-status-head">
+            <span class="eve-badge" id="eveStatusBadge">Status</span>
+            <h3 class="eve-map-title" id="eveStatusTitle">Status reason</h3>
+        </div>
+        <p class="eve-status-reason" id="eveStatusReason"></p>
+        <div class="eve-status-checks" id="eveStatusChecks"></div>
+        <div class="eve-map-foot eve-status-foot">
+            <button type="button" class="eve-so-btn is-primary" data-status-close>Close</button>
         </div>
     </div>
 </div>

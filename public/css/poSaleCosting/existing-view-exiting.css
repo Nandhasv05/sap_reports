@@ -444,6 +444,7 @@
 .eve-tb-btn .material-icons-round { font-size: 18px; }
 .eve-tb-chevron { font-size: 14px !important; opacity: 0.7; }
 .eve-col-dropdown .eve-tb-btn,
+.eve-tb-btn.is-sales,
 .eve-tb-btn.is-pdf,
 .eve-tb-btn.is-sent,
 .eve-tb-btn.is-remarks,
@@ -455,6 +456,7 @@
     box-shadow: none;
 }
 .eve-col-dropdown .eve-tb-btn:hover:not(:disabled),
+.eve-tb-btn.is-sales:hover:not(:disabled),
 .eve-tb-btn.is-pdf:hover:not(:disabled),
 .eve-tb-btn.is-sent:hover:not(:disabled),
 .eve-tb-btn.is-remarks:hover:not(:disabled),
@@ -464,6 +466,7 @@
     color: #0f172a;
     filter: none;
 }
+.eve-tb-btn.is-sales .material-icons-round { color: #0f766e; }
 .eve-tb-btn.is-pdf .material-icons-round { color: #be123c; }
 .eve-tb-btn.is-sent .material-icons-round { color: #2563eb; }
 .eve-tb-btn.is-remarks .material-icons-round { color: #7c3aed; }
@@ -833,15 +836,31 @@ tr.is-subtotal.is-open .psc-ex-sum-toggle-chev {
     font-weight: 800;
     border: 1px solid transparent;
 }
+button.eve-badge {
+    margin: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1.3;
+    cursor: pointer;
+}
+button.eve-badge:hover,
+button.eve-badge:focus-visible {
+    filter: brightness(0.96);
+    outline: 2px solid #93c5fd;
+    outline-offset: 1px;
+}
 .eve-badge.is-valid {
     background: #dcfce7;
     color: #166534;
     border-color: #86efac;
 }
 .eve-badge.is-review {
-    background: #ffedd5;
-    color: #c2410c;
-    border-color: #fdba74;
+    background: #f8d7da;
+    color: #d63e4d;
+    border-color: #d63e4d;
 }
 .eve-badge.is-mapping {
     background: #fef9c3;
@@ -856,8 +875,8 @@ tr.is-subtotal.is-open .psc-ex-sum-toggle-chev {
     font-weight: 700;
 }
 .eve-table td.is-tone-review {
-    background: #fff7ed !important;
-    color: #c2410c;
+    background: #f8d7da !important;
+    color: #d63e4d !important;
     font-weight: 700;
 }
 .eve-table td.is-tone-mapping {
@@ -869,7 +888,8 @@ tr.is-subtotal.is-open .psc-ex-sum-toggle-chev {
     background: #a7f3d0 !important;
 }
 .eve-table tr.eve-data-row.is-tone-review:hover td.is-tone-review {
-    background: #ffedd5 !important;
+    background: #f1c2c7 !important;
+    color: #d63e4d !important;
 }
 .eve-table tr.eve-data-row.is-tone-mapping:hover td.is-tone-mapping {
     background: #fde68a !important;
@@ -898,6 +918,12 @@ tr.is-subtotal.is-open .psc-ex-sum-toggle-chev {
 .eve-table td.is-tone-ok .pcw-formula-cell.is-active {
     background: rgba(4, 120, 87, 0.14);
     box-shadow: inset 0 0 0 1px #6ee7b7;
+}
+.eve-table td.is-tone-review .pcw-formula-cell:hover,
+.eve-table td.is-tone-review .pcw-formula-cell.is-active {
+    background: rgba(214, 62, 77, 0.12);
+    box-shadow: inset 0 0 0 1px #d63e4d;
+    color: #d63e4d;
 }
 
 .eve-table col[data-hidden="1"],
@@ -1861,4 +1887,258 @@ body:has(.rpt-app.is-existing-view-exiting) .eve-audit-feed.is-compact .eve-log-
         grid-template-columns: 72px 14px minmax(0, 1fr);
         column-gap: 8px;
     }
+}
+
+/* Tablet / phone: stack the rail under the table so the PO body keeps full width.
+   .poc-sidenav becomes width:100% at 1024px; a row layout then collapses .eve-main to 0. */
+@media (max-width: 1024px) {
+    .rpt-app.is-existing-view-exiting .eve-body,
+    .rpt-app.is-existing-view-exiting .eve-body.psc-body {
+        flex-direction: column !important;
+        align-items: stretch;
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+    .rpt-app.is-existing-view-exiting .eve-main {
+        order: 1;
+        flex: 1 1 auto;
+        width: 100% !important;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+        padding: 6px 6px 8px;
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+    .rpt-app.is-existing-view-exiting .poc-sidenav {
+        order: 2;
+        width: 100% !important;
+        max-width: 100%;
+        flex: 0 0 auto;
+        align-self: stretch;
+    }
+    .rpt-app.is-existing-view-exiting .eve-card {
+        width: 100%;
+        min-width: 0;
+    }
+    .rpt-app.is-existing-view-exiting .eve-toolbar {
+        flex-wrap: wrap;
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px;
+    }
+    .rpt-app.is-existing-view-exiting .eve-metrics.is-inline {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        flex: 1 1 100%;
+        width: 100%;
+        min-width: 0;
+        gap: 6px;
+    }
+    .rpt-app.is-existing-view-exiting .eve-metrics.is-inline .eve-met {
+        min-width: 0;
+        width: auto;
+        flex: none;
+    }
+    .rpt-app.is-existing-view-exiting .eve-metrics.is-inline .eve-met-label,
+    .rpt-app.is-existing-view-exiting .eve-metrics.is-inline .eve-met strong {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: unset;
+    }
+    .rpt-app.is-existing-view-exiting .eve-toolbar-actions {
+        width: 100%;
+        margin-left: 0;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+    .rpt-app.is-existing-view-exiting .eve-table-wrap,
+    .rpt-app.is-existing-view-exiting .eve-table-scroll {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+    .rpt-app.is-existing-view-exiting .eve-table-scroll {
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .rpt-app.is-existing-view-exiting .eve-remarks-inline {
+        width: auto;
+    }
+    .rpt-app.is-existing-view-exiting .eve-bar {
+        position: relative;
+        padding-right: 72px !important;
+    }
+    .rpt-app.is-existing-view-exiting .eve-bar .rpt-bar-right {
+        position: absolute;
+        top: 8px;
+        right: 10px;
+        margin-left: 0;
+    }
+}
+
+@media (max-width: 720px) {
+    .rpt-app.is-existing-view-exiting .eve-bar {
+        position: relative;
+        align-items: flex-start !important;
+        padding: 8px 48px 8px 8px !important;
+    }
+    .rpt-app.is-existing-view-exiting .eve-bar .rpt-bar-left {
+        width: 100%;
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .rpt-app.is-existing-view-exiting .eve-bar .rpt-bar-right {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        margin-left: 0;
+    }
+    .rpt-app.is-existing-view-exiting .eve-control-bar {
+        width: 100%;
+        flex: 1 1 100%;
+        order: 3;
+        flex-wrap: wrap;
+        gap: 6px !important;
+        margin-left: 0 !important;
+    }
+    .rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-po {
+        flex: 1 1 100%;
+        max-width: none;
+        min-width: 0;
+    }
+    .rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-btn {
+        flex: 1 1 calc(50% - 6px);
+        min-width: 0;
+        justify-content: center;
+    }
+    .rpt-app.is-existing-view-exiting .eve-control-bar .pcw-cb-status,
+    .rpt-app.is-existing-view-exiting .eve-control-bar .eve-back-btn {
+        flex: 1 1 100%;
+        max-width: none;
+        justify-content: center;
+    }
+    .rpt-app.is-existing-view-exiting .eve-main {
+        padding: 6px 4px 10px;
+    }
+    .rpt-app.is-existing-view-exiting .eve-metrics.is-inline {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rpt-app.is-existing-view-exiting .eve-metrics.is-inline .eve-met:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+.eve-status-card {
+    width: min(540px, 94vw);
+    max-height: none;
+    padding: 20px 22px 16px;
+    border-radius: 14px;
+}
+.eve-status-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 28px 14px 0;
+}
+.eve-status-head .eve-map-title {
+    margin: 0;
+    padding: 0;
+    font-size: 1.05rem;
+}
+#eveStatusModal.is-review .eve-status-card {
+    box-shadow: 0 24px 60px rgba(194, 65, 12, 0.18), 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+#eveStatusModal.is-valid .eve-status-card {
+    box-shadow: 0 24px 60px rgba(22, 101, 52, 0.16), 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+.eve-status-reason {
+    margin: 0 0 14px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+#eveStatusModal.is-valid .eve-status-reason {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+.eve-status-checks {
+    display: grid;
+    gap: 8px;
+}
+.eve-status-check {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+}
+.eve-status-check.is-fail {
+    background: #fff7ed;
+    border-color: #fdba74;
+}
+.eve-status-check.is-pass {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+.eve-status-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-weight: 800;
+}
+.eve-status-check.is-fail .eve-status-mark {
+    background: #ffedd5;
+    color: #c2410c;
+}
+.eve-status-check.is-pass .eve-status-mark {
+    background: #dcfce7;
+    color: #166534;
+}
+.eve-status-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.eve-status-copy strong {
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: #334155;
+}
+.eve-status-copy span {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+}
+.eve-status-result {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.eve-status-check.is-fail .eve-status-result { color: #c2410c; }
+.eve-status-check.is-pass .eve-status-result { color: #166534; }
+.eve-status-foot {
+    justify-content: flex-end;
+    border-top: 0;
+    padding-top: 16px;
+}
+.eve-status-foot .eve-so-btn.is-primary {
+    min-width: 96px;
 }

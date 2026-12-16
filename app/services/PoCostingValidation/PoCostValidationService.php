@@ -1378,7 +1378,10 @@ class PoCostValidationService
                 $matCategory = SapPurchaseOrderService::classifyMaterial($matType, $matTypeDesc, $matGroup);
 
                 $soQty = $this->sapNumber($row['SaleOrderQuantity'] ?? $row['SO_QTY'] ?? 0);
-                $reqQty = $this->sapNumber($row['ReqBOMQuantity'] ?? $row['REQQTY'] ?? 0);
+                $reqQty = $this->sapNumber(
+                    $row['ReqBOMQuantity'] ?? $row['REQBOMQUANTITY'] ?? $row['ReqBomQuantity']
+                    ?? $row['REQQTY'] ?? $row['reqqty'] ?? 0
+                );
                 $fgHeadQty = $this->sapNumber(
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
@@ -1439,7 +1442,10 @@ class PoCostValidationService
                 ];
             } else {
                 $soQty = $this->sapNumber($row['SaleOrderQuantity'] ?? $row['SO_QTY'] ?? 0);
-                $reqQty = $this->sapNumber($row['ReqBOMQuantity'] ?? $row['REQQTY'] ?? 0);
+                $reqQty = $this->sapNumber(
+                    $row['ReqBOMQuantity'] ?? $row['REQBOMQUANTITY'] ?? $row['ReqBomQuantity']
+                    ?? $row['REQQTY'] ?? $row['reqqty'] ?? 0
+                );
                 $fgHeadQty = $this->sapNumber(
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
@@ -1805,6 +1811,35 @@ class PoCostValidationService
     }
 
     /**
+     * Quotation item (POSNR) for the Sales Costing Sheet link.
+     *
+     * @param array<int,array<string,mixed>> $quoteMap
+     * @param array<int,string> $sos
+     */
+    private function quotationItemFor(array $quoteMap, array $sos, string $quotation): string
+    {
+        $quotation = $this->displayNumber($quotation);
+        if ($quotation === '') {
+            return '';
+        }
+        foreach ($quoteMap as $link) {
+            $q = $this->displayNumber((string) ($link['quotation'] ?? ''));
+            if ($q !== $quotation) {
+                continue;
+            }
+            $linkSo = $this->displayNumber((string) ($link['sales_order'] ?? ''));
+            if ($sos !== [] && $linkSo !== '' && !in_array($linkSo, $sos, true)) {
+                continue;
+            }
+            $qi = trim((string) ($link['quotation_item'] ?? ''));
+            if ($qi !== '') {
+                return $qi;
+            }
+        }
+        return '';
+    }
+
+    /**
      * @param array<string,mixed> $item
      * @param array<int,array<string,mixed>> $costLines
      * @param array<int,array<string,mixed>> $quoteMap
@@ -2077,9 +2112,8 @@ class PoCostValidationService
         $poRate = $poUnit;
         $totValue = (float) ($item['net_value'] ?? ($totPoQty * $poRate));
 
-        if ($reqQty <= 0 && $soQty > 0 && $consumption !== null) {
-            $reqQty = round($soQty * $consumption, 4);
-        }
+        // Classic Exiting View: Component Req. Qty = API ReqBOMQuantity only.
+        // Do not invent ReqBOMQuantity from SO qty × consumption when the API returns 0 / 000.
         if ($soQty <= 0 && $reqQty > 0 && $consumption !== null && $consumption > 0) {
             $soQty = round($reqQty / $consumption);
         }
@@ -2195,6 +2229,8 @@ class PoCostValidationService
             'FG_HEAD_QTY'         => $fgHeadQty,
             'consumption'         => $consumption,
             'reqqty'              => $reqQty,
+            'req_bom_quantity'    => $reqQty,
+            'ReqBOMQuantity'      => $reqQty,
             'tot_poqty'           => $totPoQty,
             'po_qty'              => $totPoQty,
             'order_qty'           => $totPoQty,
@@ -2246,6 +2282,7 @@ class PoCostValidationService
             'maktx'               => $costDesc,
             'quotation'           => $itemQuotations[0] ?? '',
             'quotations'          => $itemQuotations,
+            'quotation_item'      => $this->quotationItemFor($quoteMap, $sos, $itemQuotations[0] ?? ''),
             'costing_quotation_no'=> (string) (
                 $match['costing_quotation_no']
                 ?? $match['costing_quotation']
