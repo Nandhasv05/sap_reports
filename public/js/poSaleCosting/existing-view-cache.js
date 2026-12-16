@@ -4,7 +4,7 @@
  * DESCRIPTION : Existing View in-memory + session cache (list + validate once per reload)
  *
  * DSA: Hash Map keyed by PO digits — O(1) lookup on row click.
- * Persist to sessionStorage so Exiting page can read without a second validate API.
+ * Persist to localStorage so a new Exiting tab can read the list validation without checking SAP again.
  */
 (function (global) {
     'use strict';
@@ -400,9 +400,39 @@
         };
     }
 
+    function readShared(key) {
+        try {
+            const local = localStorage.getItem(key);
+            if (local) return local;
+            // Older tabs stored this in sessionStorage. Copy it once so a new tab can read it.
+            const session = sessionStorage.getItem(key);
+            if (session) {
+                try { localStorage.setItem(key, session); } catch (_) { /* quota */ }
+                return session;
+            }
+        } catch (_) { /* ignore */ }
+        return null;
+    }
+
+    function writeShared(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch (_) {
+            // Quota exceeded — keep memory only
+        }
+        try {
+            sessionStorage.setItem(key, value);
+        } catch (_) { /* ignore */ }
+    }
+
+    function removeShared(key) {
+        try { localStorage.removeItem(key); } catch (_) { /* ignore */ }
+        try { sessionStorage.removeItem(key); } catch (_) { /* ignore */ }
+    }
+
     function readStore() {
         try {
-            const raw = sessionStorage.getItem(STORE_KEY);
+            const raw = readShared(STORE_KEY);
             const obj = raw ? JSON.parse(raw) : {};
             return obj && typeof obj === 'object' ? obj : {};
         } catch (_) {
@@ -411,11 +441,7 @@
     }
 
     function writeStore(map) {
-        try {
-            sessionStorage.setItem(STORE_KEY, JSON.stringify(map));
-        } catch (_) {
-            // Quota exceeded — keep memory only
-        }
+        writeShared(STORE_KEY, JSON.stringify(map));
     }
 
     function getValidate(po) {
@@ -499,7 +525,7 @@
         memList = payload;
         try {
             // List rows only (small) — full validate stays in STORE_KEY
-            sessionStorage.setItem(LIST_KEY, JSON.stringify({
+            writeShared(LIST_KEY, JSON.stringify({
                 rows: payload.rows || [],
                 matCat: payload.matCat || 'all',
                 allPos: payload.allPos || [],
@@ -512,7 +538,7 @@
     function getListCache() {
         if (memList) return memList;
         try {
-            const raw = sessionStorage.getItem(LIST_KEY);
+            const raw = readShared(LIST_KEY);
             const obj = raw ? JSON.parse(raw) : null;
             if (obj && Array.isArray(obj.rows)) {
                 memList = obj;
@@ -525,10 +551,8 @@
     function clearAll() {
         Object.keys(memValidate).forEach((k) => { delete memValidate[k]; });
         memList = null;
-        try {
-            sessionStorage.removeItem(STORE_KEY);
-            sessionStorage.removeItem(LIST_KEY);
-        } catch (_) { /* ignore */ }
+        removeShared(STORE_KEY);
+        removeShared(LIST_KEY);
     }
 
     /** Chunk array into batches of size n — for parallel bulk validate. */

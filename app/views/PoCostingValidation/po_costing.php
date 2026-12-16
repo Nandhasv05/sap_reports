@@ -734,7 +734,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                             <span class="material-icons-round rpt-search-ico">search</span>
                             <input type="search" id="pocApprovedSearch" class="rpt-tb-input"
                                    placeholder="Search approved history (PO, user, note)"
-                                   inputmode="numeric" maxlength="40" autocomplete="off">
+                                   maxlength="40" autocomplete="off">
                         </div>
                         <div class="rpt-tb-actions">
                             <span class="rpt-tb-count" id="pocApprovedCount">-</span>
@@ -1348,6 +1348,15 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         return s;
     }
 
+    function formatApprovedWhen(raw) {
+        var s = String(raw || '').trim();
+        if (!s) return '-';
+        var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        var m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+        if (m) return m[3] + '-' + months[Number(m[2]) - 1] + '-' + m[1] + ' ' + m[4] + ':' + m[5];
+        return formatMailboxWhen(s);
+    }
+
     function updateMailboxSummary(kind, rows, visible) {
         var isRecv = kind === 'received';
         var list = Array.isArray(rows) ? rows : [];
@@ -1529,7 +1538,8 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
         var q = String(approvedSearch && approvedSearch.value || '').trim().toLowerCase();
         if (!q) return approvedRows;
         return approvedRows.filter(function (r) {
-            var poMatch = String(r.purchase_order || '').replace(/\D/g, '').indexOf(q.replace(/\D/g, '')) >= 0;
+            var digits = q.replace(/\D/g, '');
+            var poMatch = digits !== '' && String(r.purchase_order || '').replace(/\D/g, '').indexOf(digits) >= 0;
             var userMatch = String(r.username || '').toLowerCase().indexOf(q) >= 0;
             var remarksMatch = String(r.remarks || r.error_message || r.status || '').toLowerCase().indexOf(q) >= 0;
             return poMatch || userMatch || remarksMatch;
@@ -1572,7 +1582,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
 
         var bodyHtml = list.map(function (r, i) {
             var po = String(r.purchase_order || '').replace(/\D/g, '');
-            var when = formatMailboxWhen(r.created_at);
+            var when = formatApprovedWhen(r.created_at);
             var user = String(r.username || 'admin');
             var rowStatus = 'Approved';
             var remarks = 'Approved';
@@ -1587,11 +1597,13 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
                 '<td class="poc-rpt-remarks" data-label="Note" title="' + esc(remarks) + '">' + esc(remarks) + '</td>' +
                 '<td class="poc-rpt-actions" data-label="Actions">' +
                     '<div class="poc-rpt-act-group" role="group" aria-label="Actions">' +
-                        '<button type="button" class="poc-inbox-btn is-icon is-view" data-open-po="' + esc(po) + '" title="Open Exiting view in new tab" aria-label="Open Exiting view in new tab">' +
-                            '<span class="material-icons-round">visibility</span>' +
+                        '<button type="button" class="poc-approved-act is-open" data-open-po="' + esc(po) + '" title="Open Exiting view in new tab">' +
+                            '<span class="material-icons-round" aria-hidden="true">visibility</span>' +
+                            '<span>Open</span>' +
                         '</button>' +
-                        '<a class="poc-inbox-btn is-icon is-pdf" href="' + pdfHref + '" data-open-pdf="' + esc(po) + '" target="_blank" rel="noopener" title="PDF" aria-label="PDF">' +
-                            '<span class="material-icons-round">picture_as_pdf</span>' +
+                        '<a class="poc-approved-act is-pdf" href="' + pdfHref + '" data-open-pdf="' + esc(po) + '" target="_blank" rel="noopener" title="View PO PDF">' +
+                            '<span class="material-icons-round" aria-hidden="true">picture_as_pdf</span>' +
+                            '<span>View PDF</span>' +
                         '</a>' +
                     '</div>' +
                 '</td>' +

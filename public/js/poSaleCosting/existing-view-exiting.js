@@ -1274,20 +1274,20 @@
             window.location.href = cfg.existingUrl;
             return;
         }
+        // List page already validated this PO. Show that result and do not check SAP again.
+        if (!force) {
+            const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
+            if (cached && Array.isArray(cached.records) && cached.records.length) {
+                applyPayload(cached);
+                return;
+            }
+        }
         if ($('eveBody')) {
             $('eveBody').innerHTML = `<tr class="eve-empty is-loading"><td colspan="${T.COLS.length}"><div class="eve-loading-cell" role="status" aria-live="polite"><span class="eve-orbit" aria-hidden="true"><i></i><i></i><i></i></span><strong>Loading Exiting view</strong><span class="eve-loading-dots" aria-hidden="true"><b></b><b></b><b></b></span><small>Validating PO costing…</small></div></td></tr>`;
         }
         if (force && window.evolvLoader?.show) window.evolvLoader.show();
         else if (force && window.showEvolvLoader) window.showEvolvLoader();
         try {
-            // Reuse cache only when it already has SAP PDF totals
-            if (!force) {
-                const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
-                if (cached && Array.isArray(cached.records) && cached.records.length && cacheHasPdfTotals(cached)) {
-                    applyPayload(cached);
-                    return;
-                }
-            }
             const payload = await fetchValidateApi();
             applyPayload(payload);
         } catch (err) {
@@ -1941,9 +1941,59 @@
         });
     }
 
+    function hideColTip() {
+        const tip = $('eveColTip');
+        if (tip) tip.hidden = true;
+    }
+
+    function showColTip(th) {
+        const text = th.getAttribute('data-col-tip') || '';
+        if (!text) { hideColTip(); return; }
+        let tip = $('eveColTip');
+        if (!tip) {
+            tip = document.createElement('div');
+            tip.id = 'eveColTip';
+            tip.className = 'eve-col-tip';
+            tip.setAttribute('role', 'tooltip');
+            document.body.appendChild(tip);
+        }
+        tip.textContent = text;
+        tip.hidden = false;
+        const rect = th.getBoundingClientRect();
+        const tipRect = tip.getBoundingClientRect();
+        let left = rect.left;
+        if (left + tipRect.width > window.innerWidth - 8) left = window.innerWidth - tipRect.width - 8;
+        if (left < 8) left = 8;
+        let top = rect.bottom + 6;
+        if (top + tipRect.height > window.innerHeight - 8) top = rect.top - tipRect.height - 6;
+        tip.style.left = `${Math.round(left)}px`;
+        tip.style.top = `${Math.round(top)}px`;
+    }
+
+    function bindColTips() {
+        const table = $('eveTable');
+        if (!table || table.dataset.colTipBound === '1') return;
+        table.dataset.colTipBound = '1';
+        table.addEventListener('mouseover', (e) => {
+            const th = e.target.closest('th.eve-head-name');
+            if (!th || !table.contains(th)) return;
+            showColTip(th);
+        });
+        table.addEventListener('mouseout', (e) => {
+            const th = e.target.closest('th.eve-head-name');
+            if (!th) return;
+            const next = e.relatedTarget;
+            if (next && th.contains(next)) return;
+            hideColTip();
+        });
+        $('eveTableScroll')?.addEventListener('scroll', hideColTip, { passive: true });
+        window.addEventListener('scroll', hideColTip, { passive: true });
+    }
+
     function bind() {
         bindMapModal();
         bindStatusModal();
+        bindColTips();
         $('eveColBtn')?.addEventListener('click', (e) => {
             e.stopPropagation();
             const menu = $('eveColMenu');

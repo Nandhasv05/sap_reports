@@ -402,7 +402,8 @@
                     <td class="num">${start + i + 1}</td>
                     <td>${statusBadge(r._validation_status, r.purchase_order)}</td>
                     <td><a class="pcb-po-link" href="${esc(exitingHref(r.purchase_order))}"
-                           data-po="${esc(r.purchase_order)}" title="Open Exiting view (cached)">${esc(r.purchase_order)}</a></td>
+                           data-po="${esc(r.purchase_order)}" target="_blank" rel="noopener noreferrer"
+                           title="Open Exiting view in a new tab">${esc(r.purchase_order)}</a></td>
                     <td>${esc(fmtDate(r.po_date))}</td>
                     <td>${matBadge(r._mat_label)}</td>
                     <td>${dash(r.brand_name)}</td>
@@ -635,8 +636,8 @@
     function openExiting(po) {
         const clean = Cache.digits(po);
         if (!clean) return;
-        // Prefer cached validation — Exiting page reads ExistingViewCache (no API if hit)
-        window.location.href = exitingHref(clean);
+        // New tab reads the list validation cache and shows this PO without checking SAP again.
+        window.open(exitingHref(clean), '_blank', 'noopener,noreferrer');
     }
 
     function bindLookup() {
@@ -855,6 +856,8 @@
             }
             const a = e.target.closest('a.pcb-po-link');
             if (a) {
+                // Ctrl/Cmd/Shift/middle-click keep the browser's own new-tab behavior.
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 e.preventDefault();
                 openExiting(a.getAttribute('data-po'));
             }

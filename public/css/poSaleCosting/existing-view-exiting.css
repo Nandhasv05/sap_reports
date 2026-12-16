@@ -710,7 +710,22 @@ body.eve-is-fullscreen .eve-table-scroll {
     background: var(--eve-gt) !important;
     border-bottom-color: var(--eve-g) !important;
 }
-.eve-table thead tr.eve-head-names th { border-bottom-width: 3px !important; }
+.eve-table thead tr.eve-head-names th { border-bottom-width: 3px !important; cursor: help; }
+.eve-col-tip {
+    position: fixed;
+    z-index: 90;
+    max-width: min(320px, calc(100vw - 16px));
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.35;
+    pointer-events: none;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.28);
+}
+.eve-col-tip[hidden] { display: none; }
 .eve-table td.num,
 .eve-table th.num {
     text-align: right;

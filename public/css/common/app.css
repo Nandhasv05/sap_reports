@@ -23684,4 +23684,225 @@ body.pvr-modal-open { overflow: hidden; }
     }
 }
 
+/* Approved PO — Classic View list: tight toolbar, lavender grid, labeled row actions */
+.rpt-app.is-po-costing #pocApprovedFrame {
+    background: #fff !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mbox-toolbar {
+    padding: 10px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #fff;
+    /* Column layout under 960px plus a wrapping toolbar becomes a second column off-screen. */
+    flex-wrap: nowrap !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-search {
+    max-width: 360px;
+    flex: 1 1 240px;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .rpt-search-ico {
+    color: #7c3aed;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-input {
+    height: 36px;
+    border-radius: 10px;
+    border-color: #e2e8f0;
+    background: #faf5ff;
+    font-size: 13px;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-input:focus {
+    background: #fff;
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.16);
+}
+.rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-count {
+    height: 36px;
+    background: #f5f3ff;
+    color: #5b21b6;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mbox-pill.is-ok {
+    height: 36px;
+    padding: 0 12px;
+    background: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-btn {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border-color: #ddd6fe;
+    background: #fff;
+    color: #5b21b6;
+    font-weight: 800;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-btn:hover {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: #4c1d95;
+}
+.rpt-app.is-po-costing #pocApprovedFrame #pocApprovedList {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 14px 12px;
+    background: #fff;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table-wrap.is-rpt {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid #e9d5ff;
+    border-radius: 12px;
+    background: #fff;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt {
+    min-width: 860px;
+    border: 0 !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt th,
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt td {
+    border: 0 !important;
+    border-right: 1px solid #e9d5ff !important;
+    border-bottom: 1px solid #e9d5ff !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt th:last-child,
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt td:last-child {
+    border-right: 0 !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt thead tr.rpt-header-row th,
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt thead th:last-child {
+    background: #f3e8ff !important;
+    color: #5b21b6 !important;
+    border-color: #e9d5ff !important;
+    padding: 11px 12px !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt tbody td {
+    padding: 10px 12px;
+    background: #fff;
+    color: #334155;
+    font-weight: 650;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt tbody tr:nth-child(even) td,
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt tbody tr:nth-child(even) td.poc-rpt-actions {
+    background: #faf5ff;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt tbody tr:hover td,
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt tbody tr:hover td.poc-rpt-actions {
+    background: #f5f3ff !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-rpt-link {
+    color: #6d28d9;
+    border-bottom: 0;
+    font-weight: 800;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-rpt-link:hover {
+    text-decoration: underline;
+    opacity: 1;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-rpt-status.is-ok {
+    background: #dcfce7 !important;
+    color: #15803d !important;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt th:last-child,
+.rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt td.poc-rpt-actions {
+    position: sticky;
+    right: 0;
+    min-width: 228px;
+    width: 228px;
+    box-shadow: none;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-approved-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-approved-act .material-icons-round {
+    font-size: 16px;
+    line-height: 1;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-approved-act.is-open {
+    background: #7c3aed;
+    color: #fff;
+    border-color: #7c3aed;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-approved-act.is-open:hover {
+    background: #6d28d9;
+    border-color: #6d28d9;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-approved-act.is-pdf {
+    background: #fff;
+    color: #dc2626;
+    border-color: #fecaca;
+}
+.rpt-app.is-po-costing #pocApprovedFrame .poc-approved-act.is-pdf:hover {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+@media (max-width: 900px) {
+    .rpt-app.is-po-costing.is-approved-po .poc-body.is-full-width {
+        flex-direction: column;
+    }
+    .rpt-app.is-po-costing.is-approved-po .poc-body.is-full-width > .poc-sidenav {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        flex: 0 0 auto;
+        flex-direction: row;
+        overflow-x: auto;
+    }
+    .rpt-app.is-po-costing.is-approved-po .poc-body.is-full-width .poc-landing {
+        width: 100%;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+}
+@media (max-width: 720px) {
+    .rpt-app.is-po-costing #pocApprovedFrame .poc-mbox-toolbar {
+        flex-direction: column;
+        flex-wrap: nowrap !important;
+        align-items: stretch;
+        gap: 8px;
+    }
+    .rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-search {
+        max-width: none;
+        width: 100%;
+        flex: 1 1 auto;
+    }
+    .rpt-app.is-po-costing #pocApprovedFrame .rpt-tb-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+    .rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table-wrap.is-rpt {
+        border: 0;
+        border-radius: 0;
+    }
+    .rpt-app.is-po-costing #pocApprovedFrame .poc-mailbox-table.is-rpt tbody tr.poc-mailbox-row {
+        border-color: #e9d5ff !important;
+    }
+    .rpt-app.is-po-costing #pocApprovedFrame .poc-rpt-act-group {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+    .rpt-app.is-po-costing #pocApprovedFrame .poc-approved-act {
+        flex: 1 1 auto;
+    }
+}
+
 
