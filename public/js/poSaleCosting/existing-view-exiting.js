@@ -1274,20 +1274,20 @@
             window.location.href = cfg.existingUrl;
             return;
         }
-        // List page already validated this PO. Show that result and do not check SAP again.
-        if (!force) {
-            const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
-            if (cached && Array.isArray(cached.records) && cached.records.length) {
-                applyPayload(cached);
-                return;
-            }
-        }
         if ($('eveBody')) {
             $('eveBody').innerHTML = `<tr class="eve-empty is-loading"><td colspan="${T.COLS.length}"><div class="eve-loading-cell" role="status" aria-live="polite"><span class="eve-orbit" aria-hidden="true"><i></i><i></i><i></i></span><strong>Loading Exiting view</strong><span class="eve-loading-dots" aria-hidden="true"><b></b><b></b><b></b></span><small>Validating PO costing…</small></div></td></tr>`;
         }
         if (force && window.evolvLoader?.show) window.evolvLoader.show();
         else if (force && window.showEvolvLoader) window.showEvolvLoader();
         try {
+            // Reuse cache only when it already has SAP PDF totals
+            if (!force) {
+                const cached = Cache ? Cache.getValidate(cfg.startPo) : null;
+                if (cached && Array.isArray(cached.records) && cached.records.length && cacheHasPdfTotals(cached)) {
+                    applyPayload(cached);
+                    return;
+                }
+            }
             const payload = await fetchValidateApi();
             applyPayload(payload);
         } catch (err) {
@@ -1332,39 +1332,22 @@
         return bySo;
     }
 
-    /** CUM PO VALUE = SAP CumulativePO_QTY, once per PO item inside the material group. */
-    function soCumPoValue(rows) {
-        const seen = new Set();
-        let sum = 0;
-        (rows || []).forEach((r) => {
-            const item = String(r.poitem || r.po_item || r.item || '').trim();
-            const mat = String(r.material || '').trim();
-            const key = `${item}|${mat}`;
-            if (seen.has(key)) return;
-            seen.add(key);
-            const n = Number(r.CumulativePO_QTY ?? r.cumulative_po_qty);
-            if (Number.isFinite(n)) sum += n;
-        });
-        return Number(sum.toFixed(2));
-    }
-
     function soTableHtml(so, groups, accepted) {
-        let sumCum = 0; let sumPo = 0; let sumBud = 0; let sumAct = 0;
-        const rows = Array.from(groups.entries()).map(([name, groupRows]) => {
-            const t = T.footerTotals(groupRows, records, cfg.startPo);
-            const cum = soCumPoValue(groupRows);
+        let sumPo = 0; let sumBud = 0; let sumAct = 0;
+        const rows = Array.from(groups.entries()).map(([name, rows]) => {
+            const t = T.footerTotals(rows, records, cfg.startPo);
             const po = Number(t.soWiseVal) || 0;
             const bud = Number(t.budgetTotal) || 0;
             const act = Number(t.actualTotal) || 0;
-            sumCum += cum; sumPo += po; sumBud += bud; sumAct += act;
-            return `<tr><td>${esc(name)}</td><td class="num">${T.money(cum)}</td><td class="num">${T.money(po)}</td>
+            sumPo += po; sumBud += bud; sumAct += act;
+            return `<tr><td>${esc(name)}</td><td class="num">${T.money(0)}</td><td class="num">${T.money(po)}</td>
                 <td class="num">${T.money(bud)}</td><td class="num">${T.money(act)}</td><td class="c">${accepted ? 'Y' : 'N'}</td></tr>`;
         }).join('');
         return `<table class="eve-so-table">
             <thead><tr><th>MAT GROUP</th><th class="num">CUM PO VALUE</th><th class="num">CURR PO VAL</th>
                 <th class="num">BUDGET TOTAL (INR)</th><th class="num">ACTUAL TOTAL (INR)</th><th class="c">STATUS</th></tr></thead>
             <tbody>${rows}</tbody>
-            <tfoot><tr><td>TOTAL</td><td class="num">${T.money(sumCum)}</td><td class="num">${T.money(sumPo)}</td>
+            <tfoot><tr><td>TOTAL</td><td class="num">${T.money(0)}</td><td class="num">${T.money(sumPo)}</td>
                 <td class="num">${T.money(sumBud)}</td><td class="num">${T.money(sumAct)}</td><td class="c">${accepted ? 'Y' : 'N'}</td></tr></tfoot>
         </table>`;
     }
@@ -1941,59 +1924,9 @@
         });
     }
 
-    function hideColTip() {
-        const tip = $('eveColTip');
-        if (tip) tip.hidden = true;
-    }
-
-    function showColTip(th) {
-        const text = th.getAttribute('data-col-tip') || '';
-        if (!text) { hideColTip(); return; }
-        let tip = $('eveColTip');
-        if (!tip) {
-            tip = document.createElement('div');
-            tip.id = 'eveColTip';
-            tip.className = 'eve-col-tip';
-            tip.setAttribute('role', 'tooltip');
-            document.body.appendChild(tip);
-        }
-        tip.textContent = text;
-        tip.hidden = false;
-        const rect = th.getBoundingClientRect();
-        const tipRect = tip.getBoundingClientRect();
-        let left = rect.left;
-        if (left + tipRect.width > window.innerWidth - 8) left = window.innerWidth - tipRect.width - 8;
-        if (left < 8) left = 8;
-        let top = rect.bottom + 6;
-        if (top + tipRect.height > window.innerHeight - 8) top = rect.top - tipRect.height - 6;
-        tip.style.left = `${Math.round(left)}px`;
-        tip.style.top = `${Math.round(top)}px`;
-    }
-
-    function bindColTips() {
-        const table = $('eveTable');
-        if (!table || table.dataset.colTipBound === '1') return;
-        table.dataset.colTipBound = '1';
-        table.addEventListener('mouseover', (e) => {
-            const th = e.target.closest('th.eve-head-name');
-            if (!th || !table.contains(th)) return;
-            showColTip(th);
-        });
-        table.addEventListener('mouseout', (e) => {
-            const th = e.target.closest('th.eve-head-name');
-            if (!th) return;
-            const next = e.relatedTarget;
-            if (next && th.contains(next)) return;
-            hideColTip();
-        });
-        $('eveTableScroll')?.addEventListener('scroll', hideColTip, { passive: true });
-        window.addEventListener('scroll', hideColTip, { passive: true });
-    }
-
     function bind() {
         bindMapModal();
         bindStatusModal();
-        bindColTips();
         $('eveColBtn')?.addEventListener('click', (e) => {
             e.stopPropagation();
             const menu = $('eveColMenu');

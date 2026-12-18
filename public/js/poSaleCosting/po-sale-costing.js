@@ -365,9 +365,9 @@
         buom: { api: 'BUOM / PurchaseOrderQuantityUnit', source: 'TEMPFIN / Z_QuotationZCostCom', desc: 'Base / order unit of measure (BUOM).' },
         quotation: { api: 'QuotationNo', source: 'Z_QuotationZCostCom', desc: 'Customer / sales quotation number (QuotationNo) linked to the sales order.' },
         fg_material_desc: {
-            api: 'styleDec',
+            api: 'OrderHeaderMaterial / StyleDescription',
             source: 'Z_QuotationZCostCom',
-            desc: 'FG Material Description = styleDec.',
+            desc: 'FG Material Description (order header material / style description).',
         },
         costing_quotation_no: { api: 'CostingQuotationNo', source: 'Z_QuotationZCostCom', desc: 'zCOST quotation number.' },
         zsection: { api: 'ZSECTION', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Costing section.' },
@@ -790,7 +790,7 @@
         { id: 'buom', label: 'BUOM', grp: 'zcost', desc: 'Budget UOM' },
         { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
         { id: 'porate', label: 'Actual PO Cost', numeric: true, grp: 'calc2', desc: 'Actual PO Cost (PO Rate)' },
-        { id: 'porate_inr', label: 'Actual PO Cost (INR)', numeric: true, grp: 'calc2', desc: 'Actual PO Cost × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
+        { id: 'porate_inr', label: 'Actual PO Rate (INR)', numeric: true, grp: 'calc2', desc: 'Actual PO Rate × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
         { id: 'status', label: 'Status', grp: 'calc2', desc: 'Validation Status' },
     ];
     const EXITING_GROUP_LABEL = {
@@ -4977,7 +4977,8 @@
         if (key === 'style') return String(r.style || r.fg_material || r.Style || '—');
         if (key === 'fg_material_desc') {
             return String(
-                r.styleDec || r.fg_material_desc || r.style_description || '—'
+                r.fg_material_desc || r.style_description || r.OrderHeaderMaterial
+                || r.style || r.fg_material || '—'
             );
         }
         if (key === 'so_qty' || key === 'fg_order_qty') {
@@ -5075,7 +5076,7 @@
         return raw === '' || raw == null ? '—' : String(raw);
     }
 
-    /** UOM divisor for Actual PO Cost (INR): GRO / GRS = 144, YD = 0.914, else 1. */
+    /** UOM divisor for Actual PO Rate (INR): GRO / GRS = 144, YD = 0.914, else 1. */
     function inrRateUom(r) {
         const set = [r?.buom, r?.ouom, r?.unit, r?.quoted_uom].map((u) => String(u || '').toUpperCase().trim());
         return set.find((u) => ['GRS', 'GRO', 'GR', 'YD', 'YDS', 'YARD'].includes(u)) || '';
@@ -5088,7 +5089,7 @@
         return 1;
     }
 
-    /** Actual PO Cost (INR) — Actual PO Cost × E.curr (CONVR); GRO ÷ 144, YD ÷ 0.914. */
+    /** Actual PO Rate (INR) — Actual PO Rate × E.curr (CONVR); GRO ÷ 144, YD ÷ 0.914. */
     function explainInrFor(key, r) {
         const convrRaw = Number(budgetConvRtDisplay(r));
         const eCurr = convrRaw > 0 ? convrRaw : 1;
@@ -5105,21 +5106,21 @@
                 ? `${money(tot)} ÷ ${qty(q)}${divTxt} × ${eTxt}`
                 : `${fmtStep(rate, 4)}${divTxt} × ${eTxt}`;
             return {
-                title: 'Actual PO Cost (INR)',
-                desc: 'Actual PO Cost in INR = Actual PO Cost × E.curr (CONVR). GRO ÷ 144, YD ÷ 0.914.',
-                formula: 'Actual PO Cost × E.curr (CONVR)  ·  GRO ÷ 144  ·  YD ÷ 0.914',
+                title: 'Actual PO Rate (INR)',
+                desc: 'Actual PO Rate in INR = Actual PO Rate × E.curr (CONVR). GRO ÷ 144, YD ÷ 0.914.',
+                formula: 'Actual PO Rate × E.curr (CONVR)  ·  GRO ÷ 144  ·  YD ÷ 0.914',
                 formulaLabel: 'UI COLUMNS',
                 example: 'Source: Z_QuotationZCostCom (NetPriceAmount / OrderQuantity) + ZCOSTI CONVR',
                 steps: [
-                    { label: 'UI columns', value: 'Actual PO Cost × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
-                    { label: 'Actual PO Cost (Total Value ÷ PO QTY)', value: fmtStep(rate, 4) },
+                    { label: 'UI columns', value: 'Actual PO Rate × E.curr (CONVR) · GRO ÷ 144 · YD ÷ 0.914' },
+                    { label: 'Actual PO Rate (Total Value ÷ PO QTY)', value: fmtStep(rate, 4) },
                     { label: 'Total Value', value: tot != null ? money(tot) : '—' },
                     { label: 'PO QTY', value: q != null ? qty(q) : '—' },
                     ...(div !== 1 ? [{ label: `UOM ${uomTxt}`, value: `÷ ${div}` }] : []),
                     { label: 'E.curr (CONVR)', value: eTxt },
                     { label: 'Formula with values', value: expr },
                 ],
-                resultLabel: 'Actual PO Cost (INR)',
+                resultLabel: 'Actual PO Rate (INR)',
                 resultExpr: `= ${expr} = ${val}`,
             };
         }
@@ -5809,8 +5810,8 @@
         ) || 0;
         const fgMat = String(r.style || r.fg_material || r.Style || '').trim();
         const fgMatDesc = String(
-            r.styleDec || r.fg_material_desc || r.style_description || ''
-        ).trim();
+            r.fg_material_desc || r.style_description || r.OrderHeaderMaterial || ''
+        ).trim() || fgMat;
         const fgQty = nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
         let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);
         if (fgBom === null || fgBom <= 0) {

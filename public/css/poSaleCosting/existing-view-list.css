@@ -929,6 +929,7 @@ button.psc-status-badge {
     font-size: 0.9rem;
     font-weight: 600;
     line-height: 1.5;
+    white-space: pre-line;
 }
 .evl-status-modal.is-valid .evl-status-reason {
     background: #f0fdf4;
@@ -1033,6 +1034,7 @@ button.psc-status-badge {
     font-size: 0.82rem;
     line-height: 1.45;
     color: #334155;
+    white-space: pre-line;
 }
 .evl-status-foot {
     display: flex;

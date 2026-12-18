@@ -4,13 +4,13 @@
  * DESCRIPTION : Existing View in-memory + session cache (list + validate once per reload)
  *
  * DSA: Hash Map keyed by PO digits — O(1) lookup on row click.
- * Persist to localStorage so a new Exiting tab can read the list validation without checking SAP again.
+ * Persist to sessionStorage so Exiting page can read without a second validate API.
  */
 (function (global) {
     'use strict';
 
     // v3: list cache must follow Released-only API (po_release_log); bump invalidates stale 60+ caches
-    const STORE_KEY = 'eve_validate_cache_v11';
+    const STORE_KEY = 'eve_validate_cache_v12';
     const LIST_KEY = 'eve_list_cache_v3';
     const memValidate = Object.create(null); // Map: poDigits → payload
     let memList = null; // { rows, matCat, fetchedAt, allPos }
@@ -141,24 +141,18 @@
             ?? nVal(r.expected_unit_cost);
     }
 
-    /** Same Actual PO Rate with Budget Consumption as the Exiting table. */
+    /** Same Actual PO Rate with Budget Consumption as the Exiting table: Actual PO Rate (INR) × Budget Consumption. */
     function actualRateWithBudgetCons(r) {
         const orderQty = Number(r.tot_poqty || r.order_qty || r.po_qty || 0) || 0;
-        const perRate = nVal(r.porate) ?? nVal(r.net_price) ?? 0;
+        const perRate = nVal(r.porate) ?? nVal(r.net_price);
         const lineNet = nVal(r.totvalue) ?? nVal(r.net_value) ?? nVal(r.net_price_amount) ?? nVal(r.so_wise_po_val);
         const totValue = (lineNet !== null && lineNet > 0)
             ? Number(lineNet.toFixed(2))
             : Number((Number(perRate || 0) * Number(orderQty || 0)).toFixed(2));
-        const convrRaw = nVal(r.budget_conv_rt) ?? nVal(r.convr);
-        const eCurr = convrRaw !== null && convrRaw > 0 ? convrRaw : 1;
         const poQtyForRate = Number(r.tot_poqty || r.po_qty || r.order_qty || orderQty || 0) || 0;
-        const rateFromValue = poQtyForRate > 0 ? totValue / poQtyForRate : (Number(perRate) || 0);
-        const uomSet = [r.buom, r.ouom, r.unit, r.quoted_uom].map((u) => String(u || '').toUpperCase().trim());
-        const rateDiv = uomSet.some((u) => u === 'GRS' || u === 'GRO' || u === 'GR') ? 144
-            : (uomSet.some((u) => u === 'YD' || u === 'YDS' || u === 'YARD') ? 0.914 : 1);
-        const poRateInr = Number(((rateFromValue / rateDiv) * eCurr).toFixed(4));
+        const actualPoCostInr = perRate != null ? perRate : 0;
         const budgetCons = nVal(r.gross) ?? nVal(r.budgeted_cons);
-        return Number((poRateInr * (budgetCons != null ? budgetCons : 0)).toFixed(4));
+        return Number((actualPoCostInr * (budgetCons != null ? budgetCons : 0)).toFixed(4));
     }
 
     /** Per-row status — same rule as the Exiting View badge. */
@@ -169,10 +163,11 @@
         if (needsMapping(r) || !hasCostingLink(r)) {
             return { key: 'mapping', label: 'Mapping Required', cls: 'is-mapping' };
         }
-        const reqBom = nVal(r.ReqBOMQuantity) ?? 0;
-        if (!(Number(reqBom) > 0)) {
-            return { key: 'review', label: 'Need to Review', cls: 'is-review' };
-        }
+
+        // const reqBom = nVal(r.ReqBOMQuantity) ?? 0;
+        // if (!(Number(reqBom) > 0)) {
+        //     return { key: 'review', label: 'Need to Review', cls: 'is-review' };
+        // }
         const shownActual = shown2(actualRateWithBudgetCons(r));
         const shownBudget = shown2(budgetCostPerGarment(r));
         if (shownBudget != null && shownBudget > 0 && shownActual != null) {
@@ -272,8 +267,6 @@
     /** Same sentences as the Exiting status reason, for one cached row. */
     function rowReason(r) {
         const status = rowStatusOf(r);
-        const reqBom = nVal(r.ReqBOMQuantity) ?? 0;
-        const qtyOk = Number(reqBom) > 0;
         const actual = shown2(actualRateWithBudgetCons(r));
         const budget = shown2(budgetCostPerGarment(r));
         const costKnown = actual != null && budget != null && budget > 0;
@@ -283,22 +276,15 @@
         let reason = status.label;
         if (status.key === 'mapping') {
             reason = 'Mapping Required because no zCOST costing line is linked.';
-        } else if (!qtyOk && costKnown && !costOk) {
-            reason = `Need to Review because ReqBOMQuantity is 0, and Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}.`;
-        } else if (!qtyOk) {
-            reason = costKnown
-                ? `Need to Review because ReqBOMQuantity is 0. Actual PO Rate with Budget Consumption ${actualText} is not higher than Budget Cost Per Garment ${budgetText}, and ReqBOMQuantity 0 still makes this row Need to Review.`
-                : 'Need to Review because ReqBOMQuantity is 0.';
         } else if (costKnown && !costOk) {
-            reason = `Need to Review because Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}. ReqBOMQuantity ${qtyText(reqBom)} is above 0.`;
+            reason = `Need to Review because Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}.`;
         } else if (costKnown) {
-            reason = `Valid because ReqBOMQuantity ${qtyText(reqBom)} is above 0, and Actual PO Rate with Budget Consumption ${actualText} is not higher than Budget Cost Per Garment ${budgetText}.`;
+            reason = `Valid because Actual PO Rate with Budget Consumption ${actualText} is not higher than Budget Cost Per Garment ${budgetText}.`;
         }
         return {
             label: rowLabel(r),
             status,
             reason,
-            qtyOk,
             costKnown,
             costOk,
         };
@@ -327,8 +313,7 @@
             .map(rowReason);
         const mappingRows = rows.filter((row) => row.status.key === 'mapping');
         const reviewRows = rows.filter((row) => row.status.key === 'review');
-        const qtyZeroRows = reviewRows.filter((row) => !row.qtyOk);
-        const costHighRows = reviewRows.filter((row) => row.qtyOk && row.costKnown && !row.costOk);
+        const costHighRows = reviewRows.filter((row) => row.costKnown && !row.costOk);
         const validRows = rows.filter((row) => row.status.key === 'ok');
         const key = counts.status === 'Valid' ? 'ok'
             : (counts.status === 'Mapping Required' ? 'mapping'
@@ -343,11 +328,10 @@
             hover = reason;
         } else if (key === 'review') {
             const parts = [];
-            if (qtyZeroRows.length) parts.push(`${plural(qtyZeroRows.length, 'row has', 'rows have')} ReqBOMQuantity 0`);
             if (costHighRows.length) {
                 parts.push(`${plural(costHighRows.length, 'row has', 'rows have')} Actual PO Rate with Budget Consumption higher than Budget Cost Per Garment`);
             }
-            const otherReview = reviewRows.length - qtyZeroRows.length - costHighRows.length;
+            const otherReview = reviewRows.length - costHighRows.length;
             if (otherReview > 0) parts.push(`${plural(otherReview, 'row needs', 'rows need')} review`);
             const validText = validRows.length
                 ? `${plural(validRows.length, 'row is', 'rows are')} Valid.`
@@ -355,7 +339,7 @@
             reason = `Need to Review because ${parts.join(', and ')}. ${validText} A PO stays Need to Review when any row fails.`;
             hover = `Need to Review because ${parts.join(', and ')}.`;
         } else if (key === 'ok') {
-            reason = `Valid because all ${plural(rows.length, 'row has', 'rows have')} ReqBOMQuantity above 0, and Actual PO Rate with Budget Consumption is not higher than Budget Cost Per Garment.`;
+            reason = `Valid because Actual PO Rate with Budget Consumption is not higher than Budget Cost Per Garment.`;
             hover = reason;
         } else {
             reason = `This PO is ${counts.status}.`;
@@ -370,13 +354,6 @@
                     ? `${plural(mappingRows.length, 'row is', 'rows are')} Mapping Required`
                     : `All ${plural(rows.length, 'row is', 'rows are')} linked`,
                 pass: mappingRows.length === 0,
-            },
-            {
-                label: 'ReqBOMQuantity must be above 0',
-                detail: qtyZeroRows.length
-                    ? `${plural(qtyZeroRows.length, 'row has', 'rows have')} ReqBOMQuantity 0`
-                    : `All ${plural(rows.length - mappingRows.length, 'linked row is', 'linked rows are')} above 0`,
-                pass: qtyZeroRows.length === 0,
             },
             {
                 label: 'Actual PO Rate with Budget Consumption must not be higher than Budget Cost Per Garment',
@@ -400,39 +377,9 @@
         };
     }
 
-    function readShared(key) {
-        try {
-            const local = localStorage.getItem(key);
-            if (local) return local;
-            // Older tabs stored this in sessionStorage. Copy it once so a new tab can read it.
-            const session = sessionStorage.getItem(key);
-            if (session) {
-                try { localStorage.setItem(key, session); } catch (_) { /* quota */ }
-                return session;
-            }
-        } catch (_) { /* ignore */ }
-        return null;
-    }
-
-    function writeShared(key, value) {
-        try {
-            localStorage.setItem(key, value);
-        } catch (_) {
-            // Quota exceeded — keep memory only
-        }
-        try {
-            sessionStorage.setItem(key, value);
-        } catch (_) { /* ignore */ }
-    }
-
-    function removeShared(key) {
-        try { localStorage.removeItem(key); } catch (_) { /* ignore */ }
-        try { sessionStorage.removeItem(key); } catch (_) { /* ignore */ }
-    }
-
     function readStore() {
         try {
-            const raw = readShared(STORE_KEY);
+            const raw = sessionStorage.getItem(STORE_KEY);
             const obj = raw ? JSON.parse(raw) : {};
             return obj && typeof obj === 'object' ? obj : {};
         } catch (_) {
@@ -441,7 +388,11 @@
     }
 
     function writeStore(map) {
-        writeShared(STORE_KEY, JSON.stringify(map));
+        try {
+            sessionStorage.setItem(STORE_KEY, JSON.stringify(map));
+        } catch (_) {
+            // Quota exceeded — keep memory only
+        }
     }
 
     function getValidate(po) {
@@ -525,7 +476,7 @@
         memList = payload;
         try {
             // List rows only (small) — full validate stays in STORE_KEY
-            writeShared(LIST_KEY, JSON.stringify({
+            sessionStorage.setItem(LIST_KEY, JSON.stringify({
                 rows: payload.rows || [],
                 matCat: payload.matCat || 'all',
                 allPos: payload.allPos || [],
@@ -538,7 +489,7 @@
     function getListCache() {
         if (memList) return memList;
         try {
-            const raw = readShared(LIST_KEY);
+            const raw = sessionStorage.getItem(LIST_KEY);
             const obj = raw ? JSON.parse(raw) : null;
             if (obj && Array.isArray(obj.rows)) {
                 memList = obj;
@@ -551,8 +502,10 @@
     function clearAll() {
         Object.keys(memValidate).forEach((k) => { delete memValidate[k]; });
         memList = null;
-        removeShared(STORE_KEY);
-        removeShared(LIST_KEY);
+        try {
+            sessionStorage.removeItem(STORE_KEY);
+            sessionStorage.removeItem(LIST_KEY);
+        } catch (_) { /* ignore */ }
     }
 
     /** Chunk array into batches of size n — for parallel bulk validate. */
