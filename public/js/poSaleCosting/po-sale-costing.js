@@ -365,9 +365,9 @@
         buom: { api: 'BUOM / PurchaseOrderQuantityUnit', source: 'TEMPFIN / Z_QuotationZCostCom', desc: 'Base / order unit of measure (BUOM).' },
         quotation: { api: 'QuotationNo', source: 'Z_QuotationZCostCom', desc: 'Customer / sales quotation number (QuotationNo) linked to the sales order.' },
         fg_material_desc: {
-            api: 'OrderHeaderMaterial / StyleDescription',
+            api: 'styleDec',
             source: 'Z_QuotationZCostCom',
-            desc: 'FG Material Description (order header material / style description).',
+            desc: 'FG Material Description = styleDec.',
         },
         costing_quotation_no: { api: 'CostingQuotationNo', source: 'Z_QuotationZCostCom', desc: 'zCOST quotation number.' },
         zsection: { api: 'ZSECTION', source: 'ZCOSTI / ZCOSTIT / ZCOSTIP / ZCOSTIS', desc: 'Costing section.' },
@@ -4977,8 +4977,7 @@
         if (key === 'style') return String(r.style || r.fg_material || r.Style || '—');
         if (key === 'fg_material_desc') {
             return String(
-                r.fg_material_desc || r.style_description || r.OrderHeaderMaterial
-                || r.style || r.fg_material || '—'
+                r.styleDec || r.StyleDec || r.fg_material_desc || r.style_description || '—'
             );
         }
         if (key === 'so_qty' || key === 'fg_order_qty') {
@@ -5810,7 +5809,7 @@
         ) || 0;
         const fgMat = String(r.style || r.fg_material || r.Style || '').trim();
         const fgMatDesc = String(
-            r.fg_material_desc || r.style_description || r.OrderHeaderMaterial || ''
+            r.styleDec || r.StyleDec || r.fg_material_desc || r.style_description || ''
         ).trim() || fgMat;
         const fgQty = nVal(r.so_qty) ?? nVal(r.prwise_so_qty) ?? nVal(r.sale_order_quantity) ?? 0;
         let fgBom = nVal(r.fg_head_qty) ?? nVal(r.FG_HEAD_QTY) ?? nVal(r.fg_qty_bom);

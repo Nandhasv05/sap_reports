@@ -272,6 +272,10 @@
         if (!hasLink || st.includes('MAP') || st.includes('NOT_MATCH') || st.includes('UNMATCH')) {
             return { key: 'mapping', label: 'Mapping Required', cls: 'is-mapping' };
         }
+        const reqBom = nVal(r?.ReqBOMQuantity) ?? nVal(r?.reqqty) ?? nVal(r?.req_bom_quantity) ?? 0;
+        if (!(Number(reqBom) > 0)) {
+            return { key: 'review', label: 'Need to Review', cls: 'is-review' };
+        }
         if (st.includes('REVIEW') || st.includes('NEED') || st.includes('FAIL')) {
             return { key: 'review', label: 'Need to Review', cls: 'is-review' };
         }
@@ -285,7 +289,7 @@
         return Math.round((Math.abs(x) + 1e-9) * 100) / 100 * (x < 0 ? -1 : 1);
     };
 
-    /** Need to Review when Actual PO Rate with Budget Consumption is above Budget Cost Per Garment. */
+    /** Need to Review when ReqBOMQuantity is 0, or Actual PO Rate with Budget Consumption is above Budget Cost Per Garment. */
     function statusOf(r, all, poFallback) {
         return metrics(r, all || [r], poFallback).status;
     }
@@ -293,6 +297,8 @@
     function statusReason(r, all, poFallback) {
         const m = metrics(r, all, poFallback);
         const st = m.status || { key: 'review', label: 'Need to Review' };
+        const reqBom = nVal(r.ReqBOMQuantity) ?? nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
+        const reqBomOk = Number(reqBom) > 0;
         const actual = shown2(m.poRateBudgetConv);
         const budget = shown2(m.budgetTotalInr);
         const actualText = actual != null ? fix2(actual) : '—';
@@ -300,6 +306,11 @@
         const costKnown = actual != null && budget != null && budget > 0;
         const costOk = costKnown && actual <= budget;
         const checks = [
+            {
+                label: 'ReqBOMQuantity must be above 0',
+                detail: `ReqBOMQuantity is ${qty(reqBom)}`,
+                pass: reqBomOk,
+            },
             {
                 label: 'Actual PO Rate with Budget Consumption must not be higher than Budget Cost Per Garment',
                 detail: costKnown
@@ -311,6 +322,8 @@
         let reason = st.label;
         if (st.key === 'mapping') {
             reason = 'This row is Mapping Required because no zCOST costing line is linked.';
+        } else if (!reqBomOk) {
+            reason = `Need to Review because ReqBOMQuantity is ${qty(reqBom)}.`;
         } else if (costKnown && !costOk) {
             reason = `Need to Review because Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}.`;
         } else if (costKnown) {
@@ -395,7 +408,7 @@
             saleOrder: String(r.salordno || r.sales_order || '').trim(),
             quotation: String(r.quotation || r.quotation_no || '').trim(),
             fgMat: String(r.style || r.fg_material || '').trim(),
-            fgMatDesc: String(r.fg_material_desc || r.style_description || r.style || '').trim(),
+            fgMatDesc: String(r.styleDec || r.StyleDec || r.fg_material_desc || r.style_description || '').trim(),
             fgQty, fgBom, reqBom, reqFactor, reqBomShown, cons, totalReq,
             poMat,
             poDesc: String(r.mat_desc || r.material_desc || r.description || r.maktx || '').trim(),
@@ -436,12 +449,17 @@
             out.budgetTotal = 0;
             out.actualTotal = 0;
         } else {
-            const shownActual = shown2(out.poRateBudgetConv);
-            const shownBudget = shown2(out.budgetTotalInr);
-            if (shownBudget != null && shownBudget > 0 && shownActual != null) {
-                out.status = shownActual > shownBudget
-                    ? { key: 'review', label: 'Need to Review', cls: 'is-review' }
-                    : { key: 'ok', label: 'Valid', cls: 'is-valid' };
+            const reqBom = nVal(r.ReqBOMQuantity) ?? nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
+            if (!(Number(reqBom) > 0)) {
+                out.status = { key: 'review', label: 'Need to Review', cls: 'is-review' };
+            } else {
+                const shownActual = shown2(out.poRateBudgetConv);
+                const shownBudget = shown2(out.budgetTotalInr);
+                if (shownBudget != null && shownBudget > 0 && shownActual != null) {
+                    out.status = shownActual > shownBudget
+                        ? { key: 'review', label: 'Need to Review', cls: 'is-review' }
+                        : { key: 'ok', label: 'Valid', cls: 'is-valid' };
+                }
             }
         }
         return out;
@@ -713,7 +731,7 @@
         salordno: { api: 'SalesOrderReference', source: 'Z_QuotationZCostCom', desc: 'Sales order number.' },
         quotation: { api: 'QuotationNo', source: 'Z_QuotationZCostCom', desc: 'Customer / sales quotation number.' },
         style: { api: 'style', source: 'Z_QuotationZCostCom', desc: 'FG Material / style code from sales order.' },
-        fg_material_desc: { api: 'OrderHeaderMaterial / StyleDescription', source: 'Z_QuotationZCostCom', desc: 'FG Material Description.' },
+        fg_material_desc: { api: 'styleDec', source: 'Z_QuotationZCostCom', desc: 'FG Material Description = styleDec.' },
         so_qty: { api: 'SaleOrderQuantity', source: 'Z_QuotationZCostCom', desc: 'Sales order quantity (garment qty).' },
         fg_qty_bom: { api: 'FG_HEAD_QTY', source: 'Z_QuotationZCostCom / TEMPFIN', desc: 'FG QTY (BOM) = FG_HEAD_QTY.' },
         material: { api: 'Material', source: 'Z_QuotationZCostCom', desc: 'Material number.' },
@@ -744,7 +762,7 @@
         po_value: { api: 'NetPriceAmount × ReqBOMQuantity ÷ Σ ReqBOMQuantity', source: 'Derived from Z_QuotationZCostCom', desc: 'PO Value = SO Wise PO Value (share of PO line Amount for this sale order).' },
         budget_total: { api: 'TOTALINR × Total Req.Qty', source: 'Derived (ZCOSTI + BOM)', desc: 'Budget = Budget Cost Per Garment × Total Req.Qty.' },
         actual_total: { api: 'Actual cost × CONVR × SO Wise QTY', source: 'Derived (PO + ZCOSTI)', desc: 'Actual Total = Actual Cost (INR) × SO Wise QTY.' },
-        status: { api: 'Actual PO Rate with Budget Consumption ≤ Budget Cost Per Garment → Valid', source: 'Derived', desc: 'Need to Review when Actual PO Rate with Budget Consumption is above Budget Cost Per Garment.' },
+        status: { api: 'ReqBOMQuantity > 0 and Actual PO Rate with Budget Consumption ≤ Budget Cost Per Garment → Valid', source: 'Derived', desc: 'Need to Review when ReqBOMQuantity is 0, or Actual PO Rate with Budget Consumption is above Budget Cost Per Garment.' },
     };
 
     /** Derived cells: formula written with the table's own column headers. */
@@ -1068,12 +1086,17 @@
             case 'status': {
                 const b = shown2(m.budgetTotalInr);
                 const a = shown2(m.poRateBudgetConv);
+                const reqBom = nVal(r.ReqBOMQuantity) ?? nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? m.reqBom ?? 0;
                 const inputs = [
+                    inp('ReqBOMQuantity', qty(reqBom)),
                     inp('Actual PO Rate with Budget Consumption', a != null ? fix2(a) : '—'),
                     inp('Budget Cost Per Garment', b != null ? fix2(b) : '—'),
                 ];
                 if (m.status.key === 'mapping') {
                     return { inputs, expr: 'No zCOST costing line linked → Mapping Required' };
+                }
+                if (!(Number(reqBom) > 0)) {
+                    return { inputs, expr: `ReqBOMQuantity ${qty(reqBom)} → Need to Review` };
                 }
                 if (a != null && b != null && b > 0) {
                     return { inputs, expr: a > b ? `${fix2(a)} > ${fix2(b)} → Need to Review` : `${fix2(a)} ≤ ${fix2(b)} → Valid` };

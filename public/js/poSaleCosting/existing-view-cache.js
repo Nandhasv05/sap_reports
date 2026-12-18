@@ -10,7 +10,7 @@
     'use strict';
 
     // v3: list cache must follow Released-only API (po_release_log); bump invalidates stale 60+ caches
-    const STORE_KEY = 'eve_validate_cache_v12';
+    const STORE_KEY = 'eve_validate_cache_v13';
     const LIST_KEY = 'eve_list_cache_v3';
     const memValidate = Object.create(null); // Map: poDigits → payload
     let memList = null; // { rows, matCat, fetchedAt, allPos }
@@ -164,10 +164,10 @@
             return { key: 'mapping', label: 'Mapping Required', cls: 'is-mapping' };
         }
 
-        // const reqBom = nVal(r.ReqBOMQuantity) ?? 0;
-        // if (!(Number(reqBom) > 0)) {
-        //     return { key: 'review', label: 'Need to Review', cls: 'is-review' };
-        // }
+        const reqBom = nVal(r.ReqBOMQuantity) ?? nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
+        if (!(Number(reqBom) > 0)) {
+            return { key: 'review', label: 'Need to Review', cls: 'is-review' };
+        }
         const shownActual = shown2(actualRateWithBudgetCons(r));
         const shownBudget = shown2(budgetCostPerGarment(r));
         if (shownBudget != null && shownBudget > 0 && shownActual != null) {
@@ -267,6 +267,8 @@
     /** Same sentences as the Exiting status reason, for one cached row. */
     function rowReason(r) {
         const status = rowStatusOf(r);
+        const reqBom = nVal(r.ReqBOMQuantity) ?? nVal(r.reqqty) ?? nVal(r.req_bom_quantity) ?? 0;
+        const reqBomOk = Number(reqBom) > 0;
         const actual = shown2(actualRateWithBudgetCons(r));
         const budget = shown2(budgetCostPerGarment(r));
         const costKnown = actual != null && budget != null && budget > 0;
@@ -276,6 +278,8 @@
         let reason = status.label;
         if (status.key === 'mapping') {
             reason = 'Mapping Required because no zCOST costing line is linked.';
+        } else if (!reqBomOk) {
+            reason = `Need to Review because ReqBOMQuantity is ${qtyText(reqBom)}.`;
         } else if (costKnown && !costOk) {
             reason = `Need to Review because Actual PO Rate with Budget Consumption ${actualText} is higher than Budget Cost Per Garment ${budgetText}.`;
         } else if (costKnown) {
@@ -285,6 +289,7 @@
             label: rowLabel(r),
             status,
             reason,
+            reqBomOk,
             costKnown,
             costOk,
         };
@@ -327,19 +332,23 @@
             }
             hover = reason;
         } else if (key === 'review') {
+            const reqBomZeroRows = reviewRows.filter((row) => row.reqBomOk === false);
             const parts = [];
+            if (reqBomZeroRows.length) {
+                parts.push(`${plural(reqBomZeroRows.length, 'row has', 'rows have')} ReqBOMQuantity 0`);
+            }
             if (costHighRows.length) {
                 parts.push(`${plural(costHighRows.length, 'row has', 'rows have')} Actual PO Rate with Budget Consumption higher than Budget Cost Per Garment`);
             }
-            const otherReview = reviewRows.length - costHighRows.length;
+            const otherReview = reviewRows.length - reqBomZeroRows.length - costHighRows.length;
             if (otherReview > 0) parts.push(`${plural(otherReview, 'row needs', 'rows need')} review`);
             const validText = validRows.length
                 ? `${plural(validRows.length, 'row is', 'rows are')} Valid.`
                 : 'No row is Valid.';
-            reason = `Need to Review because ${parts.join(', and ')}. ${validText} A PO stays Need to Review when any row fails.`;
-            hover = `Need to Review because ${parts.join(', and ')}.`;
+            reason = `Need to Review because ${parts.join(', and ') || 'one or more rows failed'}. ${validText} A PO stays Need to Review when any row fails.`;
+            hover = `Need to Review because ${parts.join(', and ') || 'one or more rows failed'}.`;
         } else if (key === 'ok') {
-            reason = `Valid because Actual PO Rate with Budget Consumption is not higher than Budget Cost Per Garment.`;
+            reason = `Valid because ReqBOMQuantity is above 0 and Actual PO Rate with Budget Consumption is not higher than Budget Cost Per Garment.`;
             hover = reason;
         } else {
             reason = `This PO is ${counts.status}.`;

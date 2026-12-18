@@ -1388,17 +1388,11 @@ class PoCostValidationService
                 $consumptionQty = $this->consumptionQty($row);
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
                 $fgMaterialDesc = trim((string) (
-                    $row['OrderHeaderMaterial']
-                    ?? $row['ORDERHEADERMATERIAL']
-                    ?? $row['FgMaterialDesc']
-                    ?? $row['FGMaterialDescription']
-                    ?? $row['StyleDescription']
-                    ?? $row['style_description']
+                    $row['styleDec']
+                    ?? $row['StyleDec']
+                    ?? $row['STYLEDEC']
                     ?? ''
                 ));
-                if ($fgMaterialDesc === '' && $style !== '') {
-                    $fgMaterialDesc = $style;
-                }
 
                 $itemsMap[$rowKey] = [
                     'item'               => $itemNo,
@@ -1439,6 +1433,7 @@ class PoCostValidationService
                     'ConsumptionQTY'     => $consumptionQty,
                     'reqqty'             => $reqQty,
                     'style'              => $style,
+                    'styleDec'           => $fgMaterialDesc,
                     'fg_material_desc'   => $fgMaterialDesc,
                     'style_description'  => $fgMaterialDesc,
                 ];
@@ -1454,12 +1449,9 @@ class PoCostValidationService
                 $consumptionQty = $this->consumptionQty($row);
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
                 $fgMaterialDesc = trim((string) (
-                    $row['OrderHeaderMaterial']
-                    ?? $row['ORDERHEADERMATERIAL']
-                    ?? $row['FgMaterialDesc']
-                    ?? $row['FGMaterialDescription']
-                    ?? $row['StyleDescription']
-                    ?? $row['style_description']
+                    $row['styleDec']
+                    ?? $row['StyleDec']
+                    ?? $row['STYLEDEC']
                     ?? ''
                 ));
                 if (($itemsMap[$rowKey]['so_qty'] ?? 0) <= 0 && $soQty > 0) {
@@ -1479,6 +1471,7 @@ class PoCostValidationService
                     $itemsMap[$rowKey]['style'] = $style;
                 }
                 if (($itemsMap[$rowKey]['fg_material_desc'] ?? '') === '' && $fgMaterialDesc !== '') {
+                    $itemsMap[$rowKey]['styleDec'] = $fgMaterialDesc;
                     $itemsMap[$rowKey]['fg_material_desc'] = $fgMaterialDesc;
                     $itemsMap[$rowKey]['style_description'] = $fgMaterialDesc;
                 }
@@ -2094,14 +2087,13 @@ class PoCostValidationService
         $fgHeadQty = (float) ($item['fg_head_qty'] ?? $item['FG_HEAD_QTY'] ?? $item['FgHeadQty'] ?? 0);
         $style = (string) ($item['style'] ?? '');
         $fgMaterialDesc = trim((string) (
-            $item['fg_material_desc']
+            $item['styleDec']
+            ?? $item['StyleDec']
+            ?? $item['STYLEDEC']
+            ?? $item['fg_material_desc']
             ?? $item['style_description']
-            ?? $item['OrderHeaderMaterial']
             ?? ''
         ));
-        if ($fgMaterialDesc === '' && $style !== '') {
-            $fgMaterialDesc = $style;
-        }
 
         $gross = isset($match['gross']) && $match['gross'] !== null ? (float) $match['gross'] : null;
         $net = isset($match['net']) && $match['net'] !== null ? (float) $match['net'] : null;
@@ -2231,6 +2223,7 @@ class PoCostValidationService
             'sales_order'         => $sos[0] ?? '',
             'sales_orders'        => $sos,
             'style'               => $style,
+            'styleDec'            => $fgMaterialDesc,
             'fg_material_desc'    => $fgMaterialDesc,
             'style_description'   => $fgMaterialDesc,
             'material'            => $material,
