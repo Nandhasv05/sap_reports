@@ -772,6 +772,7 @@ $pcbCurrentUserEmail = trim((string) (
     'presetDates'        => $presetDates,
     'dataUrl'            => url('purchase-order/data'),
     'validateUrl'        => url('purchase-order/validate'),
+    'validateBulkUrl'    => url('posalecosting/validate-bulk'),
     'manualMapUrl'       => url('purchase-order/manual-map'),
     'pdfUrl'             => url('purchase-order/pdf'),
     'passPoUrl'          => url('purchase-order/pass'),

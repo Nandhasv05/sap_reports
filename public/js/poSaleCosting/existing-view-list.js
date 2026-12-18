@@ -367,8 +367,22 @@
         const label = $('evlRuntimeText');
         if (wrap) wrap.hidden = !text;
         if (label) label.textContent = text || 'Validating…';
-        if (text) setBusy(true, 'Validating purchase orders', text, pct == null ? 0 : pct);
-        else if (!fetching) setBusy(false);
+        // Inline banner only — never re-open the full-page busy modal after the list is visible
+        const bar = $('evlBusyBar');
+        if (bar && text && pct != null) {
+            bar.parentElement.hidden = false;
+            bar.style.width = Math.max(4, Math.min(100, pct)) + '%';
+        }
+    }
+
+    function yieldToUi() {
+        return new Promise((resolve) => {
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => setTimeout(resolve, 0));
+            } else {
+                setTimeout(resolve, 0);
+            }
+        });
     }
 
     function render() {
@@ -402,7 +416,8 @@
                     <td class="num">${start + i + 1}</td>
                     <td>${statusBadge(r._validation_status, r.purchase_order)}</td>
                     <td><a class="pcb-po-link" href="${esc(exitingHref(r.purchase_order))}"
-                           data-po="${esc(r.purchase_order)}" title="Open Exiting view (cached)">${esc(r.purchase_order)}</a></td>
+                           data-po="${esc(r.purchase_order)}" target="_blank" rel="noopener noreferrer"
+                           title="Open Exiting view in new tab">${esc(r.purchase_order)}</a></td>
                     <td>${esc(fmtDate(r.po_date))}</td>
                     <td>${matBadge(r._mat_label)}</td>
                     <td>${dash(r.brand_name)}</td>
@@ -498,33 +513,47 @@
         return results;
     }
 
-    /** Validate all missing POs once — parallel chunks (DSA batching). */
+    /** Prefer POs on the visible page so badges fill first, then the rest. */
+    function prioritizeVisiblePos(need) {
+        const visible = new Set(
+            pageSlice().map((r) => Cache.digits(r.purchase_order)).filter(Boolean)
+        );
+        const first = [];
+        const rest = [];
+        need.forEach((po) => (visible.has(po) ? first : rest).push(po));
+        return first.concat(rest);
+    }
+
+    /** Validate missing POs in the background — list stays interactive (no full-page modal). */
     async function validateAllOnce(posList) {
-        const need = [...new Set(
+        const need = prioritizeVisiblePos([...new Set(
             (posList || [])
                 .map((p) => Cache.digits(p))
                 .filter((po) => po && !Cache.hasValidate(po))
-        )];
+        )]);
         if (!need.length) {
             syncStatusesFromCache();
             applyFilter();
             return;
         }
         validating = true;
+        // List is already shown — keep the page usable; only the inline runtime banner updates
+        setBusy(false);
         setRuntime(`Validating ${need.length} PO(s)…`, 0);
-        render();
         const mat = selectedMat();
-        const batches = Cache.chunk(need, 20);
+        // Smaller chunks so each HTTP call finishes sooner and the UI can paint between waves
+        const batches = Cache.chunk(need, 8);
+        let doneN = 0;
         try {
-            // Run up to 3 batches in parallel for speed
-            const concurrency = 3;
+            const concurrency = 2;
             for (let i = 0; i < batches.length; i += concurrency) {
                 const wave = batches.slice(i, i + concurrency);
                 await Promise.all(wave.map((batch) => validateChunk(batch, mat).catch(() => ({}))));
+                doneN = Math.min(need.length, doneN + wave.reduce((n, b) => n + b.length, 0));
                 syncStatusesFromCache();
                 applyFilter();
-                const doneN = Math.min(need.length, (i + concurrency) * 20);
                 setRuntime(`Validated ${doneN} / ${need.length}…`, (doneN / need.length) * 100);
+                await yieldToUi();
             }
         } catch (err) {
             console.warn(err);
@@ -611,7 +640,9 @@
             showList();
             syncStatusesFromCache();
             applyFilter();
-            // One-time bulk validate into Hash Map — row clicks reuse this
+            // Show rows as soon as the list API returns; validate badges in the background
+            fetching = false;
+            setBusy(false);
             void validateAllOnce(allPos);
         } catch (err) {
             allRows = [];
@@ -625,7 +656,7 @@
             }
         } finally {
             fetching = false;
-            if (!validating) setBusy(false);
+            setBusy(false);
             try {
                 if (window.evolvLoader?.hide) window.evolvLoader.hide();
             } catch (_) { /* ignore */ }
@@ -635,8 +666,8 @@
     function openExiting(po) {
         const clean = Cache.digits(po);
         if (!clean) return;
-        // Prefer cached validation — Exiting page reads ExistingViewCache (no API if hit)
-        window.location.href = exitingHref(clean);
+        // Exiting view in a new tab (Classic list stays open)
+        window.open(exitingHref(clean), '_blank', 'noopener,noreferrer');
     }
 
     function bindLookup() {
@@ -853,11 +884,8 @@
                 openStatusReason(statusBtn.getAttribute('data-status-po'));
                 return;
             }
-            const a = e.target.closest('a.pcb-po-link');
-            if (a) {
-                e.preventDefault();
-                openExiting(a.getAttribute('data-po'));
-            }
+            // PO number link uses target="_blank" — let the browser open Exiting in a new tab
+            if (e.target.closest('a.pcb-po-link')) return;
         });
         bindStatusReason();
     }

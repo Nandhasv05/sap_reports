@@ -2671,6 +2671,42 @@
         if (validateQueue.length) void drainValidateQueue();
     }
 
+    function chunkPos(arr, size) {
+        const out = [];
+        const n = Math.max(1, size | 0);
+        for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+        return out;
+    }
+
+    function yieldToUi() {
+        return new Promise((resolve) => {
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => setTimeout(resolve, 0));
+            } else {
+                setTimeout(resolve, 0);
+            }
+        });
+    }
+
+    function applyBulkValidateResult(po, data) {
+        const poKey = String(po || '');
+        if (!poKey || !data) return;
+        const bare = poKey.replace(/^0+/, '') || poKey;
+        data._validated_at = data._validated_at || new Date().toLocaleString('en-IN');
+        data._validated_by = data._validated_by || currentUserName() || '—';
+        itemCache[poKey] = data;
+        if (bare && bare !== poKey) itemCache[bare] = data;
+        const rollup = costingListStatusFromRecords(Array.isArray(data.records) ? data.records : []);
+        writeCostStatusForPo(poKey, {
+            status: rollup.status,
+            passed: rollup.passed,
+            review: rollup.review,
+            mapping: rollup.mapping,
+        });
+        syncRow(poKey);
+    }
+
+    /** Prefer chunked validate-bulk (one HTTP for many POs); fall back to per-PO workers. */
     async function drainValidateQueue() {
         if (runtimeRunning) return;
         if (!validateQueue.length) {
@@ -2688,35 +2724,106 @@
         showSpinner(false);
         setRuntimeStatus(true, `Validating 0/${startedWith}`);
 
-        const workers = Array.from({ length: Math.min(RUNTIME_CONCURRENCY, Math.max(1, validateQueue.length)) }, async () => {
-            while (token === runtimeToken) {
+        const bulkUrl = String(cfg.validateBulkUrl || '').trim();
+        if (bulkUrl) {
+            const need = [];
+            while (validateQueue.length) {
                 const po = validateQueue.shift();
-                if (!po) return;
-                if (itemCache[po]) {
-                    done++;
+                if (!po || itemCache[po]) {
+                    if (po && itemCache[po]) done++;
                     continue;
                 }
-                try {
-                    await validateOne(po);
-                    if (token !== runtimeToken) return;
-                    syncRow(po);
-                } catch (err) {
-                    fail++;
-                }
-                done++;
-                if (token !== runtimeToken) return;
-                const remaining = validateQueue.length;
-                const total = done + remaining;
-                setRuntimeStatus(true, `Validating ${done}/${total}`);
-                if (done % 2 === 0 || remaining === 0 || pageRows().some((r) => r.purchase_order === po)) {
-                    fillKpis();
-                    renderTable();
-                    if (activePo === po) renderDrill(po);
-                }
+                need.push(po);
             }
-        });
+            const batches = chunkPos(need, 8);
+            for (let i = 0; i < batches.length; i += 1) {
+                if (token !== runtimeToken) return;
+                const batch = batches[i];
+                try {
+                    const res = await fetch(bulkUrl, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        body: JSON.stringify({
+                            pos: batch,
+                            mat_cat: selectedMat(),
+                            mode: 'validated',
+                        }),
+                    });
+                    const json = await res.json().catch(() => null);
+                    if (token !== runtimeToken) return;
+                    if (!res.ok || !json || json.success === false) {
+                        throw new Error(json?.message || json?.error || 'Bulk validation failed');
+                    }
+                    const results = json.data?.results && typeof json.data.results === 'object'
+                        ? json.data.results
+                        : {};
+                    batch.forEach((po) => {
+                        const row = results[po] || results[String(po).replace(/^0+/, '')] || null;
+                        if (row && row.data) {
+                            applyBulkValidateResult(po, row.data);
+                            if (row.success !== false) done += 1;
+                            else fail += 1;
+                        } else {
+                            fail += 1;
+                        }
+                    });
+                } catch (_) {
+                    // Fall back to single-PO validate for this batch
+                    for (const po of batch) {
+                        if (token !== runtimeToken) return;
+                        try {
+                            await validateOne(po);
+                            syncRow(po);
+                            done += 1;
+                        } catch (err) {
+                            fail += 1;
+                        }
+                    }
+                }
+                const total = startedWith;
+                setRuntimeStatus(true, `Validating ${Math.min(total, done + fail)}/${total}`);
+                fillKpis();
+                renderTable();
+                if (activePo && itemCache[activePo]) renderDrill(activePo);
+                await yieldToUi();
+            }
+        } else {
+            const workers = Array.from({ length: Math.min(RUNTIME_CONCURRENCY, Math.max(1, validateQueue.length)) }, async () => {
+                while (token === runtimeToken) {
+                    const po = validateQueue.shift();
+                    if (!po) return;
+                    if (itemCache[po]) {
+                        done++;
+                        continue;
+                    }
+                    try {
+                        await validateOne(po);
+                        if (token !== runtimeToken) return;
+                        syncRow(po);
+                    } catch (err) {
+                        fail++;
+                    }
+                    done++;
+                    if (token !== runtimeToken) return;
+                    const remaining = validateQueue.length;
+                    const total = done + remaining;
+                    setRuntimeStatus(true, `Validating ${done}/${total}`);
+                    if (done % 2 === 0 || remaining === 0 || pageRows().some((r) => r.purchase_order === po)) {
+                        fillKpis();
+                        renderTable();
+                        if (activePo === po) renderDrill(po);
+                    }
+                }
+            });
+            await Promise.all(workers);
+        }
 
-        await Promise.all(workers);
         if (token !== runtimeToken) return;
 
         runtimeRunning = false;

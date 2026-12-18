@@ -1332,22 +1332,39 @@
         return bySo;
     }
 
+    /** CUM PO VALUE = SAP CumulativePO_QTY, once per PO item inside the material group. */
+    function soCumPoValue(rows) {
+        const seen = new Set();
+        let sum = 0;
+        (rows || []).forEach((r) => {
+            const item = String(r.poitem || r.po_item || r.item || '').trim();
+            const mat = String(r.material || '').trim();
+            const key = `${item}|${mat}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            const n = Number(r.CumulativePO_QTY ?? r.cumulative_po_qty);
+            if (Number.isFinite(n)) sum += n;
+        });
+        return Number(sum.toFixed(2));
+    }
+
     function soTableHtml(so, groups, accepted) {
-        let sumPo = 0; let sumBud = 0; let sumAct = 0;
-        const rows = Array.from(groups.entries()).map(([name, rows]) => {
-            const t = T.footerTotals(rows, records, cfg.startPo);
+        let sumCum = 0; let sumPo = 0; let sumBud = 0; let sumAct = 0;
+        const rows = Array.from(groups.entries()).map(([name, groupRows]) => {
+            const t = T.footerTotals(groupRows, records, cfg.startPo);
+            const cum = soCumPoValue(groupRows);
             const po = Number(t.soWiseVal) || 0;
             const bud = Number(t.budgetTotal) || 0;
             const act = Number(t.actualTotal) || 0;
-            sumPo += po; sumBud += bud; sumAct += act;
-            return `<tr><td>${esc(name)}</td><td class="num">${T.money(0)}</td><td class="num">${T.money(po)}</td>
+            sumCum += cum; sumPo += po; sumBud += bud; sumAct += act;
+            return `<tr><td>${esc(name)}</td><td class="num">${T.money(cum)}</td><td class="num">${T.money(po)}</td>
                 <td class="num">${T.money(bud)}</td><td class="num">${T.money(act)}</td><td class="c">${accepted ? 'Y' : 'N'}</td></tr>`;
         }).join('');
         return `<table class="eve-so-table">
             <thead><tr><th>MAT GROUP</th><th class="num">CUM PO VALUE</th><th class="num">CURR PO VAL</th>
                 <th class="num">BUDGET TOTAL (INR)</th><th class="num">ACTUAL TOTAL (INR)</th><th class="c">STATUS</th></tr></thead>
             <tbody>${rows}</tbody>
-            <tfoot><tr><td>TOTAL</td><td class="num">${T.money(0)}</td><td class="num">${T.money(sumPo)}</td>
+            <tfoot><tr><td>TOTAL</td><td class="num">${T.money(sumCum)}</td><td class="num">${T.money(sumPo)}</td>
                 <td class="num">${T.money(sumBud)}</td><td class="num">${T.money(sumAct)}</td><td class="c">${accepted ? 'Y' : 'N'}</td></tr></tfoot>
         </table>`;
     }

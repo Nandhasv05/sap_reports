@@ -10,14 +10,15 @@ sap_reports_require_controller('ReportsController');
 
 class PoSaleCostingController extends ReportsController
 {
-    /** Released PO page OR Classic View — shared list / validate-bulk APIs. */
+    /** Released PO / Classic View / PO Costing — shared list / validate-bulk APIs. */
     private function canUseCostingListApis(): bool
     {
         if (!function_exists('sap_reports_user_can_access')) {
             return true;
         }
         return sap_reports_user_can_access('posalecosting')
-            || sap_reports_user_can_access('existing-view');
+            || sap_reports_user_can_access('existing-view')
+            || sap_reports_user_can_access('po-costing');
     }
 
     public function page(): void

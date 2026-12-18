@@ -43,6 +43,9 @@
         return m ? `${m[3]}-${m[2]}-${m[1]}` : (iso ? esc(iso) : '—');
     };
 
+    const RELATED_CACHE_KEY = 'poc_related_po_cache_v1';
+    const RELATED_CACHE_TTL_MS = 5 * 60 * 1000;
+
     let allRows = [];
     let items = [];
     let loaded = false;
@@ -1120,6 +1123,36 @@
         };
     }
 
+    function rowSearchTexts(rec, index, tr) {
+        return COLS.map((c, i) => {
+            if (c.key === 'sno') return String(index + 1);
+            if (c.key === 'status_update') return normalizeStatus(rec.status_update) || 'Draft';
+            if (c.key === 'status_remarks') return String(rec.status_remarks || '').trim();
+            if (c.key === 'sent' || c.key === 'sent_receive_log') {
+                return [
+                    rec.sent_receive_status,
+                    rec.mail_from,
+                    rec.mail_to,
+                    rec.mail_email,
+                    rec.mail_status,
+                    rec.mail_remarks,
+                    c.key === 'sent' ? (rec.sent_receive_status || rec.mail_to || rec.mail_email ? 'Sent' : 'Send') : '',
+                    c.key === 'sent_receive_log' ? (rec.sent_receive_status || rec.mail_to || rec.mail_from || rec.mail_email ? 'Log' : 'No log') : '',
+                ].filter(Boolean).join(' ');
+            }
+            if (c.key === 'esign') return 'eSign';
+            if (c.key === 'pdf') return 'View PDF PDF';
+            if (c.key === 'portal_revert') return 'Portal Revert';
+            if (c.key === 'sap_released_date') {
+                const on = String(rec.sap_released_date || '').trim();
+                const by = String(rec.sap_released_by || '').trim();
+                return [on, by, by ? `${on}[${by}]` : ''].filter(Boolean).join(' ');
+            }
+            return (tr.children[i]?.textContent || '').replace(/\s+/g, ' ').trim();
+        });
+    }
+
+    /** Build rows in one HTML pass — much faster than createElement per cell for large Draft PO lists. */
     function renderRows(records) {
         const body = $('pocRelatedBody');
         const empty = $('pocRelatedEmpty');
@@ -1128,41 +1161,50 @@
         body.querySelectorAll('tr[data-orig-sno], tr.rpt-table-loading').forEach((tr) => {
             if (tr.id !== 'pocRelatedEmpty') tr.remove();
         });
-        items = records.map((rec, index) => {
-            const tr = document.createElement('tr');
-            tr.className = 'po-row';
-            tr.setAttribute('data-orig-sno', String(index + 1));
-            tr.innerHTML = COLS.map((c) => cellHtml(c.key, rec, index)).join('');
-            const texts = COLS.map((c, i) => {
-                if (c.key === 'sno') return String(index + 1);
-                if (c.key === 'status_update') return normalizeStatus(rec.status_update) || 'Draft';
-                if (c.key === 'status_remarks') return String(rec.status_remarks || '').trim();
-                if (c.key === 'sent' || c.key === 'sent_receive_log') {
-                    return [
-                        rec.sent_receive_status,
-                        rec.mail_from,
-                        rec.mail_to,
-                        rec.mail_email,
-                        rec.mail_status,
-                        rec.mail_remarks,
-                        c.key === 'sent' ? (rec.sent_receive_status || rec.mail_to || rec.mail_email ? 'Sent' : 'Send') : '',
-                        c.key === 'sent_receive_log' ? (rec.sent_receive_status || rec.mail_to || rec.mail_from || rec.mail_email ? 'Log' : 'No log') : '',
-                    ].filter(Boolean).join(' ');
-                }
-                if (c.key === 'esign') return 'eSign';
-                if (c.key === 'pdf') return 'View PDF PDF';
-                if (c.key === 'portal_revert') return 'Portal Revert';
-                if (c.key === 'sap_released_date') {
-                    const on = String(rec.sap_released_date || '').trim();
-                    const by = String(rec.sap_released_by || '').trim();
-                    return [on, by, by ? `${on}[${by}]` : ''].filter(Boolean).join(' ');
-                }
-                return (tr.children[i]?.textContent || '').replace(/\s+/g, ' ').trim();
-            });
+        const html = records.map((rec, index) => (
+            `<tr class="po-row" data-orig-sno="${index + 1}">${COLS.map((c) => cellHtml(c.key, rec, index)).join('')}</tr>`
+        )).join('');
+        const holder = document.createElement('tbody');
+        holder.innerHTML = html;
+        const frag = document.createDocumentFragment();
+        items = Array.from(holder.children).map((tr, index) => {
+            const rec = records[index] || {};
+            const texts = rowSearchTexts(rec, index, tr);
+            frag.appendChild(tr);
             return { rec, tr, origIndex: index, texts, searchText: texts.join(' ').toLowerCase(), visible: true };
         });
-        if (empty) empty.hidden = true;
+        if (empty) {
+            body.insertBefore(frag, empty);
+            empty.hidden = true;
+        } else {
+            body.appendChild(frag);
+        }
         applyFilter();
+    }
+
+    function readRelatedCache(key) {
+        try {
+            const raw = sessionStorage.getItem(RELATED_CACHE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || parsed.key !== key) return null;
+            if ((Date.now() - Number(parsed.at || 0)) > RELATED_CACHE_TTL_MS) return null;
+            if (!Array.isArray(parsed.records)) return null;
+            return parsed;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function writeRelatedCache(key, records, totals) {
+        try {
+            sessionStorage.setItem(RELATED_CACHE_KEY, JSON.stringify({
+                key,
+                records,
+                totals: totals || {},
+                at: Date.now(),
+            }));
+        } catch (_) { /* ignore quota */ }
     }
 
     function setRelatedLoadingUi(on) {
@@ -1214,11 +1256,29 @@
             applyPendingStatusFromStorage();
             return;
         }
-        loading = true;
         setResultsMode();
-        // Keep page usable: dismiss full-page boot spinner; show in-table skeleton only
+        // Keep page usable: dismiss full-page boot spinner immediately
         try { if (window.rptLoader) window.rptLoader.hide(true); } catch (_) {}
-        showLoading();
+
+        // Paint cached Draft PO rows first while a fresh API call runs in the background
+        const cached = !force ? readRelatedCache(key) : null;
+        if (cached) {
+            allRows = cached.records;
+            loaded = true;
+            lastQueryKey = key;
+            renderRows(allRows);
+            applyPendingStatusFromStorage();
+            if (!allRows.length) {
+                fillStats(cached.totals || {}, 0);
+                const empty = $('pocRelatedEmpty');
+                if (empty) empty.hidden = false;
+            }
+        } else {
+            showLoading();
+        }
+
+        loading = true;
+        setRelatedLoadingUi(!cached);
         try {
             const params = new URLSearchParams({ _: String(Date.now()) });
             if (activeMat && activeMat !== 'all') params.set('mat_cat', activeMat);
@@ -1236,6 +1296,7 @@
             allRows = Array.isArray(data.records) ? data.records : [];
             loaded = true;
             lastQueryKey = key;
+            writeRelatedCache(key, allRows, data.totals || {});
             renderRows(allRows);
             applyPendingStatusFromStorage();
             if (!allRows.length) {

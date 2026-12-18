@@ -2559,6 +2559,7 @@ $poCostingAppClass = 'rpt-app is-po-costing is-workflow is-poc-v2';
     'presetDates'        => [],
     'dataUrl'            => url('purchase-order/data'),
     'validateUrl'        => url('purchase-order/validate'),
+    'validateBulkUrl'    => url('posalecosting/validate-bulk'),
     'chargesUrl'         => url('purchase-order/charges'),
     'manualMapUrl'       => url('purchase-order/manual-map'),
     'pdfUrl'             => url('purchase-order/pdf'),

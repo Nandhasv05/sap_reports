@@ -47,12 +47,16 @@
         wrap: document.getElementById('pvrTableWrap'),
     };
 
+    const PVR_CACHE_KEY = 'poc_valuation_report_cache_v1';
+    const PVR_CACHE_TTL_MS = 5 * 60 * 1000;
+
     let rows = [];
     let groups = [];
     let loaded = false;
     let loading = false;
     let poTimer = null;
     let statusFilter = '';
+    let lastLoadKey = '';
 
     function esc(s) {
         return String(s ?? '')
@@ -583,6 +587,34 @@
         els.list.innerHTML = groups.map((g, i) => renderRow(g, i)).join('');
     }
 
+    function reportCacheKey(from, to, po) {
+        return `${from || ''}|${to || ''}|${po || ''}`;
+    }
+
+    function readReportCache(key) {
+        try {
+            const raw = sessionStorage.getItem(PVR_CACHE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || parsed.key !== key) return null;
+            if ((Date.now() - Number(parsed.at || 0)) > PVR_CACHE_TTL_MS) return null;
+            if (!Array.isArray(parsed.records)) return null;
+            return parsed;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function writeReportCache(key, records) {
+        try {
+            sessionStorage.setItem(PVR_CACHE_KEY, JSON.stringify({
+                key,
+                records,
+                at: Date.now(),
+            }));
+        } catch (_) { /* ignore quota */ }
+    }
+
     function openModal(po) {
         const g = groups.find((x) => x.po === po) || groupByPo(rows.filter((r) => String(r.purchase_order || '').replace(/\D/g, '') === po))[0];
         if (!g || !els.modal) return;
@@ -601,16 +633,27 @@
         document.body.classList.remove('pvr-modal-open');
     }
 
-    async function load() {
+    async function load(force) {
         if (loading) return;
-        loading = true;
-        if (els.wrap) els.wrap.classList.add('is-loading');
-        if (els.list) {
+        const { from, to } = resolveRange();
+        const po = String(els.po?.value || '').replace(/\D/g, '');
+        const key = reportCacheKey(from, to, po);
+        try { if (window.rptLoader) window.rptLoader.hide(true); } catch (_) {}
+
+        // Show cached report instantly, then refresh in the background
+        const cached = !force ? readReportCache(key) : null;
+        if (cached) {
+            rows = cached.records;
+            loaded = true;
+            lastLoadKey = key;
+            renderList();
+        } else if (els.list) {
             els.list.innerHTML = emptyRowHtml('Loading…');
         }
-        const { from, to } = resolveRange();
+
+        loading = true;
+        if (els.wrap) els.wrap.classList.toggle('is-loading', !cached);
         const params = new URLSearchParams();
-        const po = String(els.po?.value || '').replace(/\D/g, '');
         if (po) params.set('po', po);
         if (from) params.set('from', from);
         if (to) params.set('to', to);
@@ -628,14 +671,18 @@
             }
             rows = Array.isArray(data.records) ? data.records : [];
             loaded = true;
+            lastLoadKey = key;
+            writeReportCache(key, rows);
             renderList();
         } catch (err) {
-            rows = [];
-            loaded = true;
-            setStats({});
-            updateReportMeta(0);
-            if (els.list) {
-                els.list.innerHTML = emptyRowHtml(err.message || 'Load failed');
+            if (!cached) {
+                rows = [];
+                loaded = true;
+                setStats({});
+                updateReportMeta(0);
+                if (els.list) {
+                    els.list.innerHTML = emptyRowHtml(err.message || 'Load failed');
+                }
             }
         } finally {
             loading = false;
@@ -669,7 +716,7 @@
         setStatusFilter('');
         syncCustomVisibility();
         updateReportMeta(0);
-        load();
+        void load(false);
         setTimeout(() => { els.po?.focus(); }, 40);
     }
 
@@ -707,7 +754,7 @@
         if (!btn) return;
         setStatusFilter(btn.getAttribute('data-status') || '');
     });
-    els.refresh?.addEventListener('click', () => load());
+    els.refresh?.addEventListener('click', () => load(true));
 
     els.list?.addEventListener('click', (e) => {
         if (e.target.closest('a')) return;

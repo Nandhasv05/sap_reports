@@ -1385,6 +1385,9 @@ class PoCostValidationService
                 $fgHeadQty = $this->sapNumber(
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
+                $cumPoQty = $this->sapNumber(
+                    $row['CumulativePO_QTY'] ?? $row['CUMULATIVEPO_QTY'] ?? $row['cumulative_po_qty'] ?? 0
+                );
                 $consumptionQty = $this->consumptionQty($row);
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
                 $fgMaterialDesc = trim((string) (
@@ -1413,6 +1416,7 @@ class PoCostValidationService
                     'unit'               => trim((string) ($row['PurchaseOrderQuantityUnit'] ?? '')),
                     'net_price'          => $unitPrice,
                     'net_value'          => $netAmt,
+                    'CumulativePO_QTY'   => $cumPoQty,
                     'currency'           => trim((string) ($row['DocumentCurrency'] ?? 'INR')),
                     'po_type'            => trim((string) ($row['PurchaseOrderType'] ?? '')),
                     'po_type_name'       => trim((string) ($row['PurchasingDocumentTypeName'] ?? '')),
@@ -1446,6 +1450,9 @@ class PoCostValidationService
                 $fgHeadQty = $this->sapNumber(
                     $row['FG_HEAD_QTY'] ?? $row['FgHeadQty'] ?? $row['fg_head_qty'] ?? 0
                 );
+                $cumPoQty = $this->sapNumber(
+                    $row['CumulativePO_QTY'] ?? $row['CUMULATIVEPO_QTY'] ?? $row['cumulative_po_qty'] ?? 0
+                );
                 $consumptionQty = $this->consumptionQty($row);
                 $style = trim((string) ($row['style'] ?? $row['Style'] ?? ''));
                 $fgMaterialDesc = trim((string) (
@@ -1463,6 +1470,11 @@ class PoCostValidationService
                 }
                 if (($itemsMap[$rowKey]['fg_head_qty'] ?? 0) <= 0 && $fgHeadQty > 0) {
                     $itemsMap[$rowKey]['fg_head_qty'] = $fgHeadQty;
+                }
+                if (!array_key_exists('CumulativePO_QTY', $itemsMap[$rowKey])) {
+                    $itemsMap[$rowKey]['CumulativePO_QTY'] = $cumPoQty;
+                } elseif (($itemsMap[$rowKey]['CumulativePO_QTY'] ?? 0) <= 0 && $cumPoQty > 0) {
+                    $itemsMap[$rowKey]['CumulativePO_QTY'] = $cumPoQty;
                 }
                 if (($itemsMap[$rowKey]['ConsumptionQTY'] ?? null) === null && $consumptionQty !== null) {
                     $itemsMap[$rowKey]['ConsumptionQTY'] = $consumptionQty;
@@ -2250,6 +2262,8 @@ class PoCostValidationService
             'order_qty'           => $totPoQty,
             'so_wise_poqty'       => $soWisePoQty,
             'so_wise_po_val'      => $soWisePoVal,
+            'CumulativePO_QTY'    => $this->sapNumber($item['CumulativePO_QTY'] ?? $item['cumulative_po_qty'] ?? 0),
+            'cumulative_po_qty'   => $this->sapNumber($item['CumulativePO_QTY'] ?? $item['cumulative_po_qty'] ?? 0),
             'ouom'                => $ouom,
             'buom'                => $buom,
             'unit'                => $ouom,

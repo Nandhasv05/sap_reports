@@ -3490,7 +3490,24 @@
         return prepared;
     }
 
-    /** One HTTP call for many POs — results stored in listItemCache (memory). */
+    function chunkPos(arr, size) {
+        const out = [];
+        const n = Math.max(1, size | 0);
+        for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+        return out;
+    }
+
+    function yieldToUi() {
+        return new Promise((resolve) => {
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => setTimeout(resolve, 0));
+            } else {
+                setTimeout(resolve, 0);
+            }
+        });
+    }
+
+    /** Chunked bulk validate — keep list interactive; paint badges after each wave. */
     async function validateListBulk(pos = []) {
         const need = [...new Set(
             pos.map(String).filter((po) => po && !getCachedValidatePayload(po))
@@ -3512,42 +3529,53 @@
 
         let ok = 0;
         let fail = 0;
+        const batches = chunkPos(need, 8);
         try {
-            const res = await fetch(cfg.validateBulkUrl, {
-                method: 'POST',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                credentials: 'same-origin',
-                cache: 'no-store',
-                body: JSON.stringify({
-                    pos: need,
-                    mat_cat: selectedMat(),
-                    mode: 'validated',
-                }),
-            });
-            const json = await res.json().catch(() => null);
-            if (token !== listRuntimeToken) return { ok: 0, fail: 0 };
-            if (!res.ok || !json || json.success === false) {
-                throw new Error(json?.message || json?.error || 'Bulk validation failed');
-            }
-            const results = json.data?.results && typeof json.data.results === 'object'
-                ? json.data.results
-                : {};
-            need.forEach((po) => {
-                const row = results[po] || results[po.replace(/^0+/, '')] || null;
-                if (row && row.data) {
-                    cacheListValidateResult(po, row.data);
-                    if (row.success !== false) ok += 1;
-                    else fail += 1;
-                } else {
-                    fail += 1;
+            for (let i = 0; i < batches.length; i += 1) {
+                if (token !== listRuntimeToken) return { ok: 0, fail: 0 };
+                const batch = batches[i];
+                try {
+                    const res = await fetch(cfg.validateBulkUrl, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        body: JSON.stringify({
+                            pos: batch,
+                            mat_cat: selectedMat(),
+                            mode: 'validated',
+                        }),
+                    });
+                    const json = await res.json().catch(() => null);
+                    if (token !== listRuntimeToken) return { ok: 0, fail: 0 };
+                    if (!res.ok || !json || json.success === false) {
+                        throw new Error(json?.message || json?.error || 'Bulk validation failed');
+                    }
+                    const results = json.data?.results && typeof json.data.results === 'object'
+                        ? json.data.results
+                        : {};
+                    batch.forEach((po) => {
+                        const row = results[po] || results[po.replace(/^0+/, '')] || null;
+                        if (row && row.data) {
+                            cacheListValidateResult(po, row.data);
+                            if (row.success !== false) ok += 1;
+                            else fail += 1;
+                        } else {
+                            fail += 1;
+                        }
+                    });
+                } catch (_) {
+                    fail += batch.length;
                 }
-            });
-            ok = Number(json.data?.ok != null ? json.data.ok : ok) || ok;
-            fail = Number(json.data?.fail != null ? json.data.fail : fail) || fail;
+                const doneN = Math.min(need.length, (i + 1) * 8);
+                setListRuntimeStatus(true, `Validated ${doneN} / ${need.length}…`);
+                applyListFilter();
+                await yieldToUi();
+            }
         } catch (err) {
             fail = need.length;
             toast(err.message || 'Bulk validation failed');
