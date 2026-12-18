@@ -609,14 +609,14 @@ body.eve-is-fullscreen .eve-table-scroll {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding: 0 4px 4px;
+    padding: 0 2px 2px;
     background: #fff;
 }
 .eve-table-scroll {
     flex: 0 0 auto;
     overflow: auto;
     border: 1px solid #c7d2fe;
-    border-radius: 12px;
+    border-radius: 8px;
     background: #fff;
 }
 .eve-table {
@@ -624,7 +624,7 @@ body.eve-is-fullscreen .eve-table-scroll {
     min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     background: #fff;
 }
 .eve-table th,
@@ -632,12 +632,13 @@ body.eve-is-fullscreen .eve-table-scroll {
     border: 0;
     border-bottom: 1px solid #e2e8f0;
     border-right: 1px solid #eef2ff;
-    padding: 9px 12px;
+    padding: 4px 6px;
     white-space: nowrap;
     text-align: left;
     background: #fff;
     color: #334155;
     font-weight: 600;
+    line-height: 1.25;
 }
 .eve-table th:last-child,
 .eve-table td:last-child {
@@ -646,9 +647,9 @@ body.eve-is-fullscreen .eve-table-scroll {
 .eve-table thead th {
     background: linear-gradient(180deg, #e0e7ff 0%, #c7d2fe 100%) !important;
     color: #1e3a8a !important;
-    font-size: 0.68rem;
+    font-size: 0.64rem;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     position: sticky;
     top: 0;
@@ -658,18 +659,18 @@ body.eve-is-fullscreen .eve-table-scroll {
     border-right: 1px solid #a5b4fc !important;
     box-shadow: 0 1px 0 rgba(99, 102, 241, 0.25);
     vertical-align: bottom;
-    line-height: 1.3;
+    line-height: 1.2;
 }
 .eve-table thead th:last-child {
     border-right: 0 !important;
 }
 
-/* Three-row header: Data Source (grouped) / Description / Column Name — each row sticks under the previous one */
+/* Group + column-name header — compact height, tight padding */
 .eve-table thead tr.eve-head-group th,
 .eve-table thead tr.eve-head-descs th {
     box-sizing: border-box;
-    height: 28px;
-    padding: 5px 12px;
+    height: 22px;
+    padding: 2px 6px;
     vertical-align: middle;
     border-bottom: 1px solid #a5b4fc !important;
 }
@@ -677,22 +678,25 @@ body.eve-is-fullscreen .eve-table-scroll {
     top: 0;
     z-index: 7;
     text-align: center;
-    font-size: 0.7rem;
-    letter-spacing: 0.08em;
+    font-size: 0.64rem;
+    letter-spacing: 0.04em;
     color: #fff !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.55) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.35) !important;
 }
 .eve-table thead tr.eve-head-descs th {
-    top: 28px;
+    top: 22px;
     z-index: 6;
-    font-size: 0.62rem;
+    font-size: 0.6rem;
     font-weight: 700;
     background: #eef2ff !important;
     color: #475569 !important;
 }
 .eve-table thead tr.eve-head-names th {
-    top: 28px;
+    top: 22px;
     z-index: 5;
+    padding: 3px 6px;
+    height: auto;
+    line-height: 1.2;
 }
 /* Data-source colours (group row solid, description / name rows keep a tinted bar of the same hue) */
 .eve-table thead th.eve-grp-hdr   { --eve-g: #475569; --eve-gt: #f1f5f9; }
@@ -736,8 +740,8 @@ body.eve-is-fullscreen .eve-table-scroll {
 /* Summary — muted corporate: slate / gray / navy */
 .eve-table tr.eve-sum-row th,
 .eve-table tr.eve-sum-row td {
-    font-size: 0.78rem;
-    padding: 8px 12px;
+    font-size: 0.72rem;
+    padding: 4px 6px;
     white-space: nowrap;
     border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
     border-right: 1px solid rgba(15, 23, 42, 0.06) !important;
@@ -767,16 +771,16 @@ body.eve-is-fullscreen .eve-table-scroll {
 .eve-table .eve-sum-label {
     text-align: left;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     color: inherit !important;
     position: sticky;
     left: 0;
     z-index: 2;
-    min-width: 10rem;
-    max-width: 12rem;
-    padding-left: 14px;
+    min-width: 7rem;
+    max-width: 9rem;
+    padding-left: 8px;
 }
 .eve-table tr.eve-sum-row.is-subtotal .eve-sum-label {
     background: #334155 !important;
@@ -830,11 +834,12 @@ tr.is-subtotal.is-open .psc-ex-sum-toggle-chev {
 
 .eve-badge {
     display: inline-flex;
-    padding: 2px 8px;
-    border-radius: 8px;
-    font-size: 0.7rem;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-size: 0.66rem;
     font-weight: 800;
     border: 1px solid transparent;
+    line-height: 1.25;
 }
 button.eve-badge {
     margin: 0;

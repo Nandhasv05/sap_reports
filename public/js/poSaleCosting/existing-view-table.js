@@ -7,41 +7,41 @@
     'use strict';
 
     // Column order follows data source: PO header → Quotation → SO → COOIS → PO → BOM → CALCULATION → ZCOST → CALCULATION
-    // grp = data-source group (header row 1), desc = description (header row 2), label = column name (header row 3)
+    // grp = data-source group (header row 1), label = short column name, desc = tooltip description
     const COLS = [
-        { id: 'pono', label: 'PO Number', grp: 'hdr', desc: 'PO Number' },
+        { id: 'pono', label: 'PO No.', grp: 'hdr', desc: 'PO Number' },
         { id: 'po_date', label: 'PO Date', grp: 'hdr', desc: 'PO Date' },
         { id: 'poitem', label: 'PO Item', grp: 'hdr', desc: 'PO Item' },
-        { id: 'quotation', label: 'Quotation', grp: 'quo', desc: 'Quotation' },
-        { id: 'salordno', label: 'Sale Order', grp: 'so', desc: 'Sale Order Number' },
-        { id: 'style', label: 'FG Material', grp: 'so', desc: 'Sale Order Header Material' },
-        { id: 'fg_material_desc', label: 'FG Material Description', grp: 'so', desc: 'FG Material Description' },
-        { id: 'so_qty', label: 'FG Qty', numeric: true, grp: 'so', desc: 'FG Qty as per Sale Order' },
-        { id: 'fg_qty_bom', label: 'FG QTY (as per BOM)', numeric: true, grp: 'coois', desc: 'FG Qty as per BOM Header' },
+        { id: 'quotation', label: 'Quotation', grp: 'quo', desc: 'Quotation Number' },
+        { id: 'salordno', label: 'SO No.', grp: 'so', desc: 'Sale Order' },
+        { id: 'style', label: 'FG Material', grp: 'so', desc: 'FG Material' },
+        { id: 'fg_material_desc', label: 'FG Desc.', grp: 'so', desc: 'FG Material Description' },
+        { id: 'so_qty', label: 'SO Qty', numeric: true, grp: 'so', desc: 'FG Qty' },
+        { id: 'fg_qty_bom', label: 'SO.Qty with Scrap', numeric: true, grp: 'coois', desc: 'FG QTY with Scrap (as per BOM)' },
         { id: 'material', label: 'PO Material', grp: 'po', desc: 'PO Material' },
-        { id: 'mat_desc', label: 'PO Material Description', grp: 'po', desc: 'PO Material Description' },
-        { id: 'matgroup', label: 'PO Material Group', grp: 'po', desc: 'PO Material Group' },
-        { id: 'tot_poqty', label: 'PO QTY', numeric: true, grp: 'po', desc: 'PO Qty' },
+        { id: 'mat_desc', label: 'PO Mat. Desc.', grp: 'po', desc: 'PO Material Description' },
+        { id: 'matgroup', label: 'Mat. Group', grp: 'po', desc: 'PO Material Group' },
+        { id: 'tot_poqty', label: 'PO Qty', numeric: true, grp: 'po', desc: 'PO QTY' },
         { id: 'ouom', label: 'UOM', grp: 'po', desc: 'UOM' },
-        { id: 'per_rate', label: 'Per Rate', numeric: true, grp: 'po', desc: 'Per Rate' },
-        { id: 'totvalue', label: 'Total Value', numeric: true, grp: 'po', desc: 'Total Amount' },
-        { id: 'po_currency', label: 'PO Currency', grp: 'po', desc: 'Currency (PO)' },
-        { id: 'required_qty_bom', label: 'Component Req. Qty (as per BOM)', numeric: true, grp: 'bom', desc: 'ReqBOMQuantity ÷ 144 (GRO) · ÷ 0.914 (YD)' },
-        { id: 'consumption', label: 'CONSUMPTION', numeric: true, grp: 'calc', desc: 'ConsumptionQTY' },
-        { id: 'total_req_with_cons', label: 'Total Req.Qty', numeric: true, grp: 'calc', desc: 'Total Req. Qty with Cons' },
-        { id: 'total_so_qty', label: 'Total SO QTY', numeric: true, grp: 'calc', desc: 'Total SO Req. Qty' },
-        { id: 'so_wise_qty', label: 'SO Wise QTY', numeric: true, grp: 'calc', desc: 'SO Wise PO Qty' },
-        { id: 'so_wise_value', label: 'SO Wise PO Value', numeric: true, grp: 'calc', desc: 'SO Wise PO Value' },
-        { id: 'cost_description', label: 'Material Description', grp: 'zcost', desc: 'Budget Material Description' },
-        { id: 'budgeted_cons', label: 'Budget Consumption', numeric: true, grp: 'zcost', desc: 'ZCOST (Gross)' },
-        { id: 'budget_conv_rt', label: 'Budget Conv RT', numeric: true, grp: 'zcost', desc: 'ZCOST (E.Curr)' },
-        { id: 'budget_currency', label: 'Budget Currency', grp: 'zcost', desc: 'ZCOST (Curr)' },
-        { id: 'budget_per_price', label: 'Budget Per.Price', numeric: true, grp: 'zcost', desc: 'ZCOST (P.Price)' },
-        { id: 'budget_cost_per_gmt', label: 'Budget Cost Per Garment', numeric: true, grp: 'zcost', desc: 'ZCOST (Total in INR)' },
-        { id: 'conv', label: 'CONV', numeric: true, grp: 'calc2', desc: 'Unit Conversion' },
+        { id: 'per_rate', label: 'PO Rate', numeric: true, grp: 'po', desc: 'Per Rate' },
+        { id: 'totvalue', label: 'PO Value', numeric: true, grp: 'po', desc: 'Total Value' },
+        { id: 'po_currency', label: 'PO Curr.', grp: 'po', desc: 'PO Currency' },
+        { id: 'required_qty_bom', label: 'BOM Req. Qty', numeric: true, grp: 'bom', desc: 'Component Req. Qty (as per BOM)' },
+        { id: 'consumption', label: 'Consumption', numeric: true, grp: 'calc', desc: 'CONSUMPTION' },
+        { id: 'total_req_with_cons', label: 'Total Req. Qty', numeric: true, grp: 'calc', desc: 'Total Req.Qty' },
+        { id: 'total_so_qty', label: 'Total SO Qty', numeric: true, grp: 'calc', desc: 'Total SO QTY' },
+        { id: 'so_wise_qty', label: 'SO-wise Qty', numeric: true, grp: 'calc', desc: 'SO Wise QTY' },
+        { id: 'so_wise_value', label: 'SO-wise Value', numeric: true, grp: 'calc', desc: 'SO Wise PO Value' },
+        { id: 'cost_description', label: 'Bud.Mat. Desc.', grp: 'zcost', desc: 'Material Description' },
+        { id: 'budgeted_cons', label: 'Bud.Cons.', numeric: true, grp: 'zcost', desc: 'Budget Consumption' },
+        { id: 'budget_conv_rt', label: 'Bud.Conv. Rate', numeric: true, grp: 'zcost', desc: 'Budget Conv RT' },
+        { id: 'budget_currency', label: 'Bud.Curr.', grp: 'zcost', desc: 'Budget Currency' },
+        { id: 'budget_per_price', label: 'Bud.Price', numeric: true, grp: 'zcost', desc: 'Budget Per.Price' },
+        { id: 'budget_cost_per_gmt', label: 'Bud.Rate/Garment', numeric: true, grp: 'zcost', desc: 'Budget Cost Per Garment' },
+        { id: 'conv', label: 'Conv', numeric: true, grp: 'calc2', desc: 'CONV Factor' },
         { id: 'porate', label: 'Actual PO Rate (INR)', numeric: true, grp: 'calc2', desc: 'Actual PO Rate (INR)' },
-        { id: 'porate_budget_conv', label: 'Actual PO Rate with Budget Consumption', numeric: true, grp: 'calc2', desc: 'Actual PO Rate (INR) × Budget Consumption' },
-        { id: 'status', label: 'Status', grp: 'calc2', desc: 'Validation Status' },
+        { id: 'porate_budget_conv', label: 'Actual Rate @ Budget Cons.', numeric: true, grp: 'calc2', desc: 'Actual PO Rate with Budget Consumption' },
+        { id: 'status', label: 'Status', grp: 'calc2', desc: 'Status' },
     ];
 
     const GROUP_LABEL = {
@@ -676,7 +676,7 @@
                 budget_conv_rt: avg(totals.budgetConvRtN, totals.budgetConvRt),
                 budget_cost_per_gmt: show && totals.budgetTotalInrN ? fix2(totals.budgetTotalInr / totals.budgetTotalInrN) : '',
                 conv: show ? '1' : '',
-                porate: avg(totals.poRateN, totals.poRate),
+                porate: show && totals.poRateN ? fix2(totals.poRate / totals.poRateN) : '',
                 actual_cost: show && totals.actualN ? fix2(totals.actual / totals.actualN) : '',
                 porate_budget_conv: show && totals.poRateBudgetConvN ? fix2(totals.poRateBudgetConv / totals.poRateBudgetConvN) : '',
                 actual_cost_inr: show && totals.actualInrN ? fix2(totals.actualInr / totals.actualInrN) : '',
@@ -901,7 +901,7 @@
             budget_conv_rt: m.budgetConvRt != null ? num(m.budgetConvRt, 4) : '—',
             budget_cost_per_gmt: m.budgetTotalInr != null ? fix2(m.budgetTotalInr) : '—',
             conv: '1',
-            porate: num(m.poRate, 4),
+            porate: m.poRate != null ? fix2(m.poRate) : '—',
             actual_cost: m.actual != null ? fix2(m.actual) : '—',
             porate_budget_conv: fix2(m.poRateBudgetConv),
             actual_cost_inr: m.actualInr != null ? fix2(m.actualInr) : '—',
@@ -1159,7 +1159,7 @@
         const hide = new Set(hidden || []);
         const shown = COLS.length - hide.size;
         const items = COLS.map((c) => `
-            <label class="eve-col-item">
+            <label class="eve-col-item" title="${esc(c.desc || c.label)}">
                 <input type="checkbox" data-col-id="${esc(c.id)}" ${hide.has(c.id) ? '' : 'checked'}>
                 <span>${esc(c.label)}</span>
             </label>
